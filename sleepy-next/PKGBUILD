@@ -182,9 +182,9 @@ pkgbase="linux-$_pkgsuffix"
 # snapshot DATE rather than by whichever mainline rc it happened to be cut
 # from. `_srctag` is defined first because pkgver is derived from it — a bump
 # that moves the tag but not the version is not possible.
-_srctag=next-20261124
+_srctag=next-20261127
 _srcname=${_srctag}
-_snapdate=${_srctag#next-}                                            # 20261124
+_snapdate=${_srctag#next-}                                            # 20261127
 # Dotted (2026.10.09), and that is NOT cosmetic. Both tools that consume the
 # release string require it to BEGIN with dotted decimal notation:
 #
@@ -280,7 +280,7 @@ _nv_ver=610.43.02
 _nv_pkg="NVIDIA-Linux-x86_64-${_nv_ver}"
 _nv_open_pkg="NVIDIA-kernel-module-source-${_nv_ver}"
 source=(
-  "https://git.kernel.org/pub/scm/linux/kernel/git/next/linux-next.git/snapshot/next-20261124.tar.gz"
+  "https://git.kernel.org/pub/scm/linux/kernel/git/next/linux-next.git/snapshot/next-20261127.tar.gz"
   "config"
   "patches/0001-0049/0001-drm-amd-pm-Fix-typo-in-smu_v14_0_set_irq_state.patch"
   "patches/0001-0049/0002-drm-amd-pm-Fix-memory-leaks-in-smu_v14_0_fini_smc_ta.patch"
@@ -1178,7 +1178,7 @@ for _p in "${pkgname[@]}"; do
     }"
 done
 
-b2sums=('c32f378e1f3bba7a9ce0df3d494d3495ff6d3b964504e1b86ac9d81aecf550ee21d92efe17e636673797a631756602d34c4c0fe793599d41eeb71949a1db4cfb'
+b2sums=('ce9ca033a84fb671f53b2b2d26b5166aeec4eb400ce99cb623b626b5a62c468c4ded1121f07ce0a63e8e6f4e5cacced1d2bed6542a404d951a21b13ed73110a9'
         '7517360503c9da93f405b810c81a7f1f2c8ca21a704f8251f62c400723f99bd9c14b8cb851c8f36663f412f9865cde759a3a10313e605e6172322bdfa12f6f38'
         'ff25ac7c89880886b454064ba57bd1196fb747cb80c7663d7981006cc603151aee075ebe1b49b1a92866ad2a212d1e599ce622f63bfd140ad64d37b463c17aad'
         '0806d7b3b8e4e9044c14843fc53255ff92b12aaf3b8e0d0490bbf6266aaa6b01872476ce34a65c5b694cda9a1d82e84a38df16dbb9c798ae9aa6d1c9097b32aa'
@@ -1199,9 +1199,9 @@ b2sums=('c32f378e1f3bba7a9ce0df3d494d3495ff6d3b964504e1b86ac9d81aecf550ee21d92ef
         '9e09ebb057ad702b03c3caaaa30660d6f4b1b475002e95f7c1f3fe757980ac3e75a2cead66b01f5ba85bfa2c42bb18b672c316edc3fa645801efee0dfc894e8b'
         '0070a22fe00e90fb691ba892496d9239c81a0bd1242dba1a843a001ae5ee11c81ce3848b763db0d868dba7d366b333cc9ee99f1e29e1963123cb9e49751784e0'
         '1e1f537efb718c6e9ad3c5220f09b344d8022276c20a5fe67467ed2a6ad0809daeb50f869c6b5b571a69c9d93afeaa30e1653d62e0f9ed6006577e5434cbc47e'
-        '9a9327186acbd59d4fadabd61c41958a8c01520852d0e03ce9b0ab02dd5e3c4a95b57c21cf7ddf011f6d836afd884e9fd04db3effd02de4cc5a9ed52f0dafbcb'
+        '6c979b7b6ac6662578fd5520e45382aa6f0c8b09f8d28992a9428dc13804760421c2baf4043aeb5fed62d4a95cf4b461acc3b39094966cafe401d9264a877e45'
         'da62c02d791a3a2cfd24d99f0049b24cef6257430336d8682d39616a5b8a80cd31f8e431449beaa8f7caab95615639ea63a0104f2c692fd33c20855295f296d7'
-        '75d426f84db743867c5d1a43c6a589f86984a10c580dca747c9d7d70da89dbe29190e84e05403080f8a69dc0187b1552a942f38326960edf231755ad2d1c264c'
+        '90d3198ac71160bfbe207d720ef3133c1132db05fb9eb5e6db17ca3b3dd2db58a204a035b03b1c9c3b2f4438d9370a07e4993b7ddcdaed15b60149ae0cf3f9a2'
         '2616bb1d7cecb2ad4d6360f9a93604b3ec7e821a6743c24bc2288b409a386094d7be66cab76466806680352e2a74bcffb554aaab9872d3c5d1af09c749f65b06'
         '9c23ac1a9dc877ab21f1d195b59fefd5409dcd8f17fbe0c203cd369b20624103f245b09a1ecf3d5c51ec9fe4b5a007a7ebbe9554d1227604440bdfea0003d2c8'
         '20fae282feb36460dd21a229cf7de7e4d5652792ac36f2a89dd6cc3cfdfc1384a11db9e5820e4f77d392c352cb8cf0c98715d31885848f70877b905322df91ee'

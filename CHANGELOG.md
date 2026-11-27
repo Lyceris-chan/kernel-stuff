@@ -18,6 +18,46 @@ Two earlier artifacts are summarised at the end under
 `wannabe-7.3` preview tree. Both were removed from the working tree, and their
 full entries remain in git history.
 
+## [2026.11.27-1-sleepy-next]: 2026-11-27
+
+### Changed
+
+- **Base bump to `next-20261127`** (`e5aad2bdbbee`, tag object
+  `7922eb284658`). The snapshot `Makefile` names `7.4.0-rc4`; the diff from
+  `next-20261124` touches 2,176 files. The preview lists **179** patches and
+  applies **159**, with twenty skips.
+- **PRT `0901`/`0903` rebased.** The base removed the `tmp->start`/`tmp->last`
+  clamping from `amdgpu_vm_bo_clear_mappings()` as part of AMD's move-fence and
+  `amdgpu_bo_fence` rework. `0901` no longer expects the removed lines and
+  `0903`'s whole-function rewrite drops them. With those two rebased, `0902`–
+  `0909`, `1058`, `9057`, `9228`, `9300` and `9301` apply again.
+
+### Skipped
+
+- Absorbed by the base: `1141`, `1237`, `1354`, `2309`, `2315`, `2317`.
+  Already skipped before: `1192`, `1194`, `1317`, `1355`, `2044`, `2068`,
+  `2069`, `2426`, `2427`. Inert: `1320` (the base has the `in_task()` form).
+  Superseded by the base's newer kbuild work: `2313`, `2314`, `2318`.
+  Needs re-encoding: `0010` (the base added `HAVE_LDS_STORE_ACK_WA`, which
+  changes the generated `cwsr_trap_handler.h`).
+
+### Checked and not adopted
+
+- **Version sweep:** `1317` v5 is already in the preview base (the rc's v4 is
+  the update candidate); gup `2120`–`2127` v5 needs the 7.5
+  `gup_must_unshare` form; kbuild v6 is in the preview base; `1198` v2,
+  `2044` v8 and `2811` v2 are test, comment or one-line changes.
+- **New patches:** the V3 userptr `notifier_lock` UAF pair (reviewed, applies),
+  r8169 RxOverflow v3 (supersedes `2066`'s approach; replacement needs
+  approval), VRAM clearing after reset, the VRR vtotal rebuild, and the
+  SST↔MST v3 pair (wrong display topology here). König's `tlb_seq` v3
+  conflicts with the PRT and salkim fence work.
+- **Third-party:** CAST v0.3.0 and NAP v0.6.6 are current; CachyOS, sirlucjan
+  and salkim add nothing new for this tree.
+- No upstream revert of carried work in the window.
+
+No reboot or shutdown was performed.
+
 ## [2026.11.24-1-sleepy-next]: 2026-11-24
 
 ### Changed

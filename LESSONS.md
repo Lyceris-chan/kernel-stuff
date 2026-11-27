@@ -2376,3 +2376,21 @@ Timestamp reasoning was tried first and gave the wrong answer: `.BUILDINFO`'s
 inference "the build saw the old source list" was false — the package does
 contain `1091`. Only the disassembly settled it. **Check the artifact that
 runs, not the one that was built.**
+
+## A miscounted hunk makes `patch` skip the rest and exit 0 (2026-11-27)
+
+While rebasing the preview's PRT `0901` onto `next-20261127`, I replaced two
+adjacent hunks in `amdgpu_vm_bo_clear_mappings()` with one. Its header said
+`@@ -2136,9 +2211,9 @@`, but the body had ten lines: the trailing blank context
+line before the next hunk counted. `patch -p1 --forward -F2` applied hunk 28,
+then silently ignored every hunk after it and exited 0. The dry-run loop and
+`audit_series.py` both saw a clean exit, so the series appeared to apply while
+`amdgpu_vm_bo_del()` still lacked the `struct amdgpu_vm_update_ctx update_ctx;`
+line that hunk 29 adds.
+
+The first edit also left the blank context line as an empty line instead of a
+single space; a context line must start with a space.
+
+Count the identifiers, not just the exit status: after hand-editing a patch,
+grep the target tree for something each later hunk introduces. "Success" from
+`patch` covers only the hunks it parsed.

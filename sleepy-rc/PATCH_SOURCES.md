@@ -234,7 +234,7 @@ renumbered to `1165` in the rc3-9 cycle (2026-09-15).
 | `2167` | mm, swap: add sysfs per-device size limit for xswap | Baoquan He | 2026-09-16 | `xswap-patches-v2-sep/0013` |
 | `2168` | mm, swap: shrink xswap to the ceiling when it drops | Baoquan He | 2026-09-16 | `xswap-patches-v2-sep/0014` |
 | `2170` | mm: distinguish large folio swap allocation failures | Xueyuan Chen | 2026-08-30 | `20260830042920.2280454-3-xueyuan.chen21@gmail.com` |
-| `2200` | 7.2-nap-v0.5.1 | Masahito S | 2026-10-11 | `d1b63456d4ea` |
+| `2200` | 6.12-nap-v0.6.6 | Masahito S | 2026-11-01 | `5092cfd` |
 | `2303.patch` | kallsyms: index symbols by token to speed up table compression | "Lorenzo Stoakes (ARM)" <ljs@kernel.org> | 2026-09-14 | `20260914-build-speedup-v2-2-39817ec5db23@kernel.org` |
 | `2304.patch` | kallsyms: output binary data to speed output and kallsyms assembly | "Lorenzo Stoakes (ARM)" <ljs@kernel.org> | 2026-09-14 | `20260914-build-speedup-v2-3-39817ec5db23@kernel.org` |
 | `2305.patch` | kbuild: do not sort nm output where the order is irrelevant | "Lorenzo Stoakes (ARM)" <ljs@kernel.org> | 2026-09-14 | `20260914-build-speedup-v2-4-39817ec5db23@kernel.org` |
@@ -648,11 +648,12 @@ compressor we do not build.
 
 ### CPU idle (2200–2299)
 
-`2200` is the NAP governor, firelzrd's `7.2-nap-v0.5.1` (the v0.5.0 content was
-byte-identical to the author's `6.18.3-nap-v0.5.0`; v0.5.1 is the same line and
-applies to both bases at zero fuzz). sirlucjan's `7.3-rc/` tree has no
-`nap-patches` directory, so the documented source path is stale; NAP survives
-only under their `7.0/` and `6.19/` trees. The patch itself is unaffected.
+`2200` is the NAP governor, firelzrd's `6.12-nap-v0.6.6`
+(`patches/testing/0001-6.12-nap-v0.6.6.patch`, commit `5092cfd`, 2026-11-01).
+The carried file is byte-identical to the author's. sirlucjan's `7.3-rc/` tree
+has no `nap-patches` directory, so the documented source path is stale; NAP
+survives only under their `7.0/` and `6.19/` trees. The patch itself is
+unaffected.
 
 ### kbuild (2300–2399)
 
@@ -13587,9 +13588,90 @@ update.
 - **No action:** CAST, NAP, CachyOS, sirlucjan, salkim, zswap/xswap series,
   nvme multipath/tcp, amd-pstate hybrid.
 
+### Sweep 2026-11-27 — `next-20261127`
+
+**Version sweep.** Indexed 578 carried files (rc 398, preview 180) against the
+15 lore mirrors for postings since 2026-09-01. Of 113 subjects with a higher
+`vN`, six survived the merged-and-identical filters:
+
+- **`1317` v5** (amd-gfx, 2026-11-11). The dirty-guard retry now tests
+  `gpu_buddy_clear_avail()` and `mm->dirty.total_dirty`, and retries with
+  `fallback = true` only on `-ENOMEM`; the carried v4 retries unconditionally.
+  v5 is already in the preview base from `next-20261120`, which is why `1317`
+  skips. The rc still carries v4 and is a real `7.3` update candidate.
+- **gup `2120`–`2127` v5** (linux-mm, 2026-11-16). A redesign with
+  `gup_flush_pages()` and a lockless final batch. It calls the four-argument
+  `gup_must_unshare(vma, flags, folio, page)`, which neither the 7.3 nor the
+  7.4-rc5 base has; it is rebased on the 7.5-next mm tree. Defer until the
+  folio conversion reaches this base. The rc carries `2120`–`2127`; the
+  preview does not.
+- **kbuild `2302`–`2321` v4/v5/v6.** `2310`, `2313`, `2314` and `2320` reached
+  v6 on 2026-11-24. The preview base now contains the v6 `modpost`/`objtool`
+  work; that is why `2309`, `2315` and `2317` skip and `2313`, `2314` and
+  `2318` fail against the carried v3. The rc cannot take v6 without the 7.5
+  kbuild base.
+- **`1198` v2** adds KUnit coverage only; the code is unchanged. **`2044` v8**
+  changes one line in `alloc_cluster_groups()`
+  (`if (!cluster_snapshot) return 0;`). **`2811` v2** is comment wording. None
+  is adopted.
+
+Twenty-two higher-version hits were already merged in `torvalds` or
+`linux-next`; 32 were content-identical; ten were older than the carried
+revision.
+
+**New candidates, checked against the preview series.** The top one is
+`[PATCH V3 1/2] drm/amdgpu: unlink userptr bo_vas under the notifier_lock` and
+`2/2 reject userptr BOs at address 0` (Jesse Zhang, 2026-11-26,
+`Reviewed-by: Christian König`). It fixes a Navi 48 KASAN slab-use-after-free
+in `amdgpu_vm_bo_needs_update()` when a userptr close races `MADV_DONTNEED`.
+Both apply cleanly on the full series. Not adopted: it is a new fix, not a
+revision of a carried patch.
+
+- **r8169 RxOverflow v3** (Jure Rebernik, 2026-11-26) applies cleanly and is
+  the author's newer approach to the RTL8125B stall that `2066` addresses by
+  re-enabling the interrupt. v3 clears `RxOverflow` in `rtl8169_poll()` before
+  NAPI completes. Adopting it means replacing `2066`; that needs approval.
+- **VRAM clearing after GPU reset** (Arunpravin Paneer Selvam, 2026-11-26,
+  closes #6141) and the **VRR vtotal rebuild** pair (Matthew Schwartz,
+  2026-11-25) apply; neither is reviewed or merged. The **SST↔MST v3** pair
+  (Bart Verwilst) applies and names Navi 48 DCN 4.0.1, but the failure needs a
+  DP MST/PbP topology this machine does not use.
+- **`vm->tlb_seq` dma_fence_chain v3** (Christian König, 2026-11-27) conflicts
+  with the carried PRT and salkim fence work. **Cleared-PDE translate** (Bob
+  Zhou) needs a parent commit absent from the base.
+- **gfx soft-reset/userq-reset v5** (15 patches) and the **MES queue
+  lifecycle v2** series remain under review. The latter is multi-GPU; its v2
+  was tested on gfx 12.0.1.
+- **No upstream revert of carried work** appeared in this window; the only
+  revert from the lists was nouveau's shutdown quiesce.
+
+**Work items.** 49 open issues moved since 2026-11-24. On-target:
+**#6199** (GFX user queues keep the GPU at 100% idle on gfx12) has no fix yet.
+**#5949** (Navi 48 HDMI audio FIFO underruns) has a vendor patch gated on
+SMU 14.0.2/14.0.3 and the `ppfeaturemask=0xfff7bffb` workaround; it does not
+cover SMU 14.0.0 as written. **#6154** (HDMI 4K120 blinking) is stabilised by
+forcing the DPM performance level high. **#5671** produced the SST↔MST v3
+pair above. **#6191** additionally reports that
+`amdgpu_dm_crtc_duplicate_state()` copies `vrr_infopacket` but not
+`vtem_infopacket`; the omission is still in the base. **#5912** is
+unreproducible so far and may close.
+
+**Third-party and Phoronix.** CAST v0.3.0 (`c2aed94`) and NAP v0.6.6
+(`5092cfd`) are current. CachyOS `kernel-patches` gained only a BORE fix and a
+handheld fix, neither carried; the 7.4 branches last moved on 2026-11-16.
+sirlucjan has no new line. salkim `salkim-7.4` is unchanged at
+`6d5962449a37`; `salkim-7.3` moved to `1344cd6dc2`, a rebase onto 7.3.6 of
+content already triaged (six SVM fixes, the HDMI FRL line, and the UserQ
+default/gang-quantum settings). Phoronix's on-target kernel items were the
+r8169 v3 patch, the rc5 drm-fixes pull, and 7.5 RDNA5 work (wrong generation).
+
 ### Series state
 
 **398 patches.** `audit_series.py`: **398/398** on `v7.3`, unchanged. The
-preview lists **179** and applies **169** on `next-20261124`; the installed
-package is `2026.11.24-1`, and the running kernel stays
-`2026.11.23-1-sleepy-next` until the next reboot.
+preview lists **179** and applies **159** on `next-20261127`; twenty skip.
+`0901` and `0903` were rebased for the upstream removal of the
+`tmp->start`/`tmp->last` clamping in `amdgpu_vm_bo_clear_mappings()`, which
+restored `0902`–`0909`, `1058`, `9057`, `9228`, `9300` and `9301`. `0010`
+needs its generated `cwsr_trap_handler.h` re-encoded after the base added
+`HAVE_LDS_STORE_ACK_WA`. The installed package is `2026.11.27-1`; the running
+kernel stays `2026.11.24-1-sleepy-next` until the next reboot.

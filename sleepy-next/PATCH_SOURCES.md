@@ -2584,3 +2584,54 @@ Preview-relevant items:
 
 **179 listed / 169 applied** on `next-20261124`. The rc is **398/398** on
 `v7.3`.
+
+## Bump 2026-11-27 — `next-20261127`; PRT rebase, 20 skips
+
+`next-20261127` (tag object `7922eb284658`, peeled commit `e5aad2bdbbee`) is
+the new preview base. `_srctag` moves to `next-20261127` and the release
+becomes **2026.11.27-1**. The snapshot `Makefile` still names `7.4.0-rc4`;
+the tree diff from `next-20261124` touches 2,176 files.
+
+### Series changes
+
+The base absorbed AMD's move-fence and `amdgpu_bo_fence` rework, which removed
+the `tmp->start`/`tmp->last` clamping from `amdgpu_vm_bo_clear_mappings()`.
+`0901`'s hunk expected that block and `0903` rewrote the whole function
+including it; both are rebased. With them, `0902`–`0909`, `1058`, `9057`,
+`9228`, `9300` and `9301` apply again. `0901` also needed a corrected hunk
+count after the edit: with the count off by one, `patch` applied hunk 28 and
+silently ignored every hunk after it, exiting 0. The missing
+`amdgpu_vm_bo_del()` identifier caught it.
+
+The preview lists **179** and applies **159**. Twenty skip:
+
+| Patch | Reason |
+|---|---|
+| `0010` | Base added `HAVE_LDS_STORE_ACK_WA`; the generated `cwsr_trap_handler.h` needs re-encoding |
+| `1141`, `1237`, `1354` | Absorbed upstream between the snapshots |
+| `1192`, `1194`, `1317`, `1355`, `2044`, `2068`, `2069`, `2426`, `2427` | Already skipped; content is in the base |
+| `1320` | Base carries the `in_task()` form; inert |
+| `2309`, `2315`, `2317` | Base has the newer kbuild work |
+| `2313`, `2314`, `2318` | Carried v3 differs from the base's newer `modpost`/`objtool` work |
+
+### Sweep findings
+
+The full report is in `sleepy-rc/PATCH_SOURCES.md` under *Sweep 2026-11-27*.
+Preview-relevant items:
+
+- **Version sweep** — `1317` v5 and kbuild v6 are already in this base; gup
+  v5 needs the 7.5 `gup_must_unshare` form; `1198` v2, `2044` v8 and `2811`
+  v2 add tests, a one-line change, or comments.
+- **New candidates** — the V3 userptr `notifier_lock` UAF pair applies and is
+  reviewed; r8169 RxOverflow v3 applies but replaces `2066`'s approach; VRAM
+  clearing after reset and the VRR vtotal rebuild apply; König's `tlb_seq` v3
+  conflicts with the PRT/salkim fence work.
+- **CAST** v0.3.0 (`c2aed94`) and **NAP** v0.6.6 (`5092cfd`) are current.
+  CachyOS adds BORE and handheld fixes only. salkim 7.4 is unchanged; 7.3 is a
+  rebase of already-triaged content.
+- No upstream revert of carried work.
+
+### Series state
+
+**179 listed / 159 applied** on `next-20261127`. The rc is **398/398** on
+`v7.3`.

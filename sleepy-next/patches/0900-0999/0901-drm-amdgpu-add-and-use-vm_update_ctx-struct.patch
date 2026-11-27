@@ -1055,18 +1055,13 @@ index 94b1cfe05e3e0..90f27feb84257 100644
  	while (tmp) {
  		/* Remember mapping split at the start */
  		if (tmp->start < saddr) {
-@@ -2136,7 +2211,7 @@ int amdgpu_vm_bo_clear_mappings(struct amdgpu_device *adev,
+@@ -2136,10 +2211,10 @@ int amdgpu_vm_bo_clear_mappings(struct amdgpu_device *adev,
  
  	/* And free them up */
  	list_for_each_entry_safe(tmp, next, &removed, list) {
 -		amdgpu_vm_it_remove(tmp, &vm->va);
 +		amdgpu_vm_it_remove(tmp, &ctx->vm->va);
  		list_del(&tmp->list);
- 
- 		if (tmp->start < saddr)
-@@ -2145,7 +2220,7 @@ int amdgpu_vm_bo_clear_mappings(struct amdgpu_device *adev,
- 		    tmp->last = eaddr;
- 
  		tmp->bo_va = NULL;
 -		list_add(&tmp->list, &vm->freed);
 +		list_add(&tmp->list, &ctx->freed);
