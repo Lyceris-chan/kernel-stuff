@@ -18,6 +18,23 @@ Two earlier artifacts are summarised at the end under
 `wannabe-7.3` preview tree. Both were removed from the working tree, and their
 full entries remain in git history.
 
+## [2026.11.27-3-sleepy-next]: 2026-11-27
+
+### Changed
+
+- **`1183` retired.** The base now carries the proper RGBA8888 support
+  (`e111f3c7258d` and `e7ea5fde5017`, both 2026-11-24, including DCN 4.0.1).
+  The workaround removed a format the base supports, so it is retired from the
+  preview; the rc keeps it because `v7.3` lacks both commits.
+- **`1097` added — VRAM clearing after GPU reset** (Arunpravin Paneer Selvam,
+  2026-11-26, `Suggested-by: Christian König`, closes work item #6141). Clear
+  jobs ignore the reset entity error; cleared state is invalidated when the
+  VRAM-lost counter changes; blocks whose wipe was dropped are not freed as
+  cleared. The reporter validated the entity-error half on #6141.
+
+The preview lists **181** and applies **161**, with the same twenty skips.
+No reboot or shutdown was performed.
+
 ## [2026.11.27-2-sleepy-next]: 2026-11-27
 
 ### Added

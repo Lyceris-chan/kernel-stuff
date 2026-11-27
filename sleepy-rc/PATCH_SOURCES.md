@@ -45,9 +45,11 @@ explicit-sync series is carried in `sleepy-next/` after the base/0113 block and
 before the GPU carries; it is not part of the rc counts above. The rc has no
 salkim stack for it to merge with.
 
-**Other preview-only carries (2026-11-27 pkgrel 2):** `1095`/`1096` (userptr
-BO unlink UAF) and `2079` (r8169 RxOverflow v3, which replaces the preview's
-`2066`). They are not in the rc counts and the rc still carries `2066`.
+**Other preview-only carries (2026-11-27):** pkgrel 2 added `1095`/`1096`
+(userptr BO unlink UAF) and `2079` (r8169 RxOverflow v3, which replaces the
+preview's `2066`); pkgrel 3 added `1097` (VRAM clearing after reset) and
+retired `1183` (RGBA8888 workaround superseded by the base's `e111f3c7258d`).
+They are not in the rc counts; the rc still carries `2066` and `1183`.
 
 The table above had drifted from the tree for several ranges (it was last
 reconciled on 2026-10-19). The counts are now generated from the patch tree
@@ -13637,8 +13639,9 @@ Both apply cleanly on the full series. **Adopted in preview pkgrel 2** as
   NAPI completes. **Adopted in preview pkgrel 2** as `2079`, approved; `2066`
   is removed from the preview and stays in the rc.
 - **VRAM clearing after GPU reset** (Arunpravin Paneer Selvam, 2026-11-26,
-  closes #6141) and the **VRR vtotal rebuild** pair (Matthew Schwartz,
-  2026-11-25) apply; neither is reviewed or merged. The **SST↔MST v3** pair
+  closes #6141) applies; **adopted in preview pkgrel 3** as `1097` after the
+  reporter validated the entity-error half. The **VRR vtotal rebuild** pair
+  (Matthew Schwartz, 2026-11-25) applies, unreviewed. The **SST↔MST v3** pair
   (Bart Verwilst) applies and names Navi 48 DCN 4.0.1, but the failure needs a
   DP MST/PbP topology this machine does not use.
 - **`vm->tlb_seq` dma_fence_chain v3** (Christian König, 2026-11-27) conflicts
@@ -13650,16 +13653,24 @@ Both apply cleanly on the full series. **Adopted in preview pkgrel 2** as
 - **No upstream revert of carried work** appeared in this window; the only
   revert from the lists was nouveau's shutdown quiesce.
 
-**Work items.** 49 open issues moved since 2026-11-24. On-target:
-**#6199** (GFX user queues keep the GPU at 100% idle on gfx12) has no fix yet.
-**#5949** (Navi 48 HDMI audio FIFO underruns) has a vendor patch gated on
-SMU 14.0.2/14.0.3 and the `ppfeaturemask=0xfff7bffb` workaround; it does not
-cover SMU 14.0.0 as written. **#6154** (HDMI 4K120 blinking) is stabilised by
-forcing the DPM performance level high. **#5671** produced the SST↔MST v3
-pair above. **#6191** additionally reports that
-`amdgpu_dm_crtc_duplicate_state()` copies `vrr_infopacket` but not
-`vtem_infopacket`; the omission is still in the base. **#5912** is
-unreproducible so far and may close.
+**Work items.** 79 issues moved since 2026-11-24 (49 open, 30 closed). The
+two that produced carries:
+**#5339** (RA24/RGBA8888) closed with `e111f3c7258d` and `e7ea5fde5017`, the
+proper RGBA8888 support including DCN 4.0.1; the base has both, so preview
+`1183` was retired in pkgrel 3. **#6141** (freed VRAM handed out uncleared
+after a reset) has Arunpravin's three-part fix, adopted as preview `1097`;
+`#6197` is its duplicate. Other on-target results: **#6199** (GFX user queues
+keep the GPU at 100% idle on gfx12) has no fix. **#5949** (Navi 48 HDMI audio
+FIFO underruns) has a vendor `EnableAudioStutterWA` patch for SMU 14.0.2/14.0.3
+and the `ppfeaturemask=0xfff7bffb` workaround; our IP is SMU 14.0.0, so the
+patch is inert here. **#6154** (HDMI 4K120 blinking) is stabilised by forcing
+the DPM performance level high. **#5671** produced the SST↔MST v3 pair.
+**#6191** reports that `amdgpu_dm_crtc_duplicate_state()` copies
+`vrr_infopacket` but not `vtem_infopacket`; the omission is still in the base.
+**#5912** is unreproducible so far. **#6116** closed on `ec2bd41d3c1f`
+("move TBA/TMA back to system memory"), which is the absorbed `1354`; **#5380**
+closed on `f2107d218ecb`, already in the base. **#6200** (Polaris BO move)
+waits on Arunpravin.
 
 **Third-party and Phoronix.** CAST v0.3.0 (`c2aed94`) and NAP v0.6.6
 (`5092cfd`) are current. CachyOS `kernel-patches` gained only a BORE fix and a
@@ -13679,6 +13690,7 @@ preview lists **181** and applies **161** on `next-20261127`; twenty skip.
 restored `0902`–`0909`, `1058`, `9057`, `9228`, `9300` and `9301`. `0010`
 needs its generated `cwsr_trap_handler.h` re-encoded after the base added
 `HAVE_LDS_STORE_ACK_WA`. Preview pkgrel 2 adds `1095`/`1096` (userptr BO
-unlink UAF) and `2079` (r8169 RxOverflow v3), and removes `2066`. The
-installed package is `2026.11.27-2`; the running kernel stays
+unlink UAF) and `2079` (r8169 RxOverflow v3), and removes `2066`; pkgrel 3
+adds `1097` (VRAM clearing after reset) and retires `1183`. The installed
+package is `2026.11.27-3`; the running kernel stays
 `2026.11.24-1-sleepy-next` until the next reboot.

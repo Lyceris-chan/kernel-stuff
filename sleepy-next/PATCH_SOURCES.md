@@ -2622,6 +2622,23 @@ silently ignored every hunk after it, exiting 0. The missing
 - Preview-only: the rc keeps `2066`. The userptr pair and `2079` are 7.4-era
   fixes and are candidates for a future rc release.
 
+### pkgrel 3 — work-items follow-up
+
+- **Removed `1183`** (drop RGBA8888 from the plane format lists). The base now
+  carries the proper support: `e111f3c7258d` ("Add RGBA8888 surface pixel
+  format support", including `dcn401_dpp.c` and `dcn401_hubbub.c`) and
+  `e7ea5fde5017` ("Fix DCE crossbar for RGBA8888"), both 2026-11-24. `1183`'s
+  workaround would now remove a format the base supports, so it is retired
+  here. The rc still needs it: `v7.3` has neither commit.
+- **Added `1097` — fix VRAM clearing after GPU reset** (Arunpravin Paneer
+  Selvam, 2026-11-26, `20261126144240.598627-1-Arunpravin.PaneerSelvam@amd.com`,
+  `Suggested-by: Christian König`, `Closes: #6141`). Clear jobs ignore the
+  entity error, cleared state is invalidated when `vram_lost_counter` changes,
+  and blocks whose wipe was dropped are not freed as cleared. The reporter
+  tested the two attachments on #6141: the entity-error half stops the
+  reproducer; this is the consolidated three-part posting. It applies cleanly
+  in series order and is preview-only for now.
+
 The preview lists **181** and applies **161**. Twenty skip:
 
 | Patch | Reason |
@@ -2652,5 +2669,5 @@ Preview-relevant items:
 
 ### Series state
 
-**181 listed / 161 applied** on `next-20261127` (pkgrel 2). The rc is
+**181 listed / 161 applied** on `next-20261127` (pkgrel 3). The rc is
 **398/398** on `v7.3`.

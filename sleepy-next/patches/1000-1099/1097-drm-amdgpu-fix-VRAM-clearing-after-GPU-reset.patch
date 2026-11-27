@@ -1,0 +1,200 @@
+From nobody Mon Sep 17 00:00:00 2001
+From: Arunpravin Paneer Selvam <Arunpravin.PaneerSelvam@amd.com>
+Date: Thu, 26 Nov 2026 20:12:40 +0530
+Subject: [PATCH] drm/amdgpu: Fix VRAM clearing after GPU reset
+Message-ID: <20261126144240.598627-1-Arunpravin.PaneerSelvam@amd.com>
+
+After a VRAM lost reset, freed VRAM can be handed out with old data:
+
+1. Clear jobs inherit the error of a job cancelled by the reset and are
+   skipped. Let clear jobs ignore the entity error.
+2. Free blocks marked as cleared before the reset are not clear anymore.
+   Reset their cleared state when the VRAM lost counter changes.
+3. Blocks whose wipe was queued before the reset are freed as cleared,
+   but the wipe may have been dropped. Don't mark them as cleared then.
+
+Closes: https://gitlab.freedesktop.org/drm/amd/-/issues/6141
+Suggested-by: Christian König <christian.koenig@amd.com>
+Signed-off-by: Arunpravin Paneer Selvam <Arunpravin.PaneerSelvam@amd.com>
+---
+ drivers/gpu/drm/amd/amdgpu/amdgpu_job.c      |  8 +++++---
+ drivers/gpu/drm/amd/amdgpu/amdgpu_job.h      |  1 +
+ drivers/gpu/drm/amd/amdgpu/amdgpu_object.c   |  5 +++--
+ drivers/gpu/drm/amd/amdgpu/amdgpu_ttm.c      |  6 +++++-
+ drivers/gpu/drm/amd/amdgpu/amdgpu_vram_mgr.c | 15 ++++++++++++++-
+ drivers/gpu/drm/amd/amdgpu/amdgpu_vram_mgr.h |  6 +++++-
+ 6 files changed, 33 insertions(+), 8 deletions(-)
+
+diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_job.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_job.c
+index 8689a3c933b2..b186b5b73de2 100644
+--- a/drivers/gpu/drm/amd/amdgpu/amdgpu_job.c
++++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_job.c
+@@ -391,9 +391,11 @@ amdgpu_job_prepare_job(struct drm_sched_job *sched_job,
+ 	struct dma_fence *fence;
+ 	int r;
+ 
+-	r = drm_sched_entity_error(s_entity);
+-	if (r)
+-		goto error;
++	if (!job->ignore_entity_error) {
++		r = drm_sched_entity_error(s_entity);
++		if (r)
++			goto error;
++	}
+ 
+ 	if (job->gang_submit) {
+ 		fence = amdgpu_device_switch_gang(ring->adev, job->gang_submit);
+diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_job.h b/drivers/gpu/drm/amd/amdgpu/amdgpu_job.h
+index 18e788f0e790..1947d650cd7f 100644
+--- a/drivers/gpu/drm/amd/amdgpu/amdgpu_job.h
++++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_job.h
+@@ -75,6 +75,7 @@ struct amdgpu_job {
+ 	uint32_t                preemption_status;
+ 	bool                    vm_needs_flush;
+ 	bool			gds_switch_needed;
++	bool			ignore_entity_error;
+ 	uint64_t		vm_pd_addr;
+ 	unsigned		vmid;
+ 	unsigned		pasid;
+diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_object.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_object.c
+index d4651f2d437c..9512c778c4f1 100644
+--- a/drivers/gpu/drm/amd/amdgpu/amdgpu_object.c
++++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_object.c
+@@ -1366,7 +1366,7 @@ void amdgpu_bo_release_notify(struct ttm_buffer_object *bo)
+ 	struct amdgpu_device *adev = amdgpu_ttm_adev(bo->bdev);
+ 	struct dma_fence *fence = NULL;
+ 	struct amdgpu_bo *abo;
+-	int r;
++	int vram_lost, r;
+ 
+ 	if (!amdgpu_bo_is_amdgpu_bo(bo))
+ 		return;
+@@ -1398,13 +1398,14 @@ void amdgpu_bo_release_notify(struct ttm_buffer_object *bo)
+ 	if (r)
+ 		goto out;
+ 
++	vram_lost = atomic_read(&adev->vram_lost_counter);
+ 	r = amdgpu_ttm_clear_buffer(amdgpu_ttm_next_clear_entity(adev),
+ 				    abo, &bo->base._resv, &fence,
+ 				    false, AMDGPU_KERNEL_JOB_ID_CLEAR_ON_RELEASE);
+ 	if (WARN_ON(r))
+ 		goto out;
+ 
+-	amdgpu_vram_mgr_set_cleared(bo->resource);
++	amdgpu_vram_mgr_set_cleared(bo->resource, vram_lost);
+ 	dma_resv_add_fence(&bo->base._resv, fence, DMA_RESV_USAGE_KERNEL);
+ 	dma_fence_put(fence);
+ 
+diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_ttm.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_ttm.c
+index d5c1d044403e..5c683df901ca 100644
+--- a/drivers/gpu/drm/amd/amdgpu/amdgpu_ttm.c
++++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_ttm.c
+@@ -435,13 +435,15 @@ static int amdgpu_move_blit(struct ttm_buffer_object *bo,
+ 	/* clear the space being freed */
+ 	if (old_mem->mem_type == TTM_PL_VRAM &&
+ 	    (abo->flags & AMDGPU_GEM_CREATE_VRAM_WIPE_ON_RELEASE)) {
++		int vram_lost = atomic_read(&adev->vram_lost_counter);
+ 		struct dma_fence *wipe_fence = NULL;
++
+ 		r = amdgpu_ttm_clear_buffer(entity, abo, NULL, &wipe_fence,
+ 					    false, AMDGPU_KERNEL_JOB_ID_MOVE_BLIT);
+ 		if (r) {
+ 			goto error;
+ 		} else if (wipe_fence) {
+-			amdgpu_vram_mgr_set_cleared(bo->resource);
++			amdgpu_vram_mgr_set_cleared(bo->resource, vram_lost);
+ 			dma_fence_put(fence);
+ 			fence = wipe_fence;
+ 		}
+@@ -2647,6 +2649,8 @@ static int amdgpu_ttm_fill_mem(struct amdgpu_device *adev,
+ 	if (r)
+ 		return r;
+ 
++	job->ignore_entity_error = true;
++
+ 	for (i = 0; i < num_loops; i++) {
+ 		uint32_t cur_size = min(byte_count, max_bytes);
+ 
+diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vram_mgr.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_vram_mgr.c
+index 249f07f30951..ef4c7b438406 100644
+--- a/drivers/gpu/drm/amd/amdgpu/amdgpu_vram_mgr.c
++++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_vram_mgr.c
+@@ -456,7 +456,7 @@ static int amdgpu_vram_mgr_new(struct ttm_resource_manager *man,
+ 	struct gpu_buddy *mm = &mgr->mm;
+ 	struct gpu_buddy_block *block;
+ 	unsigned long pages_per_block;
+-	int r;
++	int vram_lost, r;
+ 
+ 	lpfn = (u64)place->lpfn << PAGE_SHIFT;
+ 	if (!lpfn || lpfn > man->size)
+@@ -523,6 +523,13 @@ static int amdgpu_vram_mgr_new(struct ttm_resource_manager *man,
+ 	}
+ 
+ 	mutex_lock(&mgr->lock);
++
++	vram_lost = atomic_read(&adev->vram_lost_counter);
++	if (unlikely(mgr->vram_lost_counter != vram_lost)) {
++		gpu_buddy_reset_clear(mm, false);
++		mgr->vram_lost_counter = vram_lost;
++	}
++
+ 	while (remaining_size) {
+ 		if (tbo->page_alignment)
+ 			min_block_size = (u64)tbo->page_alignment << PAGE_SHIFT;
+@@ -652,6 +659,11 @@ static void amdgpu_vram_mgr_del(struct ttm_resource_manager *man,
+ 	list_for_each_entry(block, &vres->blocks, link)
+ 		vis_usage += amdgpu_vram_mgr_vis_size(adev, block);
+ 
++	if ((vres->flags & GPU_BUDDY_CLEARED) &&
++	    vres->clear_vram_lost_counter != atomic_read(&adev->vram_lost_counter)) {
++		vres->flags &= ~GPU_BUDDY_CLEARED;
++	}
++
+ 	gpu_buddy_free_list(mm, &vres->blocks, vres->flags);
+ 	amdgpu_vram_mgr_do_reserve(man);
+ 	mutex_unlock(&mgr->lock);
+@@ -961,6 +973,7 @@ int amdgpu_vram_mgr_init(struct amdgpu_device *adev)
+ 	INIT_LIST_HEAD(&mgr->reserved_pages);
+ 	INIT_LIST_HEAD(&mgr->allocated_vres_list);
+ 	mgr->default_page_size = PAGE_SIZE;
++	mgr->vram_lost_counter = atomic_read(&adev->vram_lost_counter);
+ 
+ 	man->func = &amdgpu_vram_mgr_func;
+ 	err = gpu_buddy_init(&mgr->mm, man->size, PAGE_SIZE);
+diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vram_mgr.h b/drivers/gpu/drm/amd/amdgpu/amdgpu_vram_mgr.h
+index e581cbf52fcb..378e9c89be7d 100644
+--- a/drivers/gpu/drm/amd/amdgpu/amdgpu_vram_mgr.h
++++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_vram_mgr.h
+@@ -39,6 +39,7 @@ struct amdgpu_vram_mgr {
+ 	u64 default_page_size;
+ 	struct list_head allocated_vres_list;
+ 	struct dmem_cgroup_region *cg_region;
++	int vram_lost_counter;
+ };
+ 
+ struct amdgpu_vres_task {
+@@ -58,6 +59,7 @@ struct amdgpu_vram_mgr_resource {
+ 	unsigned long flags;
+ 	struct list_head vres_node;
+ 	struct amdgpu_vres_task task;
++	int clear_vram_lost_counter;
+ };
+ 
+ static inline u64 amdgpu_vram_mgr_block_start(struct gpu_buddy_block *block)
+@@ -81,12 +83,14 @@ to_amdgpu_vram_mgr_resource(struct ttm_resource *res)
+ 	return container_of(res, struct amdgpu_vram_mgr_resource, base);
+ }
+ 
+-static inline void amdgpu_vram_mgr_set_cleared(struct ttm_resource *res)
++static inline void amdgpu_vram_mgr_set_cleared(struct ttm_resource *res,
++					       int vram_lost_counter)
+ {
+ 	struct amdgpu_vram_mgr_resource *ares = to_amdgpu_vram_mgr_resource(res);
+ 
+ 	WARN_ON(ares->flags & GPU_BUDDY_CLEARED);
+ 	ares->flags |= GPU_BUDDY_CLEARED;
++	ares->clear_vram_lost_counter = vram_lost_counter;
+ }
+ 
+ int amdgpu_vram_mgr_query_address_block_info(struct amdgpu_vram_mgr *mgr,

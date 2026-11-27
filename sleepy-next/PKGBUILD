@@ -203,7 +203,7 @@ _snapdate=${_srctag#next-}                                            # 20261127
 _snapver="${_snapdate:0:4}.${_snapdate:4:2}.${_snapdate:6:2}"
 pkgver=${_snapver}
 _tagrel=1
-pkgrel=2
+pkgrel=3
 # Build parallelism. Previously capped at 8 on a diagnosis that did not hold up.
 #
 # The cap was added after an rc4-7 build thrashed badly — 6 watchdog firings and
@@ -324,6 +324,7 @@ source=(
   "patches/1000-1099/1094-drm-amdgpu-sdma7-dont-access-registers-in-mqd-setup.patch"
   "patches/1000-1099/1095-drm-amdgpu-unlink-userptr-bo_vas-under-the-notifier-lock.patch"
   "patches/1000-1099/1096-drm-amdgpu-reject-userptr-BOs-at-address-zero.patch"
+  "patches/1000-1099/1097-drm-amdgpu-fix-VRAM-clearing-after-GPU-reset.patch"
   "patches/1100-1199/1141-drm-amd-display-skip-receiver-power-control-without-AUX.patch"
   "patches/1100-1199/1142-drm-amd-display-close-DDC-on-I2C-engine-setup-failure.patch"
   "patches/1100-1199/1143-drm-amd-display-fall-back-to-software-I2C-on-hardware-engine-failure.patch"
@@ -334,7 +335,6 @@ source=(
   "patches/1100-1199/1163-drm-amd-display-keep-freesync_capable-for-HF-VSDB-VRR-sinks-in-MCCS-fallback.patch"
   "patches/1100-1199/1164-revert-drm-amd-display-consult-mccs-freesync-cap-only-if-requested.patch"
   "patches/1100-1199/1175-drm-amd-display-use-memdup_user_nul-in-debugfs.patch"
-  "patches/1100-1199/1183-drm-amd-display-drop-RGBA8888-from-plane-format-lists.patch"
   "patches/1100-1199/1189-drm-amd-display-fix-dm-i2c-adapter-lifetime-on-teardown.patch"
   "patches/1100-1199/1190-drm-amd-display-initialize-frl-status-polling-work-once.patch"
   "patches/1100-1199/1191-drm-amd-display-destroy-frl-status-polling-workqueue-on-fini.patch"
@@ -1221,6 +1221,7 @@ b2sums=('ce9ca033a84fb671f53b2b2d26b5166aeec4eb400ce99cb623b626b5a62c468c4ded112
         '9318658b932f9a302ab5a628d18449febda84ab114deae754a4721f6978afe5b88f69d67d2eef14132b173b881a32cb22f27bb5b826801139c24edd7e2086dd0'
         'f8d2e835edc3452c1cecb5004f5dde63d323ad049c64e943d9c0fd7b0523e63726e8733ca7b7705db9b81bb1bda199514548483f8e342def35049f7a3d832d6f'
         '4611c355e01845ebcc01862c8eb24871b7e42b75e8e8fdc353bd898158143f1ce299f9a7bb4b5e0f46377c7fb3b9c300718aeb2de94ac6f63a891642bbe8e500'
+        '545bb31eae33c8ec0fd8c469e5b68791019eebf5784feea6542093626f67a7b3c7bd4d61814665608999637b615fe9ede803ccecc4cf289649d0792e9a541b69'
         '0fb08f727791630b6101b8263b23ce433a8b65f895ff757a4d79b282815be449e7b1932a752635e848b3b3ba8235a775a3bf618cfb933bb80d69f3a38f5e5ead'
         '8b3a99b10483d883adcf7d8b2f9daacedd5be8e5cd6a9064a659c73cff5c657c47c4a21d5eaedc139baf906036326a06833ff22a055fe707cac33bac3bfb57a2'
         '05f7335d35933033edcdbdd436dcf8c9fb1f6326cf4cefc34bbc48a1a91d7030536b0e69e48d8ffd4b0a20592f22b5a96895fbd277b776ad860bb2853025d532'
@@ -1231,7 +1232,6 @@ b2sums=('ce9ca033a84fb671f53b2b2d26b5166aeec4eb400ce99cb623b626b5a62c468c4ded112
         'cb2120f7a57999c68cdb95cc0da74d800b510fbbd0c4834a1fbc0043f164a2f2f9d6bc8b80d49315849f2d52385d9c8e42b248b0985679206a09e113067a857d'
         '7f6663f02a307a150c99b873158118ea02da6c2579bfef1eb4b08d808c67b836ed62e3d0fc7ac6530a42bfd38ec051923c7b0ff1922d1805c565817ea26b7c80'
         '83f8d13dde49fe7e09d3e68a72a0569cd4f67a698c52a2db0ebc29717a21d4b13d24e4cdb0bb14602ecf5a34f644c5d08e75bbcea34a564a1a5ccdf6b0b106fb'
-        '2061a89f3ac034b6250f105114c115f051be07ac5006cf89f02548de59f39640de55bc699f141a9d613174f68235d178d2197b1171cdacf83e1c47b17f30759b'
         'ba7b50edd5a4689e19bac307ddfe8054129f1646150a87cb443daa6dcabb0c22c4c41d3e0b791d3fbc81fadd630a7c59b506382705e7b9108915a885dafd2a6d'
         '445b4d8708476004bc7fc13e0d2611b7291240c1d616778a876c413e65eb4cb3308a26ab744fd1a0a4328c8b0d46f466c9e8ee655840dc79f82121cfb0231e8b'
         '8653b81cce63d0b29f66d0a91fba62fba189165464c6ca1aae27f2d5cf153a20b4a8045cbd39d1558cc3f3ff30e700f0dff8adb454091a2bd9f6c522cb7bc278'
