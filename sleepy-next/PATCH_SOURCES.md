@@ -2588,8 +2588,9 @@ Preview-relevant items:
 ## Bump 2026-11-27 — `next-20261127`; PRT rebase, 20 skips
 
 `next-20261127` (tag object `7922eb284658`, peeled commit `e5aad2bdbbee`) is
-the new preview base. `_srctag` moves to `next-20261127` and the release
-becomes **2026.11.27-1**. The snapshot `Makefile` still names `7.4.0-rc4`;
+the new preview base. `_srctag` moves to `next-20261127`; the release is
+**2026.11.27-1**, then **2026.11.27-2** with the approved carries below. The
+snapshot `Makefile` still names `7.4.0-rc4`;
 the tree diff from `next-20261124` touches 2,176 files.
 
 ### Series changes
@@ -2603,7 +2604,25 @@ count after the edit: with the count off by one, `patch` applied hunk 28 and
 silently ignored every hunk after it, exiting 0. The missing
 `amdgpu_vm_bo_del()` identifier caught it.
 
-The preview lists **179** and applies **159**. Twenty skip:
+### pkgrel 2 — approved carries
+
+- **`1095`/`1096` — userptr BO unlink UAF** (Jesse Zhang, 2026-11-26,
+  `20261126021124.3809452-1-Jesse.Zhang@amd.com` and `-2`). The first unlinks
+  userptr `bo_va` structures under `notifier_lock`; the second rejects userptr
+  BOs at address 0. The report is a Navi 48 KASAN slab-use-after-free in
+  `amdgpu_vm_bo_needs_update()` when a userptr close races `MADV_DONTNEED`.
+  Christian König reviewed the V3 series on the list (the review is in the
+  reply, not in the patch mails).
+- **`2079` — r8169 RxOverflow v3** (Jure Rebernik, 2026-11-26,
+  `20261126083755.1530514-1-jure.rebernik@luxonis.com`). Clears `RxOverflow`
+  in `rtl8169_poll()` before `napi_complete_done()`, including when busy
+  polling keeps NAPI from completing. It **replaces `2066`**, the same
+  author's earlier approach of re-enabling the interrupt; `2066` was removed
+  with approval. The patch applies cleanly to the preview series.
+- Preview-only: the rc keeps `2066`. The userptr pair and `2079` are 7.4-era
+  fixes and are candidates for a future rc release.
+
+The preview lists **181** and applies **161**. Twenty skip:
 
 | Patch | Reason |
 |---|---|
@@ -2633,5 +2652,5 @@ Preview-relevant items:
 
 ### Series state
 
-**179 listed / 159 applied** on `next-20261127`. The rc is **398/398** on
-`v7.3`.
+**181 listed / 161 applied** on `next-20261127` (pkgrel 2). The rc is
+**398/398** on `v7.3`.

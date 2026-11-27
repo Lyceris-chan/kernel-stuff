@@ -45,6 +45,10 @@ explicit-sync series is carried in `sleepy-next/` after the base/0113 block and
 before the GPU carries; it is not part of the rc counts above. The rc has no
 salkim stack for it to merge with.
 
+**Other preview-only carries (2026-11-27 pkgrel 2):** `1095`/`1096` (userptr
+BO unlink UAF) and `2079` (r8169 RxOverflow v3, which replaces the preview's
+`2066`). They are not in the rc counts and the rc still carries `2066`.
+
 The table above had drifted from the tree for several ranges (it was last
 reconciled on 2026-10-19). The counts are now generated from the patch tree
 itself — `ls <range>/*.patch | wc -l` — so re-derive rather than trusting a
@@ -13624,13 +13628,14 @@ revision.
 `2/2 reject userptr BOs at address 0` (Jesse Zhang, 2026-11-26,
 `Reviewed-by: Christian König`). It fixes a Navi 48 KASAN slab-use-after-free
 in `amdgpu_vm_bo_needs_update()` when a userptr close races `MADV_DONTNEED`.
-Both apply cleanly on the full series. Not adopted: it is a new fix, not a
-revision of a carried patch.
+Both apply cleanly on the full series. **Adopted in preview pkgrel 2** as
+`1095`/`1096`, with approval, after the V3 review; the rc does not carry them.
 
 - **r8169 RxOverflow v3** (Jure Rebernik, 2026-11-26) applies cleanly and is
   the author's newer approach to the RTL8125B stall that `2066` addresses by
   re-enabling the interrupt. v3 clears `RxOverflow` in `rtl8169_poll()` before
-  NAPI completes. Adopting it means replacing `2066`; that needs approval.
+  NAPI completes. **Adopted in preview pkgrel 2** as `2079`, approved; `2066`
+  is removed from the preview and stays in the rc.
 - **VRAM clearing after GPU reset** (Arunpravin Paneer Selvam, 2026-11-26,
   closes #6141) and the **VRR vtotal rebuild** pair (Matthew Schwartz,
   2026-11-25) apply; neither is reviewed or merged. The **SST↔MST v3** pair
@@ -13668,10 +13673,12 @@ r8169 v3 patch, the rc5 drm-fixes pull, and 7.5 RDNA5 work (wrong generation).
 ### Series state
 
 **398 patches.** `audit_series.py`: **398/398** on `v7.3`, unchanged. The
-preview lists **179** and applies **159** on `next-20261127`; twenty skip.
+preview lists **181** and applies **161** on `next-20261127`; twenty skip.
 `0901` and `0903` were rebased for the upstream removal of the
 `tmp->start`/`tmp->last` clamping in `amdgpu_vm_bo_clear_mappings()`, which
 restored `0902`–`0909`, `1058`, `9057`, `9228`, `9300` and `9301`. `0010`
 needs its generated `cwsr_trap_handler.h` re-encoded after the base added
-`HAVE_LDS_STORE_ACK_WA`. The installed package is `2026.11.27-1`; the running
-kernel stays `2026.11.24-1-sleepy-next` until the next reboot.
+`HAVE_LDS_STORE_ACK_WA`. Preview pkgrel 2 adds `1095`/`1096` (userptr BO
+unlink UAF) and `2079` (r8169 RxOverflow v3), and removes `2066`. The
+installed package is `2026.11.27-2`; the running kernel stays
+`2026.11.24-1-sleepy-next` until the next reboot.

@@ -18,6 +18,28 @@ Two earlier artifacts are summarised at the end under
 `wannabe-7.3` preview tree. Both were removed from the working tree, and their
 full entries remain in git history.
 
+## [2026.11.27-2-sleepy-next]: 2026-11-27
+
+### Added
+
+- **`1095`/`1096` — userptr BO unlink UAF** (Jesse Zhang, 2026-11-26).
+  `amdgpu_vm_bo_needs_update()` could walk a userptr `bo_va` while
+  `MADV_DONTNEED` unlinked it: a Navi 48 KASAN slab-use-after-free. The pair
+  serialises the unlink under `notifier_lock` and rejects userptr BOs at
+  address 0. Christian König reviewed the V3 series on the list.
+- **`2079` — r8169 RxOverflow v3** (Jure Rebernik, 2026-11-26). The RTL8125B
+  stops receiving after RX descriptor exhaustion until `RxOverflow` is
+  cleared. v3 clears it in `rtl8169_poll()` before NAPI completes, including
+  under busy polling; this is the author's newer approach.
+
+### Removed
+
+- **`2066`** — superseded by `2079`. The rc keeps `2066` until its next
+  release.
+
+The preview lists **181** and applies **161**, with the same twenty skips.
+No reboot or shutdown was performed.
+
 ## [2026.11.27-1-sleepy-next]: 2026-11-27
 
 ### Changed

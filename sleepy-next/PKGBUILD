@@ -203,7 +203,7 @@ _snapdate=${_srctag#next-}                                            # 20261127
 _snapver="${_snapdate:0:4}.${_snapdate:4:2}.${_snapdate:6:2}"
 pkgver=${_snapver}
 _tagrel=1
-pkgrel=1
+pkgrel=2
 # Build parallelism. Previously capped at 8 on a diagnosis that did not hold up.
 #
 # The cap was added after an rc4-7 build thrashed badly — 6 watchdog firings and
@@ -322,6 +322,8 @@ source=(
   "patches/1000-1099/1081-drm-amdgpu-allow-dispatch-tunneling-on-GFX12.patch"
   "patches/1000-1099/1093-drm-amdgpu-Fix-out-of-bounds-write-in-amdgpu_debugfs_gfxoff_count_read.patch"
   "patches/1000-1099/1094-drm-amdgpu-sdma7-dont-access-registers-in-mqd-setup.patch"
+  "patches/1000-1099/1095-drm-amdgpu-unlink-userptr-bo_vas-under-the-notifier-lock.patch"
+  "patches/1000-1099/1096-drm-amdgpu-reject-userptr-BOs-at-address-zero.patch"
   "patches/1100-1199/1141-drm-amd-display-skip-receiver-power-control-without-AUX.patch"
   "patches/1100-1199/1142-drm-amd-display-close-DDC-on-I2C-engine-setup-failure.patch"
   "patches/1100-1199/1143-drm-amd-display-fall-back-to-software-I2C-on-hardware-engine-failure.patch"
@@ -393,7 +395,7 @@ source=(
   "patches/2000-2099/2056-tcp-clamp-the-return-value-of-tcp_wmem_schedule.patch"
   "patches/2000-2099/2059-io_uring-add-a-schedule-point-in-io_free_batch_list.patch"
   "patches/2000-2099/2060-io_uring-add-a-schedule-point-in-__io_req_caches_free.patch"
-  "patches/2000-2099/2066-r8169-enable-RxOverflow-interrupt-again.patch"
+  "patches/2000-2099/2079-r8169-clear-RxOverflow-before-unmasking-interrupts.patch"
   "patches/2000-2099/2068-block-dont-request-a-module-for-the-none-elevator.patch"
   "patches/2000-2099/2069-block-return-early-when-the-elevator-doesnt-change.patch"
   "patches/2000-2099/2078-r8169-fix-rtnl-deadlock-in-runtime-suspend.patch"
@@ -1217,6 +1219,8 @@ b2sums=('ce9ca033a84fb671f53b2b2d26b5166aeec4eb400ce99cb623b626b5a62c468c4ded112
         '5348f13f920f6c9bf396ad1c39dee22f391cb26c70a583904ce810662c6054e15bbf2c4f1557afca1b9c7523ec106c1b24854511a4b37412c0570ae05ae3ecea'
         '3f80f24880d3dd37480cc56c98bca853cc63823cdf6e5cdf3b3f3ece481e10e6199ad2cce8870114caf5ae22320a6ac90f23e8ce2ab48289a42c7fcbb917dba8'
         '9318658b932f9a302ab5a628d18449febda84ab114deae754a4721f6978afe5b88f69d67d2eef14132b173b881a32cb22f27bb5b826801139c24edd7e2086dd0'
+        'f8d2e835edc3452c1cecb5004f5dde63d323ad049c64e943d9c0fd7b0523e63726e8733ca7b7705db9b81bb1bda199514548483f8e342def35049f7a3d832d6f'
+        '4611c355e01845ebcc01862c8eb24871b7e42b75e8e8fdc353bd898158143f1ce299f9a7bb4b5e0f46377c7fb3b9c300718aeb2de94ac6f63a891642bbe8e500'
         '0fb08f727791630b6101b8263b23ce433a8b65f895ff757a4d79b282815be449e7b1932a752635e848b3b3ba8235a775a3bf618cfb933bb80d69f3a38f5e5ead'
         '8b3a99b10483d883adcf7d8b2f9daacedd5be8e5cd6a9064a659c73cff5c657c47c4a21d5eaedc139baf906036326a06833ff22a055fe707cac33bac3bfb57a2'
         '05f7335d35933033edcdbdd436dcf8c9fb1f6326cf4cefc34bbc48a1a91d7030536b0e69e48d8ffd4b0a20592f22b5a96895fbd277b776ad860bb2853025d532'
@@ -1284,7 +1288,7 @@ b2sums=('ce9ca033a84fb671f53b2b2d26b5166aeec4eb400ce99cb623b626b5a62c468c4ded112
         '53d6bd1f45d8e1c26b78564964fd8d74fa30e40b399823d642f87b2e8360d1b8d1cb0ff5a0c9f4f32ecf2d4acf75d0847f922b84b0fc5a1c76ca3d4cbcf96995'
         'c31f8fc6db7e5776ffbbde976239a102e5ddb0c2a6214a094a26f364718a507ac7c1960a9a955bfd16a3182979e57a8eb9ffbbde62d26ddfb983076868d619f2'
         '1455fd65a42e9bba65673da473b99187acc2e25d6535c89d365eb925500f84e23e40bddca183e83bb8af641122254083cddd8bf26fbdbd413da6a20ccd73850f'
-        '1febc80f2b503eb9fc869c9884278ba77152cc04d1ad4dd06d15030c7f51fbad9edf995d60963edf77d2b8885dae67d65e7758fbbcf62a43aaa4860def5b8e30'
+        'eaa4d64776d6c3f91daea0d51802e6ac40c89274a74950011a9a4f5ccb29f180e7cf6f24018f8cd8e1179881400ed7c247251e509a3e1f405428778c901735a7'
         '5ea6ea58f14ac52e93ba9c402cb8a33f4b7f0528b06ac95a610e944a45e9b678104a4ecddcca2e5c33822bc4d5636bafcee7ac564567949f4383e2e673b9cfd6'
         '01e80960f518edf1151f55608ab71396adeab97b8032bafd4b3e8b725a1520cb469c1b99f09bf9b605b7fe272ba8c730d33c040f7e74b62c096fb1ddcf39694f'
         '841154adbd751fae32ff110e5c38f76364003465c201e9fb65a3ea9b705fec9846cb63d4452c54f8a3c9c0cf331eec712978540f156ea4384935c294e188a897'
