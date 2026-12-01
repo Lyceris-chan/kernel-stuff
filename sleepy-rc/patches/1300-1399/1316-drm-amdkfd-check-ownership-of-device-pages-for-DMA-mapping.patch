@@ -1,7 +1,7 @@
-From 39b39600a991540d8e089de8a88403a6c32561d8 Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Felix Kuehling <felix.kuehling@amd.com>
-Date: Thu, 5 Nov 2026 15:47:48 -0500
-Subject: [PATCH v2] drm/amdkfd: Check ownership of device pages for DMA mapping
+Date: Mon, 30 Nov 2026 19:14:18 -0500
+Subject: [PATCH v3] drm/amdkfd: Check ownership of device pages for DMA mapping
 
 This issue was raised independently in two contexts: pages from DAX
 devices and pages from other GPU hives or inherited from other
@@ -19,53 +19,59 @@ Cc: jm5905938@gmail.com
 Signed-off-by: Felix Kuehling <felix.kuehling@amd.com>
 
 ---
-v2: Addressed code review comments from Sashiko
 
- drivers/gpu/drm/amd/amdkfd/kfd_svm.c | 24 +++++++++++++++++++++++-
- 1 file changed, 23 insertions(+), 1 deletion(-)
+v2: Addressed code review comments from Sashiko
+v3: Optimized to avoid mutex lock/unlock in inner loop
+---
+ drivers/gpu/drm/amd/amdkfd/kfd_svm.c | 22 +++++++++++++++++++++-
+ 1 file changed, 21 insertions(+), 1 deletion(-)
 
 diff --git a/drivers/gpu/drm/amd/amdkfd/kfd_svm.c b/drivers/gpu/drm/amd/amdkfd/kfd_svm.c
-index 876476046926..2aade0183578 100644
+index 32f2ca5b1fdf..0421cbdea519 100644
 --- a/drivers/gpu/drm/amd/amdkfd/kfd_svm.c
 +++ b/drivers/gpu/drm/amd/amdkfd/kfd_svm.c
-@@ -156,6 +156,18 @@ svm_is_valid_dma_mapping_addr(struct device *dev, dma_addr_t dma_addr)
- 	       !(dma_addr & SVM_RANGE_VRAM_DOMAIN);
- }
+@@ -164,6 +164,7 @@ svm_range_dma_map_dev(struct amdgpu_device *adev, struct svm_range *prange,
+ 	enum dma_data_direction dir = DMA_BIDIRECTIONAL;
+ 	dma_addr_t *addr = prange->dma_addr[gpuidx];
+ 	struct device *dev = adev->dev;
++	void *zone_device_data;
+ 	struct page *page;
+ 	int i, r;
  
-+static bool svm_page_is_range_owned(struct page *page, struct svm_range *prange)
-+{
-+	bool is_owned;
-+
+@@ -174,13 +175,22 @@ svm_range_dma_map_dev(struct amdgpu_device *adev, struct svm_range *prange,
+ 		prange->dma_addr[gpuidx] = addr;
+ 	}
+ 
 +	mutex_lock(&prange->lock);
-+	is_owned = is_zone_device_page(page) && prange->ttm_res &&
-+		page->zone_device_data == prange->svm_bo;
++	zone_device_data = prange->ttm_res ? prange->svm_bo : NULL;
 +	mutex_unlock(&prange->lock);
++	/* prange->svm_bo may change after this. If that happens, it implies
++	 * some kind of invalidation that would be detected by an HMM range
++	 * sequence number change before the page tables are updated
++	 */
 +
-+	return is_owned;
-+}
-+
- static int
- svm_range_dma_map_dev(struct amdgpu_device *adev, struct svm_range *prange,
- 		      unsigned long offset, unsigned long npages,
-@@ -180,7 +192,7 @@ svm_range_dma_map_dev(struct amdgpu_device *adev, struct svm_range *prange,
+ 	addr += offset;
+ 	for (i = 0; i < npages; i++) {
+ 		if (svm_is_valid_dma_mapping_addr(dev, addr[i]))
  			dma_unmap_page(dev, addr[i], PAGE_SIZE, dir);
  
  		page = hmm_pfn_to_page(hmm_pfns[i]);
 -		if (is_zone_device_page(page)) {
-+		if (svm_page_is_range_owned(page, prange)) {
++		if (zone_device_data && is_zone_device_page(page) &&
++		    page->zone_device_data == zone_device_data) {
  			struct amdgpu_device *bo_adev = prange->svm_bo->node->adev;
  
  			addr[i] = (hmm_pfns[i] << PAGE_SHIFT) +
-@@ -189,6 +201,16 @@ svm_range_dma_map_dev(struct amdgpu_device *adev, struct svm_range *prange,
+@@ -189,6 +199,16 @@ svm_range_dma_map_dev(struct amdgpu_device *adev, struct svm_range *prange,
  			addr[i] |= SVM_RANGE_VRAM_DOMAIN;
  			pr_debug_ratelimited("vram address: 0x%llx\n", addr[i]);
  			continue;
 +		} else if (is_device_private_page(page)) {
 +			/* Device private memory from another driver or range.
 +			 * This should never happen in practice but it's
-+			 * theoretically possible for read-only VMAs after a
-+			 * process forks, creates a new KFD context and maps
-+			 * the same page.
++			 * theoretically possible after a process forks,
++			 * creates a new KFD context and, maps the same page
++			 * after the parent got a new COW page.
 +			 */
 +			pr_debug("Trying to map device private page from another device or range\n");
 +			addr[i] = 0;
@@ -73,3 +79,6 @@ index 876476046926..2aade0183578 100644
  		}
  		addr[i] = dma_map_page(dev, page, 0, PAGE_SIZE, dir);
  		r = dma_mapping_error(dev, addr[i]);
+-- 
+2.43.0
+

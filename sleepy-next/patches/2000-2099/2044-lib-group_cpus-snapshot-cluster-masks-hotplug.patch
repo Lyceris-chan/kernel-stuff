@@ -1,8 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Vishal Badole <Vishal.Badole@amd.com>
-Date: Tue, 10 Nov 2026 23:15:13 +0530
-Subject: [PATCH v7] lib/group_cpus: Snapshot cluster masks to keep grouping hotplug invariant
-Message-ID: <20261110174513.461743-1-Vishal.Badole@amd.com>
+Date: Sat, 14 Nov 2026 20:44:03 +0530
+Subject: [PATCH v8] lib/group_cpus: Snapshot cluster masks to keep grouping hotplug invariant
 
 group_cpus_evenly() builds the managed-IRQ affinity spread used by
 multi-queue devices such as NVMe. That spread is meant to be a property
@@ -51,6 +50,10 @@ Fixes: 89802ca36c96 ("lib/group_cpus: make group CPU cluster aware")
 Cc: stable@vger.kernel.org
 Signed-off-by: Vishal Badole <Vishal.Badole@amd.com>
 ---
+Changes in v8:
+- Check for a snapshot before allocating the temporary cluster mask.
+- Link to v7:https://lore.kernel.org/all/20261110174513.461743-1-Vishal.Badole@amd.com/
+
 Changes in v7:
 - Return ncluster directly from __try_group_cluster_cpus().
 - Remove the duplicate done update in __group_cpus_evenly().
@@ -84,7 +87,7 @@ Changes in v2:
  1 file changed, 106 insertions(+), 19 deletions(-)
 
 diff --git a/lib/group_cpus.c b/lib/group_cpus.c
-index e6e18d7a49bba..7d878c94898d0 100644
+index e6e18d7a49bba..79aa911b05ba9 100644
 --- a/lib/group_cpus.c
 +++ b/lib/group_cpus.c
 @@ -6,11 +6,14 @@
@@ -196,17 +199,7 @@ index e6e18d7a49bba..7d878c94898d0 100644
  static int alloc_cluster_groups(unsigned int ncpus,
  				unsigned int ngroups,
  				struct cpumask *node_cpumask,
-@@ -299,6 +380,9 @@ static int alloc_cluster_groups(unsigned int ncpus,
- 	const struct cpumask **clusters;
- 	struct node_groups *cluster_groups;
- 
-+	if (!cluster_snapshot)
-+		goto no_cluster;
-+
- 	cpumask_copy(msk, node_cpumask);
- 
- 	/* Probe how many clusters in this node. */
-@@ -307,7 +391,7 @@ static int alloc_cluster_groups(unsigned int ncpus,
+@@ -307,7 +388,7 @@ static int alloc_cluster_groups(unsigned int ncpus,
  		if (cpu >= nr_cpu_ids)
  			break;
  
@@ -215,7 +208,7 @@ index e6e18d7a49bba..7d878c94898d0 100644
  		if (!cpumask_weight(cluster_mask))
  			goto no_cluster;
  		/* Clean out CPUs on the same cluster. */
-@@ -322,7 +406,7 @@ static int alloc_cluster_groups(unsigned int ncpus,
+@@ -322,7 +403,7 @@ static int alloc_cluster_groups(unsigned int ncpus,
  	/* Allocate memory based on cluster number. */
  	clusters = kzalloc_objs(*clusters, ncluster);
  	if (!clusters)
@@ -224,7 +217,7 @@ index e6e18d7a49bba..7d878c94898d0 100644
  	cluster_groups = kzalloc_objs(struct node_groups, ncluster);
  	if (!cluster_groups)
  		goto fail_cluster_groups;
-@@ -331,7 +415,7 @@ static int alloc_cluster_groups(unsigned int ncpus,
+@@ -331,7 +412,7 @@ static int alloc_cluster_groups(unsigned int ncpus,
  	cpumask_copy(msk, node_cpumask);
  	for (n = 0; n < ncluster; n++) {
  		cpu = cpumask_first(msk);
@@ -233,7 +226,7 @@ index e6e18d7a49bba..7d878c94898d0 100644
  		nc = cpumask_weight_and(cluster_mask, node_cpumask);
  		clusters[n] = cluster_mask;
  		cluster_groups[n].id = n;
-@@ -347,6 +431,7 @@ static int alloc_cluster_groups(unsigned int ncpus,
+@@ -347,6 +428,7 @@ static int alloc_cluster_groups(unsigned int ncpus,
  
   fail_cluster_groups:
  	kfree(clusters);
@@ -241,7 +234,7 @@ index e6e18d7a49bba..7d878c94898d0 100644
   no_cluster:
  	return 0;
  }
-@@ -354,9 +439,9 @@ static int alloc_cluster_groups(unsigned int ncpus,
+@@ -354,9 +436,9 @@ static int alloc_cluster_groups(unsigned int ncpus,
  /*
   * Try group CPUs evenly for cluster locality within a NUMA node.
   *
@@ -253,7 +246,7 @@ index e6e18d7a49bba..7d878c94898d0 100644
  				     unsigned int ngroups,
  				     struct cpumask *node_cpumask,
  				     struct cpumask *masks,
-@@ -365,18 +450,17 @@ static bool __try_group_cluster_cpus(unsigned int ncpus,
+@@ -365,18 +447,20 @@ static bool __try_group_cluster_cpus(unsigned int ncpus,
  {
  	struct node_groups *cluster_groups;
  	const struct cpumask **clusters;
@@ -263,6 +256,9 @@ index e6e18d7a49bba..7d878c94898d0 100644
  	cpumask_var_t nmsk;
  	unsigned int i, nc;
  
++	if (!cluster_snapshot)
++		return 0;
++
  	if (!zalloc_cpumask_var(&nmsk, GFP_KERNEL))
 -		goto fail_nmsk_alloc;
 +		return -ENOMEM;
@@ -330,3 +326,6 @@ index e6e18d7a49bba..7d878c94898d0 100644
  	if (!zalloc_cpumask_var(&nmsk, GFP_KERNEL))
  		return NULL;
  
+-- 
+2.34.1
+

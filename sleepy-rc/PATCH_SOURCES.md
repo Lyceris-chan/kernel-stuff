@@ -13694,3 +13694,131 @@ unlink UAF) and `2079` (r8169 RxOverflow v3), and removes `2066`; pkgrel 3
 adds `1097` (VRAM clearing after reset) and retires `1183`. The installed
 package is `2026.11.27-3`; the running kernel stays
 `2026.11.24-1-sleepy-next` until the next reboot.
+
+## Sweep 2026-12-01 — `next-20261201`; `1316` v3, `2044` v8; work-items pass
+
+### Sources queried
+
+| Source | Refreshed to | Notes |
+|---|---|---|
+| `torvalds` | `693c2e04e3f1`, 2026-12-01 | 7.4 development tip; `origin/master` matched the remote |
+| `linux-next` | `next-20261201`, `d138596e9f82` | Tag fetched directly; `master` is not used |
+| `drm-next` | `fbb92c0bbf59`, 2026-11-30 | Merge of `drm-misc-next-2026-11-27` |
+| `agd5f-linux` | `da37959f4a22`, 2026-11-24 | `amd-staging-drm-next`; unchanged since the last sweep |
+| `drm-misc` | `28f286b0dfa9`, 2026-12-01 | One unrelated remote failed to fetch; `drm-misc-next` verified current |
+| `linux-pm` | `fe6ff8d5d675`, 2026-11-29 | `Linux 7.4-rc5` |
+| `akpm-mm`, `tip` | `6cce17ffe54a`, `a0209100ead8` | 2026-11-27 and 2026-12-01 |
+| lore mirrors | 2026-12-01 | amd-gfx, dri-devel, sched-ext, linux-mm, block, nvme, io-uring, netdev (`new4`), cgroups, fsdevel, pci and linux-pm fresh |
+| drm/amd work items | 87 open issues updated since 2026-11-24 | Comments fetched for all 87 through GraphQL |
+
+**Unrefreshed sources.** The `lkml` mirror is stuck at 2026-11-17 (the remote
+itself is at that commit), `netdev` epoch 3 at 2026-11-14, and the `stable`
+mirror is an obsolete epoch from 2022. Recent lkml-only postings are therefore
+not covered; the subsystem mirrors above carry the on-target traffic.
+
+### Version sweep
+
+I matched every carried subject against all lore mirrors from 2026-06-01:
+**60 postings carried a higher `vN`**. After the merged, content-identical and
+different-base filters, three are real updates:
+
+| Patch | Revision | Disposition |
+|---|---|---|
+| `1316` | v2 → v3 (`<20261201001418.26904-1-felix.kuehling@amd.com>`) | Adopted. Snapshots `svm_bo` under `prange->lock` once, compares `zone_device_data`, and rejects foreign device-private pages. |
+| `2044` | v7 → v8 (`<20261114151403.1379591-1-Vishal.Badole@amd.com>`) | Adopted. Returns 0 before allocating the temporary cluster mask when no snapshot exists. `next-20261201` carries v8, so the preview patch stays a documented no-op. |
+| `2052`–`2055` | CAKE v9/v12 → v15 (`<20261130183825.229246-1-jhs@mojatatu.com>`) | Adopted in the preview. `2054` is rewritten around `QDISC_MAX_BACKLOG` and `qdisc_ancestors_backlog_room()` across 31 qdisc files; `2055` hashes before segmenting and defers flow commit until admission. |
+
+Everything else was rejected for a stated reason:
+
+- **Content-identical:** `1190` v2, `1193` v2, `1198` v2, `1354` v2,
+  `1355` v3, `2068` v3, `2069` v3. `3000` v3 only changes its changelog
+  trailer. `1179` v2 and `1183` v2 are older than the carried revision.
+- **Different base:** gup `2120`–`2127` v5 still calls the four-argument
+  `gup_must_unshare()` that neither base has; v6 adds a ninth part and is under
+  review. Keep the RFC v3/v4 ports.
+- **Older than carried:** `1231`/`1232` v2 (2026-10-01) predate the admitted
+  maintainer postings.
+
+### New candidates
+
+| Candidate | Source | Disposition |
+|---|---|---|
+| `Revert "drm/amdkfd: move TBA/TMA back to system memory"` 1–3 | James Zhu, 2026-12-01 | **Watch.** Reverts the change the preview base absorbed (`1354` already skips) and rebuilds CWSR TBA/TMA in VRAM after system resume. Sashiko reports two high findings (stale GPUVM PTEs and a missing HDP flush); no maintainer reply yet. |
+| amdgpu WAIT_EVENT notifications v2 0/11 | amd-gfx, 2026-12-01 | Defer. Large userq lifetime/eventfd rework; overlaps the salkim userq stack. |
+| `drm/amdkfd: add in-place userptr write access upgrade` | Junhua Shen, 2026-12-01 | Defer. New UAPI ioctl; no userspace in the tree needs it. |
+| `drm/amdgpu: reject CS on a VM that KFD has acquired` | Yongqiang Sun, 2026-12-01 | Defer. The v2 posting moves the check into `amdgpu_cs_parser_bos()`; Sashiko reviewed the first placement, no maintainer ack yet. |
+| `mm/hmm: fix premature -EBUSY in hmm_range_fault_unlocked_timeout()` | dri-devel, 2026-12-01 | Defer. Generic HMM fix; no KFD reproduction yet. |
+| `drm/edid: Don't mark DisplayID Type VII YCbCr 4:2:0 timings preferred` | dri-devel, 2026-12-01 | Defer. Spec fix with no tested display; the carried EDID block is pre-7.5. |
+| `r8169: hold MDIO bus lock while loading firmware` | net-next v5, 2026-12-01 | Defer. The lock fix is sound for the RTL8125B's firmware load, but the series is for the RTL8127a PTP work and unmerged. |
+| `nvme-pci: wait for MMIO to come back after resume from suspend` | linux-nvme, 2026-11-27 | Defer. `Reviewed-by: Christoph Hellwig`; no resume failure on this Phison E16, and it is not merged. |
+| `cpufreq: amd-pstate: Finalize prefcore before registration` | Vishal Badole, 2026-11-30 | Reject. Gated on `X86_FEATURE_AMD_WORKLOAD_CLASS` and `CONFIG_AMD_HFI`; the Ryzen 7 7700 has neither. |
+| amd-pstate v2 0/7 | Mario Limonciello, 2026-11-18 | Already handled: `1239`–`1243` carry parts 1–4 and 6; parts 5 and 7 remain UT-only or cosmetic. |
+| zswap batched-store v5 0/9, workingset-refault v5 0/3 | linux-mm, 2026-12-01 | Watch. Both are large unmerged series for a later 7.5 cycle; the carried zswap stack is unchanged. |
+| zram CPU-hotplug race pair, zram cleanups | linux-mm/block, 2026-11-30 | Reject. This machine uses zswap plus a swapfile, not zram. |
+| io_uring reissue pair 1–3, dma-buf conversion helpers | io-uring, 2026-11-29 | Defer. The reissue series is a -rc5 fix wave; the dma-buf RFC is 7.5 material. |
+
+### Work items
+
+All 87 updated issues were read through GraphQL; the on-target threads are:
+
+- **`#6141`** (VRAM cleared after reset): the reporter confirmed the entity-error
+  attachment stops the reproducer. Our preview `1097` is the consolidated form.
+- **`#5671`** (RX 9070 XT `enabling link 2 failed`): the reporter found a stale
+  SST/MST stream torn down on a shared HPO link and posted a fix; agd5f asked
+  for it on amd-gfx. Watch for the list posting.
+- **`#2969`/`#6217`** (VRR over DP 2.1 MST): AMD posted a single-leaf MST VRR
+  patch for ASDN. Not adopted; this is a feature, and the monitor topology is
+  not this machine's.
+- **`#5949`** (Navi 48 HDMI audio DMA errors): AMD's `EnableAudioStutterWA`
+  patch reduces the errors from 60 to 11–19; the investigation is still
+  active. Watch.
+- **`#4871`/`#6215`** (RDNA4 phantom-plane divide error and FAMS2 OOB): new
+  reports on Navi 48, no fix posted.
+- **`#6199`** (userq idle power): points at MES `a6571045cf06`, which is
+  already in the base; the GFX-queue half remains open.
+- **`#5356`** (flip-completion OTG): AMD says the early revision was reworked
+  before landing; our base has the current form. No action.
+- **`#5511`**, **`#5992`**: both reference `63e19ef3ddab`, already in the base.
+
+### Upstream reverts and drops
+
+Only one revert pair touches the series:
+
+- **TBA/TMA:** James Zhu's 2026-12-01 series reverts
+  `e5e12a10e817` ("move TBA/TMA back to system memory") and rebuilds the CWSR
+  buffer on system resume instead. The preview base already contains the
+  reverted commit, and `1354` is one of the known skips. Sashiko's two high
+  findings are open, so this stays watch-only.
+- **CWSR userq infrastructure** (agd5f, 2026-11-09) and the **SPM reemit pair**
+  (agd5f, 2026-11-12) were checked against the series. The CWSR pair is not
+  carried; only `1331` touches SPM, and neither revert conflicts with it.
+
+### Third-party patchsets
+
+- **CAST:** `lru_cast` `c2aed94` is v0.3.0 (2026-11-24), the carried `2102`.
+  **NAP:** `5092cfd` is v0.6.6 (2026-11-01), the carried `2200`. No update.
+- **BORE:** `575c13b` is 7.0.1 for 7.4-rc4 (2026-11-24). Not carried; the
+  machine runs `scx_cake`.
+- **salkim:** `kernel-salkim-74` `salkim-7.4` is unchanged at `9e0fa315`
+  (authored 2026-11-19), the carried `9242`. `salkim-7.3` adds six KFD SVM
+  eviction/split commits (2026-11-23), an HDMI FRL training-pattern patch, and
+  two selftests (2026-11-28); none is in the 7.4 branch. `linux-salkim`
+  `70539f0` is packaging only. The 7.3 SVM series is deferred: it is a
+  seven-patch port for `amdkfd` with no 7.4 counterpart.
+- **CachyOS:** `7.3/fixes` adds an `x86/cpu/amd: Fix unterminated string in
+  RDSEED32 warning` fix (25b5fab3, 2026-12-01), plus `sched/fair` and
+  SMU 11.0.x work that is inert or not this silicon. `7.4/fixes` adds the
+  SMU 11.0.x fix and `sched/fair` changes. No carry.
+
+### Phoronix
+
+7.4-rc5 was released on 2026-11-29; stable 7.4 is expected in about three
+weeks. The front page and AMD section show Linux 7.5 QUIC, AVX2 SHA-512,
+PCIe MMConfig, `slab_tiny`, hybrid capacity-aware scheduling and RDNA 4m
+firmware. None names Navi 48 or DCN 4.0.1 work to adopt.
+
+### Series state
+
+- **rc:** `1316` v3 and `2044` v8 applied; **398/398** on `v7.3`.
+- **Preview:** `1316` v3, `2044` v8 and CAKE v15 applied; **181 listed /
+  161 applied** on `next-20261201`, with the twenty known skips.

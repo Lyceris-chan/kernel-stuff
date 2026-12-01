@@ -1,7 +1,8 @@
-From f91cc4ac0 Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Jamal Hadi Salim <jhs@mojatatu.com>
-Date: Tue, 10 Nov 2026 09:40:52 -0500
-Subject: [PATCH net-next v9 1/4] net/sched: cake: return the classifier result to the caller
+Date: Mon, 30 Nov 2026 13:38:22 -0500
+Subject: [PATCH net-next v15 1/4] net/sched: cake: return the classifier result to the caller
+
 Preparation:
 cake runs an optional external classifier from its enqueue path and then
 computes the flow hash inside the helper. Have the helper return the
@@ -14,22 +15,15 @@ Link: https://lore.kernel.org/netdev/179269577009.3135.5221412623031392098@kerne
 Reviewed-by: Victor Nogueira <victor@mojatatu.com>
 Acked-by: Toke Høiland-Jørgensen <toke@toke.dk>
 Signed-off-by: Jamal Hadi Salim <jhs@mojatatu.com>
-
----
-
-v8 -> v9: reword the opening heading: this patch is preparation, not a
-fix; and the classifier helper's comments now say the caller must drop
-the skb, since a terminal action does not take ownership of it.
-(Sashiko nipa reviews of v7 and v8)
 ---
  net/sched/sch_cake.c | 36 +++++++++++++++++++++++-------------
  1 file changed, 23 insertions(+), 13 deletions(-)
 
 diff --git a/net/sched/sch_cake.c b/net/sched/sch_cake.c
-index aa4043d662c1..67cb4cbda1c7 100644
+index f97134522727..2480ee4b9575 100644
 --- a/net/sched/sch_cake.c
 +++ b/net/sched/sch_cake.c
-@@ -1715,18 +1715,25 @@ static struct cake_tin_data *cake_select_tin(struct Qdisc *sch,
+@@ -1717,18 +1717,25 @@ static struct cake_tin_data *cake_select_tin(struct Qdisc *sch,
  	return &qd->tins[tin];
  }
  
@@ -59,7 +53,7 @@ index aa4043d662c1..67cb4cbda1c7 100644
  
  	*qerr = NET_XMIT_SUCCESS | __NET_XMIT_BYPASS;
  	result = tcf_classify_qdisc(skb, filter, &res, false);
-@@ -1740,17 +1747,15 @@ static u32 cake_classify(struct Qdisc *sch, struct cake_tin_data **t,
+@@ -1742,17 +1749,15 @@ static u32 cake_classify(struct Qdisc *sch, struct cake_tin_data **t,
  			*qerr = NET_XMIT_SUCCESS | __NET_XMIT_STOLEN;
  			fallthrough;
  		case TC_ACT_SHOT:
@@ -81,7 +75,7 @@ index aa4043d662c1..67cb4cbda1c7 100644
  }
  
  static void cake_reconfigure(struct Qdisc *sch);
-@@ -1761,20 +1766,25 @@ static s32 cake_enqueue(struct sk_buff *skb, struct Qdisc *sch,
+@@ -1763,20 +1768,25 @@ static s32 cake_enqueue(struct sk_buff *skb, struct Qdisc *sch,
  	u32 idx, tin, prev_qlen, prev_backlog, drop_id;
  	struct cake_sched_data *q = qdisc_priv(sch);
  	int len = qdisc_pkt_len(skb), ret;
@@ -110,4 +104,6 @@ index aa4043d662c1..67cb4cbda1c7 100644
  	tin = (u32)(b - q->tins);
  	idx--;
  	flow = &b->flows[idx];
+-- 
+2.43.0
 

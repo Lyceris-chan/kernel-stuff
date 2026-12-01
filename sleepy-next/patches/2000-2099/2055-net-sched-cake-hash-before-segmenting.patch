@@ -1,73 +1,89 @@
-From d0424b2c947d0219573bd16317d3ff58f5beaf0e Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Jamal Hadi Salim <jhs@mojatatu.com>
-Date: Sat, 21 Nov 2026 14:21:10 -0500
-Subject: [PATCH net-next v12 4/4] net/sched: cake: hash before segmenting and reject an overlong split
+Date: Mon, 30 Nov 2026 13:38:25 -0500
+Subject: [PATCH net-next v15 4/4] net/sched: cake: hash before segmenting and reject an overlong split
 
-The Fix:
-with CAKE_FLAG_SPLIT_GSO, cake computes the flow/host hash keys, then
+The Fix: with CAKE_FLAG_SPLIT_GSO, cake computes the flow keys and then
 splits a GSO skb into segments it accounts individually. Key extraction
-must run on the unsegmented skb -- skb_gso_segment() can rewrite an
-encapsulated packet's headers to the inner ones -- and the resolution
-must wait until the packet is admitted, since it commits the
-set-associative tags, host indices and way counters that a later
-rejection would leave mutated (a GSO skb whose segmentation fails was
-dropped with that state already committed).
+must run on the unsegmented skb -- skb_gso_segment() can rewrite
+encapsulated headers to the inner ones -- and resolution must wait until
+admission, since it commits set-associative state a later rejection would
+leave mutated.
 
-Split cake_hash() into a side-effect-free cake_hash_keys(), run on the
-unsegmented skb, and cake_hash_resolve(), run only once the packet is
-admitted. Move the split-GSO path ahead of the resolution: sum the
-segment list, test the total against the ceiling before linking any
-segment, and drop the whole list on rejection so no persistent state is
-committed. The list is deferred to to_free so the tail segment's
-sock_wfree() never runs under the qdisc lock.
+Split cake_hash() into a side-effect-free cake_hash_keys() and a
+cake_hash_resolve() that runs only on admission, move the split-GSO path
+ahead of the resolution, and sum the list against the ceiling before
+linking any segment.
 
-Tag every deferred segment with QDISC_DROP_OVERLIMIT: __skb_gso_segment()
-keeps SKB_GSO_CB at cb offset 32, aliasing tc_skb_cb.drop_reason, and
-__copy_skb_header() copies it into every segment, so tagging only the
-head left the rest with GSO scratch (a headroom-sized value) as their
-drop reason, which __tcf_kfree_skb_list() would report as an unrelated
-core reason. The segmentation-failure return has the same aliasing and
-uses qdisc_drop_reason(..., QDISC_DROP_GENERIC) so its drop is still
-reported as a qdisc drop.
+A split an ancestor cannot absorb is refused, because
+qdisc_tree_reduce_backlog() would grow it without its enqueue guard
+seeing the sum.  The list is deferred to free so the tail segment's
+sock_free() never runs under the qdisc lock.
 
-Read q->config->flow_mode once with READ_ONCE() in cake_enqueue() and
-pass that value to both cake_hash_keys() and cake_hash_resolve(), and to
-the later flowchain calls (cake_get_flow_quantum(),
-cake_inc_srchost_bulk_flow_count(), cake_inc_dsthost_bulk_flow_count()).
-cake_mq_change() updates the shared cake_config outside the qdisc lock, so
-a reconfiguration could extract and resolve keys in different modes.
+Found by our review of an earlier revision of this series, and refined by
+Sashiko's reviews of the split path.
+
+Some context: tag every deferred segment with QDISC_DROP_OVERLIMIT --
+skb_gso_segment() keeps the control block at cb offset 32, aliasing the
+qdisc drop reason into every segment, so tagging only the head left the
+rest with a headroom-sized value. Read the flow mode once with READ_ONCE()
+so a concurrent cake_mq reconfiguration cannot extract and resolve in
+different modes.
+
+The reconciliation's length is signed, so the segment-sum subtraction
+cannot be mistaken for growth.
 
 Conditions to recreate the bug:
   ip tuntap add tun0 mode tun
   ip link set tun0 txqueuelen 32 up
   ip addr add 10.99.0.1/24 dev tun0
   # hold the tun fd open without reading so the backlog persists; a stab
-  # overhead of 1048468 accounts each 92-byte packet at 1048560 bytes, so
-  # 4095 queued packets leave 65519 bytes below QDISC_MAX_BACKLOG.  A
-  # 65000-byte UDP_SEGMENT payload with a 1400-byte segment size then has
-  # a segment sum past the remaining headroom, and cake rejects the whole
-  # split.  Setup needs CAP_NET_ADMIN; the payload itself does not.
+  # overhead of 1048468 accounts each 92-byte packet at 1048560 bytes.
+  # 4095 queued packets are already above QDISC_MAX_BACKLOG, so the
+  # enqueue guard drops the GSO skb before the split is tried; 4094
+  # packets leave 2162655 bytes below U32_MAX, and the split reserves two
+  # copies of its growth, so only a segment sum above 1081327 reaches the
+  # check and cake drops the whole list.  A 65000-byte UDP_SEGMENT payload
+  # with a 1400-byte segment size sums to 66316 bytes and passes.  Setup
+  # needs CAP_NET_ADMIN in a user namespace of its own (unshare -Urn); the
+  # payload itself does not.
   tc qdisc add dev tun0 root handle 1: stab overhead 1048468 \
       cake split-gso memlimit 512Mb
+  # Fill the queue to the window with 4094 92-byte frames (1048560
+  # accounted bytes each) and then send the split:
+  python3 -c 'import socket
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+s.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 33554432)
+for _ in range(4094):
+    s.sendto(b"A" * 64, ("10.99.0.2", 9))'
+  # A 65000-byte UDP_SEGMENT datagram with a 1400-byte segment size sums
+  # to 66316 accounted bytes and is admitted; the refusal needs a segment
+  # sum above 1081327 bytes, half the 2162655 left below U32_MAX because
+  # two copies of the growth are reserved, which this example does not
+  # reach.  The clause is a defensive bound, not a proven one:
+  # the shape that can reach it is an encapsulated trusted TSO with a small
+  # inner MSS, where the initializer replicates outer and inner headers on
+  # every segment.
+  python3 -c 'import socket
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+s.setsockopt(socket.IPPROTO_UDP, socket.UDP_SEGMENT, 1400)
+s.sendto(b"A" * 65000, ("10.99.0.2", 9))'
 
 Link: https://lore.kernel.org/netdev/179231933068.3135.80340792633077986@kernel.org/
 Link: https://lore.kernel.org/netdev/179269577270.3135.16072065138845192450@kernel.org/
 Reviewed-by: Victor Nogueira <victor@mojatatu.com>
-Acked-by: Toke Høiland-Jørgensen <toke@toke.dk>
 Signed-off-by: Jamal Hadi Salim <jhs@mojatatu.com>
 
 ---
-v11 -> v12:
-- compare the split's segment sum against U32_MAX, the wrap boundary that
-qdisc_backlog_overflow() uses, instead of the post-add ceiling, which
-rejected a split up to two packet lengths before it could wrap.
-  (Sashiko nipa review of v11)
+v14 -> v15:
+- reserve two copies of the split growth in the own-counter test and in
+the ancestor-room check, because a netem duplicate books its clone twice.
 ---
- net/sched/sch_cake.c | 133 +++++++++++++++++++++++++++++++------------
- 1 file changed, 97 insertions(+), 36 deletions(-)
+ net/sched/sch_cake.c | 144 +++++++++++++++++++++++++++++++------------
+ 1 file changed, 103 insertions(+), 41 deletions(-)
 
 diff --git a/net/sched/sch_cake.c b/net/sched/sch_cake.c
-index 803ead499ae9..24fff15f8f7d 100644
+index 25c7e20ec123..f7ac265bfa17 100644
 --- a/net/sched/sch_cake.c
 +++ b/net/sched/sch_cake.c
 @@ -709,19 +709,28 @@ static u16 cake_get_flow_quantum(struct cake_tin_data *q,
@@ -104,7 +120,7 @@ index 803ead499ae9..24fff15f8f7d 100644
  
  	/* If both overrides are set, or we can use the SKB hash and nat mode is
  	 * disabled, we can skip packet dissection entirely. If nat mode is
-@@ -756,50 +765,64 @@ static u32 cake_hash(struct cake_tin_data *q, const struct sk_buff *skb,
+@@ -756,50 +765,62 @@ static u32 cake_hash(struct cake_tin_data *q, const struct sk_buff *skb,
  	switch (host_keys.control.addr_type) {
  	case FLOW_DISSECTOR_KEY_IPV4_ADDRS:
  		host_keys.addrs.v4addrs.src = 0;
@@ -167,9 +183,7 @@ index 803ead499ae9..24fff15f8f7d 100644
  	}
 +}
 +
-+/* Commit the flow into the set-associative table (q->tags[], host
-+ * indices, bulk counters). Only after the packet is admitted.
-+ */
++/* Commit the flow into the set-associative table, only after admission. */
 +static u32 cake_hash_resolve(struct cake_tin_data *q,
 +			     const struct cake_hash_keys *keys, int flow_mode)
 +{
@@ -182,11 +196,21 @@ index 803ead499ae9..24fff15f8f7d 100644
  
  	reduced_hash = flow_hash % CAKE_QUEUES;
  
-@@ -1765,13 +1788,17 @@ static s32 cake_enqueue(struct sk_buff *skb, struct Qdisc *sch,
- {
- 	u32 idx, tin, prev_qlen, prev_backlog, drop_id;
+@@ -1717,10 +1738,8 @@ static struct cake_tin_data *cake_select_tin(struct Qdisc *sch,
+ 	return &qd->tins[tin];
+ }
+ 
+-/* Run the qdisc's optional external classifier. Returns true when a
+- * terminal TC action wants the packet dropped, with the reason in *qerr;
+- * the caller must drop the skb. Otherwise *flow and *host hold the
+- * filter's overrides (0 if none).
++/* Run the optional external classifier; true means a terminal drop with
++ * the reason in *qerr.  Otherwise *flow and *host hold the overrides.
+  */
+ static bool cake_tcf_classify(struct Qdisc *sch, struct sk_buff *skb,
+ 			      u16 *flow, u16 *host, int *qerr)
+@@ -1769,11 +1788,18 @@ static s32 cake_enqueue(struct sk_buff *skb, struct Qdisc *sch,
  	struct cake_sched_data *q = qdisc_priv(sch);
-+	int flow_mode = READ_ONCE(q->config->flow_mode);
  	int len = qdisc_pkt_len(skb), ret;
  	u16 flow_override, host_override;
 +	struct sk_buff *segs = NULL;
@@ -196,11 +220,15 @@ index 803ead499ae9..24fff15f8f7d 100644
  	struct cake_tin_data *b;
  	struct cake_flow *flow;
  	bool same_flow = false;
++	int flow_mode;
 +	u64 slen = 0;
++	u64 growth;
++
++	flow_mode = READ_ONCE(q->config->flow_mode);
  
  	/* Classify first: a terminal verdict means do not enqueue. */
  	if (cake_tcf_classify(sch, skb, &flow_override, &host_override, &ret)) {
-@@ -1788,12 +1815,52 @@ static s32 cake_enqueue(struct sk_buff *skb, struct Qdisc *sch,
+@@ -1790,12 +1816,53 @@ static s32 cake_enqueue(struct sk_buff *skb, struct Qdisc *sch,
  					 QDISC_DROP_OVERLIMIT);
  	}
  
@@ -228,19 +256,20 @@ index 803ead499ae9..24fff15f8f7d 100644
 +		consume_skb(skb);
 +		skb = NULL;
 +
-+		/* The split path accounts the segment sum, not the
-+		 * stab-adjusted qdisc_pkt_len(), so check that sum
-+		 * against the same wrap boundary as the enqueue guard.
++		/* The split books the segment sum, not the clamped
++		 * qdisc_pkt_len(); a duplicate books its clone twice.
 +		 */
 +		skb_list_walk_safe(segs, seg, nskb)
 +			slen += seg->len;
 +
-+		if (unlikely((u64)sch->qstats.backlog + slen > U32_MAX)) {
++		growth = slen > (u64)len ? slen - len : 0;
++		if (unlikely(((u64)sch->qstats.backlog + 2 * slen > U32_MAX) ||
++			     (growth &&
++			      !qdisc_ancestors_backlog_room(sch,
++							    2 * growth)))) {
 +			qdisc_qstats_overlimit(sch);
-+			/* __skb_gso_segment() puts SKB_GSO_CB at cb
-+			 * offset 32, over tc_skb_cb.drop_reason; every
-+			 * segment inherits it. Tag each one with the
-+			 * qdisc drop reason.
++			/* __skb_gso_segment() leaves SKB_GSO_CB over
++			 * tc_skb_cb.drop_reason; tag every segment.
 +			 */
 +			skb_list_walk_safe(segs, seg, nskb)
 +				tcf_set_qdisc_drop_reason(seg,
@@ -257,7 +286,7 @@ index 803ead499ae9..24fff15f8f7d 100644
  	flow = &b->flows[idx];
  
  	/* ensure shaper state isn't stale */
-@@ -1820,14 +1887,9 @@ static s32 cake_enqueue(struct sk_buff *skb, struct Qdisc *sch,
+@@ -1822,14 +1889,9 @@ static s32 cake_enqueue(struct sk_buff *skb, struct Qdisc *sch,
  	if (unlikely(len > b->max_skblen))
  		WRITE_ONCE(b->max_skblen, len);
  
@@ -275,7 +304,7 @@ index 803ead499ae9..24fff15f8f7d 100644
  
  		skb_list_walk_safe(segs, seg, nskb) {
  			skb_mark_not_on_list(seg);
-@@ -1841,7 +1903,6 @@ static s32 cake_enqueue(struct sk_buff *skb, struct Qdisc *sch,
+@@ -1843,7 +1905,6 @@ static s32 cake_enqueue(struct sk_buff *skb, struct Qdisc *sch,
  			qdisc_qlen_inc(sch);
  			numsegs++;
  			q->buffer_used += seg->truesize;
@@ -283,18 +312,21 @@ index 803ead499ae9..24fff15f8f7d 100644
  			WRITE_ONCE(b->packets, b->packets + 1);
  		}
  
-@@ -1853,9 +1914,8 @@ static s32 cake_enqueue(struct sk_buff *skb, struct Qdisc *sch,
+@@ -1854,10 +1915,10 @@ static s32 cake_enqueue(struct sk_buff *skb, struct Qdisc *sch,
+ 		WRITE_ONCE(b->tin_backlog, b->tin_backlog + slen);
  		WRITE_ONCE(b->backlogs[idx], b->backlogs[idx] + slen);
  
- 		qdisc_tree_reduce_backlog(sch, 1-numsegs, len-slen);
+-		qdisc_tree_reduce_backlog(sch, 1-numsegs, len-slen);
 -		consume_skb(skb);
++		qdisc_tree_reduce_backlog(sch, 1 - numsegs,
++					  (s64)len - (s64)slen);
  	} else {
 -		/* not splitting */
 +		/* not splitting - skb pointer still valid */
  		int ack_pkt_len = 0;
  
  		cobalt_set_enqueue_time(skb, now);
-@@ -1949,7 +2009,8 @@ static s32 cake_enqueue(struct sk_buff *skb, struct Qdisc *sch,
+@@ -1951,7 +2012,8 @@ static s32 cake_enqueue(struct sk_buff *skb, struct Qdisc *sch,
  		flow->set = CAKE_SET_SPARSE;
  		WRITE_ONCE(b->sparse_flow_count, b->sparse_flow_count + 1);
  
@@ -304,7 +336,7 @@ index 803ead499ae9..24fff15f8f7d 100644
  	} else if (flow->set == CAKE_SET_SPARSE_WAIT) {
  		/* this flow was empty, accounted as a sparse flow, but actually
  		 * in the bulk rotation.
-@@ -1958,8 +2019,8 @@ static s32 cake_enqueue(struct sk_buff *skb, struct Qdisc *sch,
+@@ -1960,8 +2022,8 @@ static s32 cake_enqueue(struct sk_buff *skb, struct Qdisc *sch,
  		WRITE_ONCE(b->sparse_flow_count, b->sparse_flow_count - 1);
  		WRITE_ONCE(b->bulk_flow_count, b->bulk_flow_count + 1);
  
@@ -315,3 +347,6 @@ index 803ead499ae9..24fff15f8f7d 100644
  	}
  
  	if (q->buffer_used > u64_stats_read(&q->buffer_max_used)) {
+-- 
+2.43.0
+

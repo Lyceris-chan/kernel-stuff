@@ -15,11 +15,11 @@ moved, so the full ledger is not duplicated here.
 
 | | |
 |---|---|
-| Snapshot | `next-20261124`, commit `3dd8c790a7b7` (tag object `ecfab21e114b`) |
-| Source | `https://git.kernel.org/pub/scm/linux/kernel/git/next/linux-next.git/snapshot/next-20261124.tar.gz` |
-| Snapshot tree `Makefile` | `7.4.0-rc4` — the base release, **deliberately not used in the release name** |
-| Kernel release | `2026.11.24-1-sleepy-next` |
-| Package | `linux-sleepy-next-2026.11.24-1` |
+| Snapshot | `next-20261201`, commit `d138596e9f82` (tag object `7de7fb8ebb0c`) |
+| Source | `https://git.kernel.org/pub/scm/linux/kernel/git/next/linux-next.git/snapshot/next-20261201.tar.gz` |
+| Snapshot tree `Makefile` | `7.4.0-rc5` — the base release, **deliberately not used in the release name** |
+| Kernel release | `2026.12.01-1-sleepy-next` |
+| Package | `linux-sleepy-next-2026.12.01-1` |
 
 ### Versioning: the snapshot date, not the base rc
 
@@ -2671,3 +2671,77 @@ Preview-relevant items:
 
 **181 listed / 161 applied** on `next-20261127` (pkgrel 3). The rc is
 **398/398** on `v7.3`.
+
+## Bump 2026-12-01 — `next-20261201`; `1316` v3, `2044` v8, CAKE v15
+
+`next-20261201` (tag object `7de7fb8ebb0c`, peeled commit `d138596e9f82`) is
+the new preview base. `_srctag` moves to `next-20261201`; the release is
+**2026.12.01-1**. The snapshot `Makefile` names `7.4.0-rc5`; the tree diff from
+`next-20261127` touches 1,879 files.
+
+### Series changes
+
+- **`1316` v2 → v3** (Felix Kuehling, 2026-12-01,
+  `<20261201001418.26904-1-felix.kuehling@amd.com>`). v3 snapshots
+  `prange->svm_bo` under `prange->lock` once per DMA map instead of taking the
+  lock in the inner page loop, compares `page->zone_device_data` against that
+  snapshot, and rejects device-private pages owned by another device or range
+  with `-EINVAL` after clearing `addr[i]`. The patch also keeps the v2
+  behaviour for pages from other GPU hives and for DAX pages.
+- **`2044` v7 → v8** (Vishal Badole, 2026-11-14,
+  `<20261114151403.1379591-1-Vishal.Badole@amd.com>`). `__try_group_cluster_cpus()`
+  returns 0 before allocating the temporary cluster mask when no snapshot was
+  captured, so the caller falls back to CPU-order grouping without the
+  allocation. `next-20261201` already carries v8; the preview keeps the patch
+  as a documented no-op, and the rc adopts v8.
+- **`2052`–`2055` CAKE v9/v12 → v15** (Jamal Hadi Salim, 2026-11-30, cover
+  `<20261130183825.229246-1-jhs@mojatatu.com>`). `2052` and `2053` are
+  unchanged; `2054` is rewritten around a shared `QDISC_MAX_BACKLOG`,
+  `qdisc_backlog_overflow()` and `qdisc_ancestors_backlog_room()` and adds the
+  enqueue guard to 31 qdisc files; `2055` hashes before segmenting, commits the
+  flow only after admission, and checks the ancestors' headroom for the split
+  sum. `Reviewed-by: Victor Nogueira` and `Acked-by: Toke Høiland-Jørgensen`
+  are on the series.
+
+No patch was dropped. The series is unchanged at **181 listed / 161 applied**.
+Twenty skip, the same set as `next-20261127` except that `1183` is no longer
+in the preview and `2318` now skips under the build's `-F2` dry-run (the base's
+newer `objtool` work; the no-fuzz cumulative audit applies it):
+
+| Patch | Reason |
+|---|---|
+| `0010` | Base added `HAVE_LDS_STORE_ACK_WA`; the generated `cwsr_trap_handler.h` needs re-encoding |
+| `1141`, `1237`, `1354` | Absorbed upstream between the snapshots |
+| `1192`, `1194`, `1317`, `1355`, `2044`, `2068`, `2069`, `2426`, `2427` | Already skipped; content is in the base |
+| `1320` | Base carries the `in_task()` form; inert |
+| `2309`, `2315`, `2317` | Base has the newer kbuild work |
+| `2313`, `2314`, `2318` | Carried v3 differs from the base's newer `modpost`/`objtool` work |
+
+### Sweep findings
+
+The full report is in `sleepy-rc/PATCH_SOURCES.md` under *Sweep 2026-12-01*.
+Preview-relevant items:
+
+- **Version sweep** — 60 higher-version hits across every lore mirror. The real
+  updates are the three above; `1190` v2, `1193` v2, `1198` v2, `1354` v2,
+  `1355` v3, `2068` v3, `2069` v3, `3000` v3 and gup v5 are content-identical
+  or only touch test/comment/changelog lines. gup v5 still needs the 7.5
+  four-argument `gup_must_unshare()` and remains deferred.
+- **Work items** — 87 open issues moved since 2026-11-24. `#6141` is covered by
+  `1097`; `#5671` has a reporter fix for a stale SST/MST stream on a shared HPO
+  link that AMD asked to send to amd-gfx; `#2969` has a DP2 MST VRR patch from
+  AMD; `#5949` is a Navi 48 HDMI-audio `EnableAudioStutterWA` patch still under
+  test. None is adopted here.
+- **Upstream reverts** — the only revert that touches carried work is James
+  Zhu's `Revert "drm/amdkfd: move TBA/TMA back to system memory"` series
+  (2026-12-01). `1354` is already inert in this base, and the series has
+  open Sashiko findings, so it is watch-only.
+- **CAST** v0.3.0 (`c2aed94`) and **NAP** v0.6.6 (`5092cfd`) are current.
+  salkim 7.4 has no new functional commit; salkim 7.3 has a six-patch KFD SVM
+  eviction/split series and an HDMI FRL training-pattern patch. CachyOS adds
+  one x86 `RDSEED32` warning fix and inert `sched/fair` work.
+
+### Series state
+
+**181 listed / 161 applied** on `next-20261201`. The rc is **398/398** on
+`v7.3` with the same `1316` v3 and `2044` v8 updates.

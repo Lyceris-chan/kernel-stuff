@@ -18,6 +18,38 @@ Two earlier artifacts are summarised at the end under
 `wannabe-7.3` preview tree. Both were removed from the working tree, and their
 full entries remain in git history.
 
+## [2026.12.01-1-sleepy-next]: 2026-12-01
+
+### Changed
+
+- **Base bump to `next-20261201`** (`d138596e9f82`, tag object
+  `7de7fb8ebb0c`). The snapshot `Makefile` names `7.4.0-rc5`; the diff from
+  `next-20261127` touches 1,879 files. The preview lists **181** patches and
+  applies **161**, with the same twenty skips.
+- **`1316` v2 → v3** (Felix Kuehling, 2026-12-01): the amdkfd DMA-map
+  ownership check snapshots `prange->svm_bo` under `prange->lock` once,
+  compares `page->zone_device_data` against it, and rejects device-private
+  pages from another device or range with `-EINVAL`.
+- **`2044` v7 → v8** (Vishal Badole, 2026-11-14): returns before allocating
+  the temporary cluster mask when no snapshot exists. The base already carries
+  v8, so the preview patch remains an inert skip; the rc adopts it.
+- **`2052`–`2055` CAKE v15** (Jamal Hadi Salim, 2026-11-30): the backlog cap
+  is rebuilt around a shared `QDISC_MAX_BACKLOG`, a `qdisc_backlog_overflow()`
+  enqueue guard across 31 qdiscs, and `qdisc_ancestors_backlog_room()` for
+  split-GSO growth. `2055` hashes before segmenting and commits the flow only
+  after admission.
+
+### Watched
+
+- **TBA/TMA revert series** (James Zhu, 2026-12-01): reverts the base's
+  `e5e12a10e817` and rebuilds CWSR TBA/TMA after system resume. Sashiko has two
+  open high findings, so the series is not adopted.
+- Work items `#5671` (stale SST/MST stream fix going to amd-gfx), `#2969`
+  (DP2 MST VRR) and `#5949` (Navi 48 HDMI audio workaround) remain under test.
+
+The package is installed; the running kernel stays `2026.11.27-3-sleepy-next`
+until the next reboot. No reboot or shutdown was performed.
+
 ## [2026.11.27-3-sleepy-next]: 2026-11-27
 
 ### Changed
