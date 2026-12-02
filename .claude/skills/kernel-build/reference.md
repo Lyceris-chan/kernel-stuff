@@ -1,7 +1,7 @@
 # Configuration and packaging reference
 
-Detail doc for the `kernel-build` skill. Load it when touching `prepare()`,
-`scripts/config`, version strings, or the `net-tune` service.
+Detail doc for `kernel-build`. Read before modifying `prepare()`,
+`scripts/config`, version strings, or `net-tune`.
 
 ## Contents
 
@@ -13,49 +13,38 @@ Detail doc for the `kernel-build` skill. Load it when touching `prepare()`,
 
 ## Authoritative config source (`PKGBUILD`)
 
-**Read `sleepy-rc/PKGBUILD` (`prepare()`) and `sleepy-next/PKGBUILD` directly
-for the exact `scripts/config` flags and built-in cmdline** — do not rely on a
-copied flag block here. Inspect them with:
+Read `sleepy-rc/PKGBUILD` (`prepare()`) and `sleepy-next/PKGBUILD` directly for
+exact `scripts/config` flags and the built-in cmdline:
 
 ```bash
 rg -n 'scripts/config|disable_configs' sleepy-rc/PKGBUILD sleepy-next/PKGBUILD
 ```
 
-Why each category is shaped the way it is:
+Subsystem rationale:
 
-- **Memory management (`lru_cast`) and CPU idle (`NAP`)**: `lru_cast` boots active
-  by default and claims inactive/active reclaim when enabled (keeping runtime
-  MGLRU disabled so both never run together); `NAP` cpuidle requires explicit
-  cmdline activation alongside its Kconfig toggle.
-- **TCP congestion (`BBR3`)**: legacy `BBR` and `BBR3` both define
-  `BTF_KFUNCS_START(tcp_bbr_check_kfunc_ids)`, so `resolve_btfids` fails if both
-  are built in. `olddefconfig` can re-select legacy `BBR` via dependencies, so
-  `prepare()` disables it both before and after `olddefconfig`.
-- **Target hardware, tracers, and CAKE SQM**: `MZEN4`, ThinLTO, `-O3`,
-  `CACHY` (`0110` sysctl/scheduler hooks), non-target driver bloat removal via
-  `disable_configs.py`, BPF/ftrace symbols, and `ifb`/`u32`/`mirred`/ingress for
-  CAKE shaping.
-- **BTF and DWARF5**: Clang 23 with the toolchain default emits DWARF that
-  `pahole` 1.31 cannot convert to BTF; `prepare()` forces DWARF5 explicitly and
-  sets `LLVM=1` with `llvm-*/bin` prepended to `$PATH`.
+- **MM (`lru_cast`) & CPUIdle (`NAP`)**: `lru_cast` runs active by default and
+  claims reclaim (MGLRU stays inactive at runtime so both never run together);
+  `NAP` needs explicit cmdline activation alongside its Kconfig toggle.
+- **TCP congestion (`BBR3`)**: legacy `BBR` and `BBR3` share
+  `BTF_KFUNCS_START(tcp_bbr_check_kfunc_ids)`, so `prepare()` disables legacy
+  `TCP_CONG_BBR` both before and after `olddefconfig`.
+- **Target hardware, tracers, CAKE SQM**: `MZEN4`, ThinLTO, `-O3`, `CACHY`
+  (`0110`), bloat removal via `disable_configs.py`, BPF/ftrace symbols, and
+  `ifb`/`u32`/`mirred`/ingress for CAKE shaping.
+- **BTF & DWARF5**: `prepare()` forces `DEBUG_INFO_DWARF5` explicitly (not
+  toolchain default) and passes `LLVM=1` with the PKGBUILD LLVM `bin/` on `$PATH`.
 
 ## Config traps (`olddefconfig` and `make all`)
 
-- **`--set-str` on a removed symbol is silently dropped.** For example,
-  `DEFAULT_IOSCHED` was removed in blk-mq (NVMe scheduling uses udev's
-  `60-ioschedulers.rules`), and `MQ_IOSCHED_ADIOS` has no in-tree source unless a
-  patch adds `block/adios.c`. Always search the kernel tree with `rg` before
-  trusting a `scripts/config` toggle.
-- **A `select`ed symbol returns after `olddefconfig` or `make all`.** Even when
-  `prepare()` disables a symbol in its post-`olddefconfig` block (and in saved
-  `config-*-sleepy-*`), Kconfig dependencies re-enable `select`ed options during
-  `make all` (`syncconfig`). Verify the **packaged** `.config` (in the built
-  headers package or `/proc/config.gz`), not only the pre-build saved config:
-  - Hardware/platform selectors bring back `SND_INTEL_NHLT` and `RESCTRL_FS`.
-  - `CRYPTO_DEV_SP_PSP=y` selects `PCI_TSM`, so `PCI_TSM` still lands `=y` in
-    the final kernel `.config` despite `prepare()`'s disable call.
-- **Editing any `.patch` file changes its BLAKE2 checksum**, even a commit-message
-  edit. Run `updpkgsums` after any patch change or `makepkg` refuses to start.
+- **`--set-str` on removed symbols silently no-ops.** `DEFAULT_IOSCHED` was
+  removed in blk-mq (NVMe uses udev `60-ioschedulers.rules`), and `MQ_IOSCHED_ADIOS`
+  has no in-tree source without a patch adding `block/adios.c`. Search the tree
+  with `rg` before trusting a `scripts/config` toggle.
+- **`select`ed symbols return during `make all` (`syncconfig`).** Verify the
+  **packaged** `.config` (headers pkg or `/proc/config.gz`), not only the saved
+  pre-build config: platform selectors restore `SND_INTEL_NHLT` and `RESCTRL_FS`,
+  and `CRYPTO_DEV_SP_PSP=y` selects `PCI_TSM`.
+- **Any `.patch` edit changes its BLAKE2 checksum** — always run `updpkgsums`.
 
 ## Version string
 
@@ -65,16 +54,15 @@ echo "-${pkgbase#linux-}" > localversion.20-pkgname
 scripts/config --set-str LOCALVERSION ""
 ```
 
-Resolves `uname -r` to `<version>-<pkgrel>-sleepy-rc` (or dotted-date
-`YYYY.MM.DD-<pkgrel>-sleepy-next` so `depmod`/`mkinitcpio` see leading dotted
-decimal notation).
+Produces `<version>-<pkgrel>-sleepy-rc` (or dotted-date
+`YYYY.MM.DD-<pkgrel>-sleepy-next` so `depmod` and `mkinitcpio` see leading
+dotted decimal notation).
 
 ## `net-tune`
 
-See `sleepy-rc/net-tune/README.md` for the service, CAKE SQM configuration, and
-live verification commands.
+See `sleepy-rc/net-tune/README.md` for the CAKE SQM service and live checks.
 
 ## Why not `ld.mold`
 
-`ld.mold` crashes on the kernel's vDSO linker scripts (`unknown linker script
-token`). Keep `LD=ld.lld` — never adopt `ld.mold` for this build.
+`ld.mold` crashes on kernel vDSO linker scripts (`unknown linker script token`).
+Keep `LD=ld.lld`.

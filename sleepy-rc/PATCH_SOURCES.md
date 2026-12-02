@@ -13851,14 +13851,14 @@ run (only `next-20261201`), so there is no kernel bump and no rebuild.
   `.claude/skills/kernel-verify/known-issues.json` and reported as `KNOWN`,
   never `PASS`. An unexpected failure still fails.
 - `1190` was repaired (missing `---`/`+++` headers); `1199` moved to
-  `sleepy-next/retained/` (not active); preview docs refreshed to 181 patches
-  and `2026.12.01-1`.
+  `sleepy-next/retained/` (not active); preview docs refreshed to 182 patches
+  and `2026.12.01-2` in the apply pass.
 - Known-open: rc `1189`, `2305`, `2312`, `2318`, `2320` and preview `1189`,
   `2318`, `2320` are one context line short; they build with GNU `patch` and
   await a traceable re-export. Rc `1138`/`1165` lack `Date:` until the
   original mail is recovered.
 - Preview series: the 19 documented skips are `KNOWN`; an unexpected
-  non-apply fails. Rc is 398/398 on `v7.3`.
+  non-apply fails. Rc is 398/398 on `v7.3`. The preview is now 182 listed.
 
 ### Work-item ledger
 
@@ -13869,6 +13869,11 @@ run (only `next-20261201`), so there is no kernel bump and no rebuild.
   resolved. `#6232` is a 7.3.6 HDMI VRR regression; the 7.4 preview is
   unaffected. `#5671` is off-topology (HDMI only).
 - `1097`/`#6141` stays HOLD; v2 is not accepted.
-- Holds: `1316` v3 High (both), PRT v2 five High (preview), `1097` two High
-  (preview), `2127` dirty accounting (rc), CAKE `2054` conditional (preview).
-  The preview was not promoted; no reboot.
+- Holds: `1316` v3 High (both), PRT v2 (preview), `1097` two High (preview),
+  `2127` dirty accounting (rc), CAKE `2054` conditional (preview).
+- **PRT v2 (`0900`–`0909` + `9300`/`9301`) stays preview-only — DO NOT
+  PROMOTE TO `sleepy-rc`.** The rc carries no `09xx`/`93xx` patch. The full
+  open-defect list, the `AMDGPU_GEM_VA2` → `VM_BIND` maintainer rejection, the
+  `tlb_seq` overlap and the operational warning are in
+  `sleepy-next/PATCH_SOURCES.md` → *PRT hold detail (`0900`–`0909`,
+  `9300`/`9301`)*. The preview was not promoted; no reboot.

@@ -4,7 +4,7 @@ description: >
   Builds sleepy-kernel with makepkg and verifies the result — BTF, net-tune, and the built-in cmdline. Use when asked to build the kernel, when a build fails on a patch or hunk, or to verify BTF/vmlinux after a build.
 ---
 
-> Targets **`sleepy-rc/`** unless a step says otherwise (see `CLAUDE.md` → Two packages).
+> Targets **`sleepy-rc/`** unless stated otherwise (`CLAUDE.md` → Two packages).
 
 # Kernel build
 
@@ -15,137 +15,85 @@ cd sleepy-rc            # or sleepy-next/ when targeting preview
 rm -rf src pkg
 updpkgsums              # after any source=() change or patch-file edit
 makepkg -f -s -c
-sudo pacman -U linux-sleepy-*.pkg.tar.zst
+sudo pacman -U linux-sleepy-*.pkg.tar.zst   # name exact files if older builds stay in dir
 ```
 
-Verify artifact sizes match normal kernel/headers bounds rather than bloated
-unstripped builds — if the core kernel package grows abnormally large, check that
-`disable_configs.py` actually ran during `prepare()`. The NIC uses in-kernel
-`r8169` (no `r8125` package); webcams use `uvcvideo`; the build ships the
-`net-tune` service (CAKE SQM + latency tuning).
+Verify artifact sizes stay within normal kernel/headers bounds — abnormal bloat
+usually means `disable_configs.py` did not run in `prepare()`. Confirm in-kernel
+`r8169` (no `r8125` package), `uvcvideo`, and `net-tune` (CAKE SQM + latency tuning).
 
-**Read `_jobs` from the PKGBUILD** (top of the file) rather than assuming a
-value. Rebuilds are cheap — the build is dominated by its serial stages, so the
-job count is a poor lever; prefer rebuilding over guessing. Run it in the
-background and watch for `Finished making` / `ERROR:`.
+Read `_jobs` directly from the PKGBUILD. Serial stages dominate wall-clock time,
+so prefer rebuilding over tuning `_jobs`; run in background and watch for
+`Finished making` / `ERROR:`.
 
-Compile flags are fixed: `CC=clang LD=ld.lld LLVM=1 LLVM_IAS=1`. Never
-substitute these (see `reference.md` for why `ld.mold` specifically breaks).
+Compile flags are fixed: `CC=clang LD=ld.lld LLVM=1 LLVM_IAS=1` (see
+`reference.md` for why `ld.mold` breaks).
 
-## How patches apply (important)
+## Patch application mechanics
 
-ALL patches — including the GPU/userq ranges (enumerate them from
-`patches/` or `PATCH_SOURCES.md`, never from a copied list here) — apply through
-the normal `patch -Np1 --forward` loop in `prepare()`. There is **no** special
-`git apply` case for `90xx`/`92xx` patches. If a patch fails, diagnose it like
-any other — do not invent a `git apply` bypass.
+- ALL patches — including GPU/userq ranges — apply through `patch -Np1 --forward`
+  in `prepare()`. Never add a `git apply` or reverse-apply bypass (`1164` and
+  other revert patches apply forward; if reverse-apply is needed, series order is wrong).
+- Patches live in `patches/<range>/NNNN-*.patch`. When sourced, the PKGBUILD
+  auto-creates gitignored root symlinks (`NNNN-*.patch -> patches/<range>/...`)
+  for makepkg 7.1.0 basename resolution. If makepkg reports a patch "not found in
+  the build directory", run `updpkgsums`. Never commit root `*.patch` files.
 
-**Patch layout (2026-08-11):** patches live in `patches/<range>/NNNN-*.patch`
-folders. makepkg 7.1.0 cannot resolve subdirectory local sources (it strips the
-directory prefix), so the PKGBUILD body auto-creates **root-level symlinks**
-`NNNN-*.patch -> patches/<range>/NNNN-*.patch` when it is sourced, before source
-resolution. These symlinks are gitignored (`/*.patch`). If a build reports a
-patch source "not found in the build directory", re-run `updpkgsums` (or source
-the PKGBUILD) — the symlinks may be missing after a fresh clone. Never commit
-root-level `*.patch` files; they are always symlinks.
+## Series audit before building
 
-There is no reverse-apply special case in `prepare()` — every patch, including
-the ones whose net effect is a revert (for example `1164`), is applied forward
-like any other. If a patch needs reverse-apply semantics, that is a sign the
-series order is wrong, not a reason to add a bypass.
-
-## Audit the full series before building
-
-Run the bundled script rather than rebuilding the loop by hand — it is the
-authoritative check, and it is faster than a failed build:
+Run the bundled cumulative audit before building — it is faster than a failed build:
 
 ```bash
 python3 .claude/skills/kernel-build/scripts/audit_series.py                # sleepy-rc
 python3 .claude/skills/kernel-build/scripts/audit_series.py --pkg sleepy-next
 ```
 
-It reads `source=()`, creates an isolated scratch worktree at the base tag derived
-from `_srctag` (`linux-X` → `vX`, `next-YYYYMMDD` → `next-YYYYMMDD`), applies all
-patches in order, and removes the worktree it created afterwards. Exit status: `0`
-clean, `1` one or more patches failed or were skipped, `2` an environment problem
-(or pre-existing `--worktree` path collision). Flags: `--pkg`, `--pkgbuild`,
-`--tag`, `--worktree`, `--keep`, `--quiet`.
+Exits `0` clean, `1` failed/skipped, `2` environment error. Flags: `--pkg`,
+`--pkgbuild`, `--tag`, `--worktree`, `--keep`, `--quiet`.
 
-**A normal run deletes the scratch worktree it created.** Only `--keep` leaves
-that worktree on disk (or pass an unused `--worktree repos/<name>`), so never
-run subsequent commands against a stale `repos/_audit` path without asserting it
-exists first — `patch -d <missing-dir>` prints an error yet can leave a shell
-classifier branching on nothing. Always assert the tree exists and treat "no
-verdict" as an error.
+- Default runs delete the scratch worktree on exit — pass `--keep --worktree
+  repos/<name>` to inspect it, and always assert the directory exists before
+  running follow-up commands.
+- Both `git apply --check` (false negatives) and standalone `patch --forward`
+  (returns 0 on inert `Skipping patch`) miss real failures that `audit_series.py` catches.
 
-It exists because neither of the obvious shortcuts is sufficient —
-`git apply --check` gives false negatives, and `patch --forward` returns
-success when it *skips* a patch that is already applied, which is an inert
-no-op rather than a pass.
+## Failure triage (in order)
 
-## On failure, in this order (triage checklist)
-
-### 1. Patch application failures
-- Read the `.rej` file first:
-  ```bash
-  find src -name "*.rej" -exec head -n 60 {} +
-  ```
-- "Already applied" by an earlier patch or a CachyOS branch → remove the
-  conflicting patch, note it in `PATCH_SOURCES.md`.
-- Context lines shifted → regenerate from the source repo (see `patch-audit`).
-- Test a patch independently against the clean tree (note `git -C` changes CWD,
-  so pass an absolute path for the patch):
+### 1. Patch failures
+- Read rejects first: `find src -name "*.rej" -exec head -n 60 {} +`
+- "Already applied" → drop conflicting patch and update `PATCH_SOURCES.md`.
+- Context shifted → regenerate from source (`patch-audit`).
+- Test independently against the clean base tree (capture exit code directly,
+  never through `| head`):
   ```bash
   git -C repos/linux-next apply --check "$PWD/<patch>"
-  (cd repos/linux-next && patch -p1 --forward --dry-run) < "$PWD/<patch>"   # authoritative — matches prepare()
+  (cd repos/linux-next && patch -p1 --forward --dry-run) < "$PWD/<patch>"   # matches prepare()
   ```
-  `git apply --check` can PASS where GNU `patch -p1 --forward` REJECTS the same
-  patch (ambiguous context or absent file). Capture the real exit status directly
-  (`git -C ... apply --check ... > log 2>&1; echo $?`), never through a pipe.
 
 ### 2. BTF failures (`Failed to generate BTF for vmlinux`)
-Check in this order:
-1. **Duplicate BTF kfunc symbol**: both `tcp_bbr.c` and `tcp_bbr3.c` define
-   `BTF_KFUNCS_START(tcp_bbr_check_kfunc_ids)`. If both are built-in,
-   `resolve_btfids` exits 255 silently. Fix — disable old BBR AFTER
-   `olddefconfig` (which re-enables it via dependency resolution):
+1. **Duplicate BTF kfunc symbol**: `tcp_bbr.c` and `tcp_bbr3.c` both define
+   `BTF_KFUNCS_START(tcp_bbr_check_kfunc_ids)`, making `resolve_btfids` exit 255
+   silently. Disable legacy BBR after `olddefconfig`:
    ```bash
    scripts/config -d TCP_CONG_BBR
    ```
-2. **DWARF format mismatch**: Clang 23 with `DEBUG_INFO_DWARF_TOOLCHAIN_DEFAULT`
-   produces DWARF that pahole 1.31 can't convert to BTF. Fix:
+2. **DWARF mismatch**: Clang toolchain default can emit DWARF `pahole` rejects:
    ```bash
    scripts/config -d DEBUG_INFO_DWARF_TOOLCHAIN_DEFAULT -e DEBUG_INFO_DWARF5
    ```
-3. **LLVM path vs boolean**: `LLVM` must be `1`, never a directory path
-   (a path makes `resolve_btfids` skip compilation). Set `LLVM=1` and prepend
-   the LLVM `bin/` to `$PATH`.
+3. **LLVM path vs boolean**: set `LLVM=1` (never a path) and prepend LLVM `bin/` to `$PATH`.
 4. **Missing pahole**: `sudo pacman -S pahole` (package: `dwarves`).
 
 ### 3. Linker failures
-- `ld.mold` error → someone changed the linker; force back to `ld.lld`.
-  `ld.mold` crashes on kernel vDSO linker scripts — never adopt it.
-- `ld.lld: error: undefined symbol` in vDSO → ensure the custom LLVM `bin/` is
-  on `$PATH`.
+- `ld.mold` error → force back to `ld.lld`.
+- `ld.lld: error: undefined symbol` in vDSO → ensure PKGBUILD's LLVM `bin/` is on `$PATH`.
 
-Resolve conflicts yourself — fix hunk offsets, regenerate from source, or drop
-the patch. Do not stall waiting on the user, and do not invoke `agy` as a
-default step, fallback, or subagent (AGY is opt-in only). Report what you did
-once it builds.
-
-## Verify BTF and required tracers after a build
-
-Verify required tracing/BPF symbols against `sleepy-rc/PKGBUILD` (`prepare()`)
-after `olddefconfig`, and inspect the built `vmlinux`:
+## Post-build verification
 
 ```bash
 scripts/config -g <OPT>          # check built .config against PKGBUILD requirements
-file vmlinux | rg BTF            # confirm BTF is actually present
+file vmlinux | rg BTF            # confirm BTF is present
 ```
 
-Missing BTF almost always means stale `pahole` or missing explicit `DWARF5` /
-`LLVM=1`, not a random config regression.
-
-Full `scripts/config` rationale, version-string mechanics, and config traps
-live in `reference.md` in this skill directory — read it before touching
-`prepare()`, `scripts/config` calls, or `net-tune`.
+Read `reference.md` in this skill directory before modifying `prepare()`,
+`scripts/config` calls, version strings, or `net-tune`.

@@ -189,7 +189,7 @@ index 0b46b3b2866f..b7d6be83924e 100644
 -		amdgpu_vm_tlb_flush(&params, *fence, tlb_cb);
 -		tlb_cb = NULL;
 +	if (params->needs_flush) {
-+		amdgpu_vm_tlb_flush(params, *fence, batch->tlb_cb);
++		amdgpu_vm_tlb_flush(params, fence ? *fence : NULL, batch->tlb_cb);
 +		batch->tlb_cb = NULL;
  	}
  

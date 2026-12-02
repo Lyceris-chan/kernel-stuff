@@ -112,8 +112,9 @@ It was an in-tree source edit only, never a patch file.
 ## Branches evaluated and rejected
 
 Recorded with the reason they were rejected at the time; re-check the reason
-still holds before re-evaluating (the scheduler is BORE now, so "sched-ext
-conflict" reasons in particular need re-reading).
+still holds before re-evaluating (the live scheduler is `scx_cake` again and
+BORE is retired, so "sched-ext conflict" reasons hold again — verify against
+current `PKGBUILD` and `config`).
 
 | Branch | Reason |
 |---|---|

@@ -1624,7 +1624,7 @@ a cherry-pick trailer.
 | `9216` | `4eab3be7bfd8` | drm/amdgpu: Preserve submitted SDMA fences on rollover |  |
 | `9217` | `d9a1af319720` | drm/amdgpu: Keep failed VM clears pending. | Kept the failed clear pending on the list (`break` + `list_del`) instead of aborting the whole update. |
 | `9218` | `dd9dc655b927` | drm/amdgpu: Complete prepared VM updates after errors. |  |
-| `9219` | `bc7f3af14f16` | drm/amdgpu: Factor VM update setup and completion. | Adapted the TLB flush call to this tree's `amdgpu_vm_tlb_flush(params, fence, cb)` signature. |
+| `9219` | `bc7f3af14f16` | drm/amdgpu: Factor VM update setup and completion. | Adapted the TLB flush call to this tree's `amdgpu_vm_tlb_flush(params, fence, cb)` signature. The call passes `fence ? *fence : NULL`, as in `bc7f3af14f16` and `fa9723cc2514` (restored 2026-12-02), so a `fence == NULL` caller does not dereference the out-parameter. |
 | `9220` | `940ee844a9b8` | drm/amdgpu: Batch pending mappings per BO. |  |
 | `9221` | `7d83fa6e4146` | drm/amdgpu: Batch freed VM range clears. |  |
 | `9222` | `47b10740affd` | drm/amdgpu: Batch sparse VA operations. |  |
@@ -1866,9 +1866,12 @@ confirmed by subject in the snapshot history. `sleepy-rc` keeps all nine;
   argument in `amdgpu_gfx_reset_mes_compute()`) and `3e88b710bb68` (the
   `dev_dbg()` block); the `mes_userqueue.c` hunks still applied. The added
   cancel-before-reset gate is unchanged.
-- **`9219`** — the `amdgpu_vm_update_end()` helper now passes `*fence` to
+- **`9219`** — the `amdgpu_vm_update_end()` helper passes the caller's fence to
   `amdgpu_vm_tlb_flush()`; the v4 rework changed that function to take a plain
-  fence. One context line and one added line, no behaviour change.
+  fence, so the added line reads `fence ? *fence : NULL` (restored 2026-12-02
+  from `bc7f3af14f16`/`fa9723cc2514`) while the removed context line stays
+  `*fence` to match `next-20261201`. One context line and one added line, no
+  behaviour change for non-NULL callers.
 - **`9233`** — the tail of `amdgpu_gem_va_update_vm()` is the v4 merged-fence
   block rather than the old `dma_fence_get(vm->last_update)`, so the hunk now
   removes that block and returns
@@ -2338,13 +2341,22 @@ returning fences. The kernel hunks applied unchanged; the selftest's
 `check_empty_bo_lists()` call site was rebased onto this tree's
 `check_reference_publication()` context, and the call itself moved with the
 rejected hunk. The patch is experimental salkim work with no
-`Signed-off-by`, consistent with `9200`–`9241`.
+`Signed-off-by`, consistent with `9200`–`9241`. The
+`(cherry picked from commit 6d5962449a37e8f9cf29837d5835956789d19296)` line was
+restored on 2026-12-02; it matches the commit pinned in `repos/linux-salkim`
+(`linux-salkim-7.4/PKGBUILD:88`) and `origin/salkim-7.4` HEAD `9e0fa315de9a`.
 
 Rejected from the same branch: `7e56dcf10ab5` (prioritize revalidation of
 evicted private BOs) and `0504f1c07a19` (validate high-priority BO-list
 entries first). Both build on the `amdgpu_salkim.c` private-gateway design
 removed with the VA-batch block on 2026-11-18; `7e56dcf10ab5` edits
-`amdgpu_salkim.c` directly.
+`amdgpu_salkim.c` directly. **Correction (2026-12-02):** the kernel hunk of
+the high-priority BO-list change (`78fb3c6d5616` on `salkim-7.3`) uses the
+upstream `drm_amdgpu_bo_list_entry.priority` and does not depend on
+`amdgpu_salkim.c`; only its `test_bo_priority.py` hunk depends on the rejected
+`95e404fa2309`. It stays deferred because it affects only the legacy
+`AMDGPU_CS` BO-list path, which the live UserQ submission/restore path does
+not use.
 
 ### Source sweep
 
@@ -2746,23 +2758,124 @@ Preview-relevant items:
 **181 listed / 161 applied** on `next-20261201`. The rc is **398/398** on
 `v7.3` with the same `1316` v3 and `2044` v8 updates.
 
-## Audit 2026-12-02 — preview holds and the AGY final pass
+## Audit and apply 2026-12-02 — preview holds, salkim decisions applied
 
-No patch was added or removed. `next-20261202` was not published during the
-run, so the preview stays on `next-20261201`.
+`next-20261202` was not published during the run, so the preview stays on
+`next-20261201`. The audit pass added no patch. The apply pass added `9243`,
+restored the `9219` fence guard and the `9242` cherry-pick line, and left
+`9238` and the versions memo's removals for explicit user approval.
 
 - **PRT v2 (`0900`–`0909` + `9300`/`9301`) is not internally consistent.**
-  AGY found `9301`'s `bo_va->last_pt_update` / `merged` / `delay` regressions
-  and `9300`'s `unmap_bo_from_gpuvm()` skipping `amdgpu_vm_update_ctx_commit()`
-  on `!amdgpu_vm_ready(vm)`; five upstream Sashiko Highs remain. Keep
-  preview-only and HOLD.
+  Keep preview-only and **HOLD — do not promote to `sleepy-rc`**. The full
+  defect list is under *PRT hold detail* below.
 - **`1097` v1** has two High; the v2 three-part is not accepted (renaming,
   design, Sashiko); no v3. HOLD.
 - **`1316` v3** High (shared) and **CAKE `2054`** (conditional) remain.
-- **salkim `9200`–`9242`:** mostly matches `origin/salkim-7.4`, but `9219`
-  passes `*fence` instead of `fence ? *fence : NULL`; 25/26 lack
-  `Signed-off-by` trailers; `9242` lacks the cherry-pick line. The 9219
-  difference needs a reviewed salkim revision, not a hand edit.
+- **salkim `9200`–`9243`:** mostly matches `origin/salkim-7.4`; `9219` now
+  passes `fence ? *fence : NULL` as in `bc7f3af14f16`/`fa9723cc2514` (origin
+  expression, restored 2026-12-02), and `9242` carries its `6d5962449a37`
+  cherry-pick line. 26 of the 27 `92xx` patches lack `Signed-off-by` (only
+  `9201` has it); the provenance gap is recorded for each.
 - **Verification:** the 19 documented preview skips are `KNOWN` in
-  `verify.py`; an unexpected non-apply fails. `1199` is now under `retained/`;
-  docs read 181 patches / `2026.12.01-1`.
+  `verify.py`; an unexpected non-apply fails. `1199` is under `retained/`.
+
+### Restored — `9219` fence null guard (2026-12-02)
+
+The added line in `amdgpu_vm_update_end()` now reads
+`amdgpu_vm_tlb_flush(params, fence ? *fence : NULL, batch->tlb_cb)`. The
+removed context line keeps `*fence` because that is what `next-20261201`
+contains (`892f46c7ae70`). The expression is the one in the carried commit
+`bc7f3af14f1690526db06456b81a2f542fef217c` and in `origin/salkim-7.4` HEAD
+`fa9723cc25145ef9516176b3de03656701131552`; this is a restore of the origin,
+not a hand-written hunk. It prevents a NULL dereference when
+`amdgpu_vm_handle_fault()` calls `amdgpu_vm_update_range(..., NULL)` and
+`params->needs_flush` is set, because `amdgpu_vm_tlb_fence_create()` accepts
+a NULL dependency.
+
+### Restored — `9242` cherry-pick line (2026-12-02)
+
+`9242` again records
+`(cherry picked from commit 6d5962449a37e8f9cf29837d5835956789d19296)`. The
+commit exists in `repos/kernel-salkim-74`, is pinned in `repos/linux-salkim`
+(`linux-salkim-7.4/PKGBUILD:88`), and matches `origin/salkim-7.4` HEAD
+`9e0fa315de9a`. The kernel and selftest hunks and the rebased
+`check_reference_publication()` call site are unchanged.
+
+### Added — `9243`, wait for TLB invalidation before UserQ restore
+
+| Patch | Original commit | Subject | Port note |
+|---|---|---|---|
+| `9243` | `5d8aaf0b3f21` (`origin/salkim-7.3`) | drm/amdgpu: Wait for TLB invalidation before UserQ restore. | One-line addition after `9081`'s `seq64_va` wait: `dma_fence_wait(vm->last_tlb_inv, false);`. The commit has no `Signed-off-by`; provenance rests on the public hash, as for `9200`–`9242`. |
+
+`9241` sets `vm->need_tlb_fence`, so `vm->last_tlb_inv` tracks the asynchronous
+invalidation work. The restore path waited on `prt_va`, `seq64_va` and
+`vm->last_update` but not on the TLB fence. `vm->last_tlb_inv` is initialised
+to `dma_fence_get_stub()`, so the wait is cheap when no fence was queued. The
+patch applies cleanly at its position after `9242`.
+
+### Not applied — approval-gated removals
+
+`9238` stays carried: dropping it needs explicit user approval, and the
+`9242` selftest rebase that would follow is not prepared. The versions memo's
+preview `0010`, `1317`, `1055` and `0005` retirements also stay pending.
+
+### Not applied — deferred salkim commits
+
+`d554be741d51` (UserPtr restore on `vm->individual.*`),
+`e38af355f910` (interruptible restore retries, gated on `d554be741d51`),
+`bb1086abfa65` (PRT lifetime across TLB invalidation, gated on the PRT
+decision), `ac1898053cd0` (TLB completion on BO close, review-gated),
+`78fb3c6d5616` (legacy-CS BO-list priority), and the selftest-only pair
+`52c2034914bb`/`981be6f658fe` remain deferred. Rejected: `95e404fa2309`,
+`0573afa565a3`, the VA-batch/`amdgpu_salkim.c` stack, `259d55ee61b6` (SR-IOV),
+`d90c67cac3dd` (dropped in 7.4), the KFD SVM set, `acb0e65bb726`
+(superseded by `9057`/`0901`), `3add7c31eeb4` and the branch commits already
+in `next-20261201`.
+
+### PRT hold detail (`0900`–`0909`, `9300`/`9301`)
+
+PRT stays preview-only and **DO NOT PROMOTE TO `sleepy-rc`**. No v3 posting
+exists in `lore-amdgfx`, `lore-dri-devel`, `repos/pixelcluster-kernel`,
+`repos/agd5f-linux` or the slice06 archives. Dave Airlie
+(`<CAPM=9tzeLEgavoAwjp2H0Y55STxRr6P8_LHHM5YWLkr9qJ2Lwg@mail.gmail.com>`) and
+Christian König (`<c91ef770-e8f1-4100-a9a7-ec59864cf749@amd.com>`) rejected
+`AMDGPU_GEM_VA2` in favour of `VM_BIND`/`drm_gpuvm`.
+
+Open defects in the carried stack:
+
+- `9301`/`0908`: a stale pre-update `fence` overwrites
+  `bo_va->last_pt_update` and omits `last_tlb_inv`.
+  `dma_fence_unwrap_merge()` misses the real per-BO fences and
+  `fpriv->vm.last_tlb_inv` (`amdgpu_gem.c:1406–1441`).
+- `0908`: `delay` is never set to `true`, so `AMDGPU_VM_DELAY_UPDATE` batches
+  fail `-EINVAL` or execute immediately (`amdgpu_gem.c:1243,1293–1308,1390`).
+- `9300`: `unmap_bo_from_gpuvm()` skips `amdgpu_vm_update_ctx_commit()` when
+  `!amdgpu_vm_ready(vm)`, rolling back the unmap
+  (`amdgpu_amdkfd_gpuvm.c:1298–1314`).
+- `0901`: a stale `vm->delayed_freed` overwrites active PTEs;
+  `amdgpu_vm_delayed_free()` is not drained in the UserQ restore and KFD
+  paths.
+- `0903`: `clear_freed()` wipes the full cleared span, including surviving
+  gaps; `cur_end` rewinds on nested ranges.
+- `0908`: `amdgpu_vm_bo_find()` runs before `drm_exec_lock_obj()`; `CLEAR`
+  and `REPLACE` update unlocked BOs; `drm_exec_retry_on_contention()` runs
+  before `drm_gem_object_put(gobj)`; `mappings[i].va` is masked in place
+  inside the retry loop.
+- `0901`: `amdgpu_cs_vm_handling()` leaks `update_ctx.sync`;
+  `amdgpu_vm_handle_moved()` drops an error; delayed `GEM_VA` silently drops
+  input fences; shared `ctx->sync` accumulates cross-BO fences.
+- `0902`: a dead duplicate `interval_tree_iter_first()` check follows the
+  allocation.
+
+Operational warning: do not target `AMDGPU_GEM_VA2`. If an
+`AMDGPU_VM_DELAY_UPDATE`, partial `AMDGPU_VA_OP_CLEAR` or KFD stopped-VM
+unmap fault appears on `sleepy-next`, boot the default `sleepy-rc`
+(`7.3.0-32`) and wait for upstream `VM_BIND` v3. König's `tlb_seq` v3 overlaps
+these fence paths and must not be stacked on PRT.
+
+### Series state
+
+`audit_series.py`: **182 listed / 163 applied** on `next-20261201`; the same
+19 documented skips remain. The build's `prepare()` uses `-F2` and skips
+**20**, so it applies **162** (`2318` is the extra skip; it applies to GNU
+`patch` without fuzz). The rc remains **398/398** on `v7.3`.

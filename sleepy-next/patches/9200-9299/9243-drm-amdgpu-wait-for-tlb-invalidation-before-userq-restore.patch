@@ -1,0 +1,20 @@
+From 5d8aaf0b3f2169a1e915906b5f498b2010023f88 Mon Sep 17 00:00:00 2001
+From: Erhan Bilgili <erhan.bilgili@gmail.com>
+Date: Wed, 11 Nov 2026 22:19:58 +0100
+Subject: [PATCH] drm/amdgpu: Wait for TLB invalidation before UserQ restore.
+
+(cherry picked from commit 5d8aaf0b3f2169a1e915906b5f498b2010023f88)
+---
+ drivers/gpu/drm/amd/amdgpu/amdgpu_userq.c | 1 +
+ 1 file changed, 1 insertion(+)
+
+--- a/drivers/gpu/drm/amd/amdgpu/amdgpu_userq.c
++++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_userq.c
+@@ -1567,6 +1567,7 @@
+ 		dma_fence_wait(fpriv->seq64_va->last_pt_update, false);
+
+ 	dma_fence_wait(vm->last_update, false);
++	dma_fence_wait(vm->last_tlb_inv, false);
+
+ 	xa_for_each(&uq_mgr->userq_xa, tmp_key, queue) {
+ 		bo = queue->wptr_obj.obj;

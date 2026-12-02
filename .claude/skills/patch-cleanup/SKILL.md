@@ -4,153 +4,74 @@ description: >
   Reconciles the on-disk patch tree with the PKGBUILD source=() array, then removes orphaned patch files and build artifacts. Use when asked to clean up the workspace, remove leftover patch files, or check the series against source=().
 ---
 
-> Targets **`sleepy-rc/`** unless a step says otherwise (see `CLAUDE.md` → Two packages).
+> Targets **`sleepy-rc/`** unless stated otherwise (`CLAUDE.md` → Two packages).
 
-# Patch Cleanup (post-maintenance-session workspace hygiene)
+# Patch Cleanup
 
-Run this at the END of a maintenance session (version bump, patch audit, or
-patch sweep). It removes orphaned patch files and build artifacts so the
-workspace matches `PKGBUILD` exactly. This is the workflow used in the session
-that renamed old `0013–0015`/`ai0x` patches into the numbered scheme and dropped
-deferred patches.
+Run at the end of a maintenance session to remove orphaned patch files and
+build artifacts.
 
-## Rules (read first)
+## Rules
 
-- **Never delete a patch that IS in `PKGBUILD`'s `source=()`.** Only files that
-  are NOT referenced there may be removed. Deleting an active patch breaks the
-  build.
-- **Never remove a patch from `source=()` yourself** — dropping a patch from the
-  build requires explicit user approval (CLAUDE.md YOU MUST NOT 8). This
-  skill only deletes files whose removal decision was already made.
-- Work inside the target package directory (`sleepy-rc/`, or `sleepy-next/`
-  when cleaning preview):
-  ```bash
-  cd sleepy-rc
-  ```
-- Do not invoke `agy` as a default cleanup helper or fallback — AGY is opt-in
-  only.
-- Confirm every command's output before running the next step.
+- **Never delete a patch in `PKGBUILD`'s `source=()`**, and **never remove a
+  patch from `source=()` yourself** without explicit user approval (`CLAUDE.md`
+  YOU MUST NOT 8).
+- Work inside `sleepy-rc/` (or `sleepy-next/` for preview) and confirm each
+  command's output before proceeding.
+- Ignore root-level `*.patch` symlinks (auto-created by PKGBUILD); compare only
+  real files under `patches/`.
 
-## Step 1: build the two lists
-
-Extract every patch filename that `PKGBUILD` references, and list every `.patch`
-file on disk. (Files must be `sort`-ed for the diff below.)
-
-**Folder layout (2026-08-11):** patches live in `patches/<range>/NNNN-*.patch`
-folders. The PKGBUILD auto-creates **gitignored root-level symlinks**
-(`NNNN-*.patch -> patches/<range>/NNNN-*.patch`) for makepkg basename
-resolution. Ignore the root symlinks in this comparison — compare against the
-real files under `patches/` only, and use the full `patches/<range>/...` path
-(both sides) so the diff matches.
+## 1. Find orphaned patches
 
 ```bash
-# 1a. Full patch paths referenced by PKGBUILD source=()
+cd sleepy-rc
 rg -o '"patches/[0-9]+-[0-9]+/[0-9]+-[^"]+\.patch"' PKGBUILD | tr -d '"' | sort -u > /tmp/pkgsrc.txt
-
-# 1b. Real patch files physically present under patches/
 find patches -name '*.patch' -type f | sort > /tmp/ondisk.txt
 
-# 1c. Show both for review
-echo "=== in PKGBUILD source=() ==="; cat /tmp/pkgsrc.txt
-echo "=== on disk ==="; cat /tmp/ondisk.txt
-```
-
-If `1a` printed nothing, the regex did not match — inspect the actual
-`source=()` format first (each entry is `patches/<range>/NNNN-....patch`) before
-continuing. Ignore `*.patch` symlinks in the package directory — they are build
-artifacts, not patches.
-
-## Step 2: find orphaned patches (on disk, NOT in source=())
-
-```bash
-echo "=== ON DISK but NOT in PKGBUILD (candidates for deletion) ==="
+echo "=== ON DISK but NOT in PKGBUILD (orphan candidates) ==="
 comm -23 /tmp/ondisk.txt /tmp/pkgsrc.txt
 ```
 
-For each candidate, CONFIRM it is truly unreferenced before deleting. Check the
-PKGBUILD (must be 0 hits) and the PATCH_SOURCES.md ledger (a patch listed there
-as "dropped"/"deferred" is safe to remove the file; an active entry means
-investigate):
+If `/tmp/pkgsrc.txt` is empty, check the actual `source=()` path format before
+continuing. Confirm every candidate is unreferenced (`0` hits in `PKGBUILD` and
+marked dropped/deferred in `PATCH_SOURCES.md`):
 
 ```bash
-rg -c "<candidate>.patch" PKGBUILD        # must print 0
-rg -n "<candidate>.patch" PATCH_SOURCES.md # read the context line
+rg -c "<candidate>.patch" PKGBUILD
+rg -n "<candidate>.patch" PATCH_SOURCES.md
 ```
 
-Examples of candidates that legitimately appear here: files using an old naming
-scheme (`0013-...`, `0014-...`, `0015-...`), a deferred/never-applied upstream
-patch, or a patch you regenerated under a new number leaving the old copy
-behind.
+## 2. Delete confirmed orphans and build artifacts
 
-## Step 3: delete orphaned patches (only the confirmed ones)
+Delete real files under `patches/<range>/` explicitly (never wildcards):
 
 ```bash
-# One file at a time — never a wildcard that could hit an active patch.
-# Delete the REAL file under patches/<range>/ (the root symlink is transient;
-# if you delete only the symlink the PKGBUILD recreates it on next build).
 rm patches/<range>/<candidate1>.patch patches/<range>/<candidate2>.patch
 ```
 
-After deleting, regenerate both lists and confirm no active patch was removed:
+Remove scratch files and build outputs (never delete `disable_configs.py`,
+`PKGBUILD`, `config`, `docs/`, `net-tune/`, `swap-stack/`, `retained/`, or `repos/`):
 
 ```bash
-find patches -name '*.patch' -type f | sort > /tmp/ondisk2.txt
-echo "=== still orphaned (should now be empty) ==="
-comm -23 /tmp/ondisk2.txt /tmp/pkgsrc.txt
-```
-
-If a file you deleted still shows in `comm -13` output (see Step 5) it means it
-was actually referenced — restore it immediately from git:
-`git checkout -- patches/<range>/<file>.patch`.
-
-## Step 4: remove scratch scripts and build artifacts
-
-```bash
-# Build directories / extracted source
 rm -rf src pkg tmp_build usr
-
-# Build outputs
 rm -f *.log *.pkg.tar.zst *.tar.gz
-
-# Patch-reject / backup leftovers from apply conflicts
 find . -maxdepth 1 -type f \( -name "*.rej" -o -name "*.orig" \) -delete
-
-# One-off helper scripts created during the session (list them first!)
-ls *_helper.sh extract_*.py sweep_notes.sh 2>/dev/null
-rm -f <scratch-script>   # only files you confirmed are scratch, not repo tooling
+ls *_helper.sh extract_*.py sweep_notes.sh 2>/dev/null   # confirm before rm -f
 ```
 
-Never delete `disable_configs.py`, `PKGBUILD`, `config`, the `net-tune/`,
-`sqm-qos/` (legacy), or `repos/` directories. Only build artifacts and your own
-scratch files go.
-
-## Step 5: final verification (both directions)
+## 3. Reconcile both directions and wrap up
 
 ```bash
 find patches -name '*.patch' -type f | sort > /tmp/ondisk2.txt
-
-echo "=== patches on disk MISSING from PKGBUILD (must be EMPTY) ==="
-comm -23 /tmp/ondisk2.txt /tmp/pkgsrc.txt
-
-echo "=== patches in PKGBUILD MISSING on disk (must be EMPTY) ==="
-comm -13 /tmp/ondisk2.txt /tmp/pkgsrc.txt
+comm -23 /tmp/ondisk2.txt /tmp/pkgsrc.txt   # on disk missing from PKGBUILD (must be empty)
+comm -13 /tmp/ondisk2.txt /tmp/pkgsrc.txt   # in PKGBUILD missing on disk (must be empty)
 ```
 
-Both directions must be empty. If either prints a file:
-- "on disk missing from PKGBUILD" → you have an orphan left; repeat Steps 2–3.
-- "in PKGBUILD missing on disk" → you deleted an active patch; restore with
-  `git checkout -- <file>.patch`.
-
-## Step 6: wrap up
+If `comm -13` prints a file, restore it immediately (`git checkout -- <file>.patch`).
+Finish with checksum refresh, fast verification, and diff review:
 
 ```bash
-# Always run after ANY source=() change OR any patch-file edit:
 updpkgsums
 (cd .. && python3 .claude/skills/kernel-verify/scripts/verify.py)
-
-git status --short   # review the final diff; only expected .patch / artifact changes
+git status --short
 ```
-
-`git status` is the last word: every `D` (deleted) entry must be either an
-orphaned patch you confirmed in Step 2 or a build artifact. If any deletion
-looks wrong, restore it with `git checkout -- <file>` and re-run Step 5.

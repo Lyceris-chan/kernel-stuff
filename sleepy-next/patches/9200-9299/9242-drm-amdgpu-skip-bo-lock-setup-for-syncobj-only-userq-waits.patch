@@ -3,6 +3,8 @@ From: Erhan Bilgili <erhan.bilgili@gmail.com>
 Date: Thu, 19 Nov 2026 01:17:00 +0100
 Subject: [PATCH] drm/amdgpu: Skip BO lock setup for syncobj-only UserQ waits.
 
+(cherry picked from commit 6d5962449a37e8f9cf29837d5835956789d19296)
+---
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_userq_fence.c
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_userq_fence.c
 @@ -752,6 +752,9 @@

@@ -203,7 +203,7 @@ _snapdate=${_srctag#next-}                                            # 20261201
 _snapver="${_snapdate:0:4}.${_snapdate:4:2}.${_snapdate:6:2}"
 pkgver=${_snapver}
 _tagrel=1
-pkgrel=1
+pkgrel=2
 # Build parallelism. Previously capped at 8 on a diagnosis that did not hold up.
 #
 # The cap was added after an rc4-7 build thrashed badly — 6 watchdog firings and
@@ -477,6 +477,7 @@ source=(
   "patches/9200-9299/9240-drm-amdgpu-userq-handle-restore-allocation-failures.patch"
   "patches/9200-9299/9241-drm-amdgpu-enable-tlb-fences-on-first-userq-creation.patch"
   "patches/9200-9299/9242-drm-amdgpu-skip-bo-lock-setup-for-syncobj-only-userq-waits.patch"
+  "patches/9200-9299/9243-drm-amdgpu-wait-for-tlb-invalidation-before-userq-restore.patch"
   "patches/9300-9399/9300-drm-amdgpu-fix-vm-update-context-rollback-and-bookkeeping.patch"
   "patches/9300-9399/9301-drm-amdgpu-fix-va2-ioctl-and-input-fence-error-handling.patch"
   # 1008/1012/1013/1014/1017 (amdgpu TLB-invalidation rework) are excluded from the
@@ -1353,14 +1354,15 @@ b2sums=('2f600b4aca3cb127c8c650bc890064371293fb6db220fec9e21b0faea19e471a6c73da5
         '4d1c151e7cb33cfcd1aeb1d08c3bb09beb3a77d9dbe36b9f0c2853b51205e76b05ee8dd377d31ce3230d3f9e87da71a0615fdb8c21d677e9fa394701772a05fb'
         '9dfa4ad765ff527866b6dc488f4e057c7604db7fa5e84066527f6bdd48094cb6da6af85f1bb8027c8ea1352881531d2ac819650925294fd6c64ca9fe3e032bd3'
         'd36652b2d727db8412ca545b308a0d675cca638e8395898f5021e3f1b277f086f021d2e4f2fb718d4cc5779608007ee598bb0694317ef8cd206ea01ed2b363a4'
-        'a099948280b96413bcba57e508fa929478aa269f371f945e39dbe11d98133e372f95b0db40dd1bc3bcc8ebe6abc568d2329262f0e02812d29cd18605b9c4b474'
+        '8bff93e149048a04f71e73daa13e2796b493681784235ca0f7af30c5a9ebca16ca3e25d74098f27d46d5f363c87cce893e5cdaab0b1c15a50cfb56be4c73c9d1'
         '1815815678413fd113ec72d2cf6192bb4b45a56a347c6643952d06d3ff7cd4414b8953634f1cb4b92665acca1fd82c43563d10b427a1308bdef5112c93cc6993'
         'bb4e13b164404b5c02cfda4c3d0b2690b5fa73adce5b2d84f52dbb8ada82f5ffcbe0978b688d5f43819e4667cab61c4d606ce7438f4ff809f0a1e826bf84138f'
         '1fd5475c26d11e0326bfcc069a8b5bead9bb72f81e3d604cbc393152063f1fecb591922100700efc1909ea4c6e8c4d39842802f488e5626ff2fc6d8538fec2ea'
         '521b40436f23a66f5b542d1cd420fb7b995abd2b239c3480709a56f910ba095691ddd36100a6360f7c35cf8c7a1d0f6915ab18f57bbb041779cf071a41bcdac0'
         '51385b27136adec6ff202f40bd1a3c9742038eb9ecd0e34c71c882ab23e4999f6ae02c92bd7d96f21e64b10e94a319eb7d8513eeeb5d3d121f9788313ea83052'
         'eadace55dc994c344f56f08ce093aea6fc9eb0d596948cc4ec58240e15c277d1198da5aa6ba4a581d5616609b94fbee6bb04ba4a23b1b932c1b6ffa71246bcaa'
-        '9becc091def7bd767629cc3aedb9524ae783913e39591a3e171e342d8ff9717cac1e11412b86ff7fc6234d58b430bc339cd7acb75bad8ec1d7e7ca418badc491'
+        'ee48e29dc3f3221d531a7fb134233057b43fd708fd810caee6f4f02d3fbe9c6dee52636a6526b3e299bbf9cd77f0a4f3d4f6edadd03622b8f40fa674c2c6cb89'
+        '8269d3e3c7c916e8fb788da55f0fd36afb2ee69dd5fe57c2aa66a5670c76ce2531c7168de87e7a4c3116a2832f7617d58bb3056962fdd16b30602976aac80f49'
         '91b8608d154a50cb3cbc36297b7546bff87d1bcee11c1dc58460d6a674813968587d2fc219d9fa21f8c9c7f1e7e1d60b5cfe69f60bf447fe9466714a05c352db'
         '87b4342c17f160ab5368704713a464033ea0eb79716d306da39c97f8f69d0bf740e5a4ffcd9bf24dba879119f91822b8cbdb31f9c6716579f9b0ade2a5745811'
         '9b95b584d6a85f5617bee5ce989018501ac631d3abe64e8380cfe9c37bc537ffb9e4ee87324a749179ca2ec5141fd3d2e18e9f76eb1c838697a79e2a76d46997')

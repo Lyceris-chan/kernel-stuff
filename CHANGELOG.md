@@ -20,8 +20,8 @@ full entries remain in git history.
 
 ## [Unreleased] — 2026-12-02 audit
 
-No kernel release. `next-20261202` was not published during the run, and no
-new patch passed the adoption gates.
+The audit produced no kernel release; the apply pass that followed built
+`2026.12.01-2` (below). `next-20261202` was not published during the run.
 
 ### Changed
 
@@ -32,8 +32,8 @@ new patch passed the adoption gates.
 - **Packaging:** both recipes advertise only `NTSYNC-MODULE`; the five
   unsupported module providers were removed.
 - **Patches:** `1190` repaired (missing `---`/`+++` headers); `1199` moved to
-  `sleepy-next/retained/`; preview docs refreshed to 181 patches and
-  `2026.12.01-1`.
+  `sleepy-next/retained/`; preview docs refreshed to 182 patches and
+  `2026.12.01-2` in the apply pass.
 - **Skills/CLAUDE.md:** AGY (Hydrogen XHigh) optimized the skill set, fixed
   the SMU 14.0.3 / `smu_v14_0_2` and `lru_cast`/`scx_cake` drift, and added the
   rule that AGY is opt-in only.
@@ -48,6 +48,41 @@ new patch passed the adoption gates.
   `2054` (preview). The preview was not promoted.
 - `1097` v2 is not accepted; `#6218` keeps `linux-firmware-amdgpu` pinned at
   `20261019`.
+
+## [2026.12.01-2-sleepy-next]: 2026-12-02
+
+### Added
+
+- **`9243` — wait for TLB invalidation before UserQ restore** (Erhan Bilgili,
+  `salkim-7.3` `5d8aaf0b3f21`). `9241` enables asynchronous TLB fences, but
+  `amdgpu_userq_vm_validate_and_restore_queue()` waited only on `prt_va`,
+  `seq64_va` and `vm->last_update`. Wait on `vm->last_tlb_inv` too, so a queue
+  is not restarted while an invalidation from the previous submission is still
+  in flight. The commit carries no `Signed-off-by`; provenance is the public
+  hash, consistent with `9200`–`9242`.
+
+### Fixed
+
+- **`9219` fence null guard restored** (origin `bc7f3af14f16`, matching
+  `origin/salkim-7.4` HEAD `fa9723cc2514`): `amdgpu_vm_update_end()` passes
+  `fence ? *fence : NULL` to `amdgpu_vm_tlb_flush()`. A `fence == NULL` caller
+  such as `amdgpu_vm_handle_fault()` no longer dereferences the
+  out-parameter when `params->needs_flush` is set.
+- **`9242` provenance line restored:** the `(cherry picked from commit
+  6d5962449a37...)` line is back, matching the salkim commit.
+
+### Changed
+
+- **PRT v2 held, with the full defect list recorded.** No `0900`–`0909`,
+  `9300` or `9301` patch was edited; the ledger now marks the stack
+  **DO NOT PROMOTE TO `sleepy-rc`**, lists every open defect and records the
+  `AMDGPU_GEM_VA2` → `VM_BIND` maintainer rejection.
+- The preview lists **182** patches and applies **162**, with the same twenty
+  prepare-time skips (`audit_series.py` reports 19; `2318` applies without
+  fuzz but is skipped by `prepare()`).
+
+The package was built, not installed. The running kernel stays
+`2026.12.01-1-sleepy-next` until the orchestrator installs it.
 
 ## [2026.12.01-1-sleepy-next]: 2026-12-01
 

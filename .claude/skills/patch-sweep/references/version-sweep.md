@@ -1,10 +1,7 @@
 # Version sweep: bringing carried patches to their latest revision
 
-A sweep that only looks for *new* patches misses that a **carried** patch has
-been superseded. This pass compares every patch in the series against what is
-currently posted in the mirrors.
-
-A past sweep over carried patches against the mirrors found multiple higher-version postings, most of which were draft history or resends rather than real updates.
+Compares every carried patch against newer postings in the mirrors and filters
+out draft history, resends, and incompatible bases.
 
 ## Contents
 
@@ -16,14 +13,9 @@ A past sweep over carried patches against the mirrors found multiple higher-vers
 
 ## Match on the subject, not the index
 
-A posting is identified by its **normalised subject**, and its revision by the
-`vN` in `[PATCH vN …]`.
-
-**Ignore the `n/m` denominator.** A resized series renumbers every part while
-the subjects stay the same, so keying on `(subject, n, m)` makes a 15-patch
-series and its 20-patch successor look like different work. This blind spot is
-exactly why an early pass missed ACPI CPPC v7 — `N/15` becoming `N/20` read as
-"no match".
+Identify postings by **normalised subject** and `vN` revision in `[PATCH vN …]`.
+**Ignore `n/m` denominators** (a resized series renumbers every patch, which
+previously hid ACPI CPPC v7 when `N/15` became `N/20`). Skip `Re:` replies:
 
 ```python
 def norm(s):                      # strip [PATCH ...] and punctuation
@@ -34,31 +26,23 @@ def ver(s):                       # the vN, defaulting to 1
     return int(m.group(1)) if m else 1
 ```
 
-Build an index of the highest-version posting per normalised subject across
-every mirror, then report carried patches whose subject has a strictly higher
-version. Skip `Re:` replies — they often carry the same subject with no diff.
-
-**The version comparison ignores dates.** A posting can be both higher-numbered
-and *older* than what is carried: `1151` showed a "v4" dated months before the
-revision in the tree. Check the date before treating a hit as an update.
+Check the posting **date** as well as `vN` — older postings can carry higher `vN`
+numbers (e.g., `1151` had an older "v4").
 
 ## Filter 1: already merged upstream
 
-If the carried patch came from a merged commit, the newer mailing-list revision
-is **draft history**, not an update. Test by content hash rather than by subject
-— the same patch routinely sits in `torvalds` and `linux-next` under different
-hashes and subjects.
+If the carried patch came from a merged commit, a newer mailing-list posting is
+draft history. Test commit presence directly (`torvalds` vs `linux-next` can
+differ on hashes/subjects):
 
 ```bash
 git -C repos/torvalds cat-file -e <sha> 2>/dev/null && echo merged
 ```
 
-This filter removed 3 of the 46 hits in one sweep.
-
 ## Filter 2: content-identical
 
-A higher `vN` is often a **resend** — a rebase with no semantic change, or a
-repost for review. Compare the changed lines only, as a set:
+Higher `vN` postings are often plain resends/rebases. Compare changed lines as a
+set — **never hash the diff body** (shifted hunk offsets change hashes):
 
 ```python
 def lset(t):
@@ -68,19 +52,12 @@ def lset(t):
 delta = set(lset(newer)) - set(lset(ours))
 ```
 
-**Do not hash the diff body.** Context lines shift with hunk offsets, so equal
-patches produce different hashes and a hash comparison reports "all differ". That
-misfired on a 20-patch set that was in fact identical.
-
-If `delta` is empty, the newer revision adds nothing not already present — the
-version label moved, the content did not. This removed 23 of 46 in one sweep.
-
-If `delta` is non-empty, the candidate is real and moves to Filter 3.
+Empty `delta` → resend with no semantic change; ignore. Non-empty → Filter 3.
 
 ## Filter 3: written against a different base
 
-A genuine content delta does not make a revision adoptable. Test both directions
-against the **series-applied** tree, not a clean base:
+Test both directions against the **series-applied** tree (never a plain source
+copy without `.git`, or `git -C` walks up to the enclosing repo):
 
 ```bash
 [ -d repos/_audit ] || python3 .claude/skills/kernel-build/scripts/audit_series.py --keep --worktree repos/_audit
@@ -92,22 +69,10 @@ patch -d repos/_audit -p1 --batch --forward -F2 --dry-run < cand.patch
 |---|---|
 | reverse clean | already carried — no action |
 | forward clean | adoptable |
-| **neither clean** | written against a different base — keep what is carried |
-
-"Neither clean" is the common outcome for a revision posted against a newer
-kernel. The delta is usually an adaptation to a post-base API change, so
-adopting it would import references the base does not have. Record it as a
-7.x-bump item instead.
-
-Never test against a plain copy of the rc source: with no `.git`, `git -C` walks
-up to the enclosing repo and patches the wrong tree.
+| **neither clean** | targets post-base API — keep current patch and defer to next version bump |
 
 ## Reporting
 
-For each hit, record: the carried number, both versions, the posting date and
-list, the changed-line delta, and the filter that decided it. A sweep that
-reports "46 updates available" without the filters is worse than no sweep —
-the number is not actionable and the real four are buried.
-
-Three of the four filters can only be applied with evidence from the trees and
-the series tree. State which filter rejected each candidate.
+For every hit record: carried number, both `vN` versions, posting date and list,
+changed-line delta, and which filter decided it. Never report an unfiltered
+"N updates available" count.
