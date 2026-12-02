@@ -15,11 +15,11 @@ moved, so the full ledger is not duplicated here.
 
 | | |
 |---|---|
-| Snapshot | `next-20261201`, commit `d138596e9f82` (tag object `7de7fb8ebb0c`) |
-| Source | `https://git.kernel.org/pub/scm/linux/kernel/git/next/linux-next.git/snapshot/next-20261201.tar.gz` |
+| Snapshot | `next-20261202`, commit `799dd9365531` (tag object `368dbf53b0d2`) |
+| Source | `https://git.kernel.org/pub/scm/linux/kernel/git/next/linux-next.git/snapshot/next-20261202.tar.gz` |
 | Snapshot tree `Makefile` | `7.4.0-rc5` — the base release, **deliberately not used in the release name** |
-| Kernel release | `2026.12.01-1-sleepy-next` |
-| Package | `linux-sleepy-next-2026.12.01-1` |
+| Kernel release | `2026.12.02-1-sleepy-next` |
+| Package | `linux-sleepy-next-2026.12.02-1` |
 
 ### Versioning: the snapshot date, not the base rc
 
@@ -2875,7 +2875,25 @@ these fence paths and must not be stacked on PRT.
 
 ### Series state
 
-`audit_series.py`: **182 listed / 163 applied** on `next-20261201`; the same
+`audit_series.py`: **182 listed / 163 applied** on `next-20261202`; the same
 19 documented skips remain. The build's `prepare()` uses `-F2` and skips
 **20**, so it applies **162** (`2318` is the extra skip; it applies to GNU
 `patch` without fuzz). The rc remains **398/398** on `v7.3`.
+
+## Bump 2026-12-02 — `next-20261202`; CAST `2102` rebased
+
+`next-20261202` (tag object `368dbf53b0d2`, peeled commit `799dd9365531`) is
+the new preview base. `_srctag` moves and `pkgrel` resets to 1 (release
+`2026.12.02-1`). The snapshot `Makefile` still names `7.4.0-rc5`.
+
+- **`2102` (lru_cast v0.3.0) regenerated:** the base changed
+  `lru_gen_add_folio()` from a boolean to a five-argument
+  `(lruvec, folio, min_seq, max_seq, tail)` API and wrapped the tail call in
+  `#ifdef CONFIG_LRU_GEN`. Only the `include/linux/mm_inline.h` host section was
+  regenerated with `diff -u` from the pristine tag; the
+  `lru_cast_add_folio()` hooks in `lruvec_add_folio()` and
+  `lruvec_add_folio_tail()` are preserved, with `lru` initialized after the
+  hooks. `mm/lru_cast/` is unchanged. A fresh-tree apply and the cumulative
+  series audit both pass; no patch was dropped.
+- The 19 documented skips are unchanged; `prepare()` still applies 162 of 182
+  (`2318` is the `-F2`-only extra skip).

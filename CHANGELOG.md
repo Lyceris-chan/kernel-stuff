@@ -18,13 +18,24 @@ Two earlier artifacts are summarised at the end under
 `wannabe-7.3` preview tree. Both were removed from the working tree, and their
 full entries remain in git history.
 
-## [Unreleased] — 2026-12-02 audit
+## [2026.12.02-1-sleepy-next]: 2026-12-02
 
-The audit produced no kernel release; the apply pass that followed built
-`2026.12.01-2` (below). `next-20261202` was not published during the run.
+Base bump to `next-20261202` (tag object `368dbf53b0d2`, peeled commit
+`799dd9365531`), with `pkgrel` reset to 1. The preview lists 182 patches and
+applies 162 in `prepare()`: the 19 documented no-fuzz skips plus the
+`-F2`-only `2318` skip. This release includes the `2026.12.01-2` salkim fixes
+and the audit/tooling changes below.
 
 ### Changed
 
+- **Base bump to `next-20261202`:** the snapshot `Makefile` still names
+  `7.4.0-rc5`. The series stays at 182 patches; the 19 documented skips are
+  unchanged.
+- **`2102` CAST rebase:** the new base changed `lru_gen_add_folio()` to a
+  five-argument API and wrapped the tail call in `#ifdef CONFIG_LRU_GEN`.
+  Regenerated only the `include/linux/mm_inline.h` host section with `diff -u`,
+  preserving the `lru_cast_add_folio()` hooks; `mm/lru_cast/` is unchanged.
+  Fresh-tree apply and the cumulative audit pass; no patch was dropped.
 - **Verification hardened:** `verify.py` now covers both packages, positional
   `b2sums`, patch syntax, `Date:` headers and docs claims; the commit gate
   fails closed. Pre-existing defects are explicit `KNOWN` entries in
@@ -32,8 +43,8 @@ The audit produced no kernel release; the apply pass that followed built
 - **Packaging:** both recipes advertise only `NTSYNC-MODULE`; the five
   unsupported module providers were removed.
 - **Patches:** `1190` repaired (missing `---`/`+++` headers); `1199` moved to
-  `sleepy-next/retained/`; preview docs refreshed to 182 patches and
-  `2026.12.01-2` in the apply pass.
+  `sleepy-next/retained/`; preview docs now read 182 patches on
+  `2026.12.02-1`.
 - **Skills/CLAUDE.md:** AGY (Hydrogen XHigh) optimized the skill set, fixed
   the SMU 14.0.3 / `smu_v14_0_2` and `lru_cast`/`scx_cake` drift, and added the
   rule that AGY is opt-in only.
