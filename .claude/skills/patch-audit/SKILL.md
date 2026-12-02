@@ -18,12 +18,10 @@ All apply-checks and symbol greps target the **base tree**: a `git worktree` of
 Create one with
 
 ```bash
-git -C repos/linux-next worktree add --detach repos/_ref <_srctag>
+git -C repos/linux-next worktree add --detach "$PWD/repos/_ref" <git-base-tag>
 ```
 
-Keep worktrees under `repos/` — never in `/tmp`. Remember that a worktree which
-already has the series applied is the *wrong* tree for a forward check: use a
-fresh one, or `git checkout -- . && git clean -fdq` first.
+Keep worktrees under `repos/` — never in `/tmp`. Pass an **absolute path** (`$PWD/repos/_ref`) because `git -C` changes CWD into `repos/linux-next`, and pass a real git ref (`_srctag` `linux-7.3` maps to tag `v7.3`; `next-YYYYMMDD` maps to `next-YYYYMMDD`). Remove temporary worktrees with `git -C repos/linux-next worktree remove --force "$PWD/repos/_ref"` when done. Remember that a worktree which already has the series applied is the *wrong* tree for a forward check: use a fresh one, or `git checkout -- . && git clean -fdq` first.
 
 ## Source access
 
@@ -35,9 +33,10 @@ see [`references/sources.md`](references/sources.md).
 Run these in order. Copy the commands exactly — do not improvise.
 
 1. **Verify Target Hardware**: Confirm candidate patch targets a hardware
-   component in `CLAUDE.md`'s target table (Zen 4, RDNA 4/gfx1201/DCN401/SMU14,
-   Realtek RTL8125, Phison E16, BORE, NAP). Reject all non-target hardware
-   (i915, xe, nouveau, Intel WiFi, Bluetooth, laptop audio).
+   component in `CLAUDE.md`'s target table (Zen 4, RDNA 4 / `gfx1201` /
+   `DCN401` / `SMU 14.0.3` (`smu_v14_0_2`, not `smu_v14_0_0`), Realtek RTL8125,
+   Phison E16, `scx_cake`, `lru_cast`, `NAP`). Reject all non-target hardware
+   (`i915`, `xe`, `nouveau`, Intel WiFi, Bluetooth, laptop audio).
 
 2. **Check Symbol Presence**:
    ```bash
@@ -46,47 +45,39 @@ Run these in order. Copy the commands exactly — do not improvise.
    Run this for EVERY function/macro the patch references. If any symbol is
    absent from the clean base tree, the patch depends on staging infrastructure
    and must be DROPPED (see the agd5f staging lesson in `LESSONS.md`). **Cover
-   struct members too** (learned 2026-08-10, patch `1025`): a patch can apply
-   cleanly yet not compile when it references a `struct` field an upstream
-   prerequisite series adds (for example, `adev->gfx.userq_priv_fault_work` /
-   `userq_priv_fault_slots`, added by the gfx11 priv-fault worker in drm-next
-   AFTER the base release). For every `adev->xxx.field` / `->member` the patch
-   touches, grep that member name in the clean tree's `.h`/`.c` (`rg -n
-   "userq_priv_fault_work" <base-tree>/drivers/gpu/drm/amd/amdgpu/`). Absent
-   member → DROP and defer to the next version move; do not backport the
+   struct members too**: a patch can apply cleanly yet not compile when it
+   references a `struct` field added by an uncarried prerequisite series. For
+   every `->field` / `.member` the patch touches, search that member name in the
+   clean tree's `.h`/`.c` with `rg -n` (`rg -n "<member>" <base-tree>/...`).
+   Absent member → DROP and defer to the next version move; do not backport a
    prerequisite series during a bump.
 
-3. **Forward apply check** — patch must apply to the clean base tree:
+3. **Forward apply check** — patch must pass **both** `git apply --check` and
+   GNU `patch -p1 --forward --dry-run` against the clean base tree (note absolute
+   paths because `git -C` changes CWD):
    ```bash
-   git -C <base-tree> apply --check "$PWD/<NNNN-short-description.patch>"   # use ABSOLUTE path
-   patch -p1 --forward --dry-run < <NNNN-short-description.patch>                  # authoritative — matches prepare()
+   git -C <base-tree> apply --check "$PWD/<patch>"
+   (cd <base-tree> && patch -p1 --forward --dry-run) < "$PWD/<patch>"
    ```
-   - No output = clean, proceeds to step 4.
-   - Error output = context shifted or prereqs missing. Fix hunk offsets,
-     regenerate from source, or drop the patch. Do not silently force it.
-   - **`git apply --check` can pass while GNU `patch -p1 --forward` rejects**
-     (learned 2026-08-03): ambiguous leading context (for example, `if (r)` appears many
-     times in `gfx_v12_0_sw_init`) or a hunk touching a file absent from the
-     base (DCN6 `dcn60_resource.c`) both fool `git apply`. ALWAYS confirm with
-     `patch -p1 --forward --dry-run`. For a file absent from the base, strip
-     that file's hunks + its stats line + fix the "N files changed" summary as a
-     documented backport adjustment. Capture git's real exit code — `git apply
-     ... > log 2>&1; echo $?` — never `| head && echo OK`.
+   - Clean (`exit 0`, no output / no `Skipping patch` / no `Reversed`) → proceed.
+   - Error output = context shifted or prereqs missing (or malformed hunk/header —
+     fix or regenerate from source, never silently force it).
+   - `git apply --check` can PASS where GNU `patch -p1 --forward` REJECTS the
+     same patch (ambiguous context or absent file); conversely, stripped trailing
+     context/headers can make `git apply` reject what `patch` tolerates. Always
+     check **both** and capture real exit codes directly, never via `| head`.
 
-4. **Already-applied check** — confirm it is NOT already in the tree:
+4. **Already-applied / duplicate check** — confirm it is NOT already in the base:
    ```bash
-   git -C <base-tree> apply --check -R <NNNN-short-description.patch>
+   git -C <base-tree> apply --check -R "$PWD/<patch>"
    ```
-   - If this REVERSE check passes (no output), the patch is already merged —
-     DROP it and report why.
-   - If the reverse check also errors, the patch is genuinely new.
-
-   (Lesson in `LESSONS.md`: use `git apply --check` for both — `patch --dry-run`
-   reports false "corrupt patch" errors on mbox-format patches.)
-
-   **Reverse-clean means ALREADY IN BASE.** A clean reverse check is
-   the most common reason a candidate is useless — record it as
-   "already in base" and do not add or force it.
+   **Reverse-apply is only a fast pre-screen, never authoritative:**
+   - If reverse-check succeeds cleanly on a recent patch, verify with `git log` /
+     changed-line compare — if already merged, DROP and report why.
+   - If reverse-check fails on an older commit whose surrounding context shifted,
+     that does **not** prove the change is unmerged — verify by searching for
+     the distinctive function/symbol (`rg -n`) and checking `base + 1` symbol
+     counts.
 
 5. **Number Assignment**: The prefix MUST match the category. Copy the file in
    with the next unused number:
@@ -100,19 +91,20 @@ Run these in order. Copy the commands exactly — do not improvise.
    | `12xx` | AMD Power Management (amd-pstate, CPPC) |
    | `13xx` | GPU core follow-ups (KFD SMI/VM, CS validation; opened 2026-10-21 when `10xx` filled) |
    | `20xx` | Block / I/O (bfq, mq-deadline, zram, io_uring) |
-   | `21xx` | Memory management (zstd, LRU-MARIE, MGLRU, gup batching, zswap) |
+   | `21xx` | Memory management (zstd, `lru_cast` / CAST, MGLRU, gup batching, zswap) |
    | `22xx` | CPU idle (NAP governor) |
    | `23xx` | Build system / kbuild (the build-speedup series) |
-   | `24xx` | Core scheduler, non-CachyOS (BORE lives here) |
+   | `24xx` | Core scheduler, non-CachyOS (`sched_ext`; BORE retired) |
    | `25xx` | x86 / arch core |
-   | `26xx` | Time / timers — reserved, currently empty in both packages |
+   | `26xx` | Time / timers — reserved |
    | `27xx` | zswap request stack — `sleepy-next/` preview only |
+   | `28xx` | Memory management follow-ups (swap, memcontrol, truncation) — opened when `21xx` filled |
    | `29xx` | VFS / core filesystem (initramfs pinning, fs_struct) |
    | `30xx` | Platform, USB and hwmon (PROM21 chipset temperature) |
    | `90xx` | agd5f staging + userq lifecycle backports |
-   | `91xx` | Retry-fault handling v4 (agd5f staging, 9100–9110) |
-   | `92xx` | salkim userq lifecycle series — `sleepy-next/` preview only; its VA-batch block was replaced by `09xx` PRT on 2026-11-18 |
-   | `93xx` | Local fixups to carried series (PRT v2 Sashiko review fixes) — `sleepy-next/` preview only, applied last; opened 2026-11-18 |
+   | `91xx` | Retry-fault handling v4 (agd5f staging) |
+   | `92xx` | salkim userq lifecycle series — `sleepy-next/` preview only (VA-batch block replaced by `09xx` PRT) |
+   | `93xx` | Local fixups to carried series (e.g. PRT v2 fixups) — `sleepy-next/` preview only, applied last |
 
    A new category gets a new range; add it to this table when you create one.
    ```bash
@@ -140,18 +132,19 @@ Run these in order. Copy the commands exactly — do not improvise.
 
 ## Auditing the whole series (is every patch still needed + clean?)
 
-Run this after a base bump or before a release:
+Run this after a base bump or before a release (also do not invoke `agy` as a
+default auditor, reviewer, or fallback — AGY is opt-in only):
 
 ```bash
 python3 .claude/skills/kernel-build/scripts/audit_series.py
 ```
 
-(Run it from the repository root — the script locates the root itself, so the
-working directory does not matter.)
+(Run it from the repository root — pass `--pkg sleepy-next` for the preview
+series.)
 
 See the `kernel-build` skill for what it does and what its exit codes mean. It
-is the same check described there — apply the series cumulatively, in order, and
-flag both `FAILED` and `Skipping patch`/`Reversed`.
+applies the series cumulatively in order and flags `FAILED`, `Skipping patch`,
+and `Reversed`.
 
 - **`Skipping patch` / `Reversed`** = already in the base → drop it (a skipped
   patch is inert, not a success).
@@ -159,10 +152,9 @@ flag both `FAILED` and `Skipping patch`/`Reversed`.
   it.
 - **`ok` does not mean the patch is wanted.** See "Dead carries" below.
 
-The script creates and removes its own worktree, so it leaves nothing behind.
-Pass `--worktree repos/<name>` to use a separate tree when another agent (or a
-parallel run) is already using `repos/_audit`; a stale `_audit` makes the script
-exit **2**, which is an environment problem, not a clean run.
+Each invocation uses its own unique scratch worktree under `repos/` unless you
+pass an unused `--worktree repos/<name>`, and removes only the worktree it
+created.
 
 ### Dead carries — the failure mode the audit cannot see
 
@@ -183,60 +175,31 @@ duplicate reads `base + 2`. Automated detection was attempted four ways and
 negatives from context lines inside the added block *and* false positives from
 generic lines; count-based: false positives when a patch legitimately adds the
 same line twice; sliding-window: false positives on every inserted block).
-Grep for the distinctive symbol and read it.
+Grep checks should use `rg` (`rg -n <symbol> <base-tree>`).
 
-### Provenance: absence from our mirrors is not evidence of fabrication
-
-Before recording a patch as untraceable, check **GitHub**. `1158`'s sha
-(`dfd0e5aa6aad…`) exists in no kernel tree and no lore mirror, but GitHub's
-commit search resolves it to `kerneltoast/kernel_x86_laptop` — the author's own
-repo. Fetch it with `https://github.com/<owner>/<repo>/commit/<sha>.patch`
-(no API quota) and compare change-lines.
-
-Two traps when extracting a patch from a lore mirror:
-
-- `git show <sha>` diffs the **email file**, not code. The patch is in blob
-  `m`: `git show <sha>:m`.
-- Cutting at the `-- ` signature separator drops the **trailing newline**,
-  which `git apply` reports as `corrupt patch` while `patch -p1` accepts it
-  cleanly. Normalise the newline before trusting either verdict.
-
-**Rebasing a large patch (LRU-MARIE)**: see
+**Rebasing a large subsystem patch (`lru_cast`, formerly `lru_marie`)**: see
 [`references/marie-rebase.md`](references/marie-rebase.md) — never hand-edit
-hunk headers; regenerate the changed file-sections with `diff -u`.
+hunk headers; regenerate changed host sections with `diff -u`.
 
-## Replacing / upgrading an existing patch (for example, a v2 → v4 revision swap)
+## Replacing / upgrading an existing patch
 
-**Note on `00xx` local patches:** the local Antigravity patches live in the
-`00xx` range (for example, the PROFILE_PEAK family `0003`/`0004`) and are routinely
-revised in place — `0004` (deep sleep in PROFILE_PEAK) went to **v4** on
-2026-08-02. When you swap in a new revision you keep the same number, filename,
-and series position.
-
-Run these after placing the new revision (it may come from a Downloads folder,
-a fresh `git format-patch` export, or a mailing-list re-read — not necessarily
-from a fetched repo):
+Local patches (`00xx`) and carried series can be updated in place (same number,
+filename, and `source=()` slot). Run from the target package directory (`sleepy-rc/`
+or `sleepy-next/`):
 
 ```bash
-# 1. Overwrite the existing patch file IN PLACE (same name/number):
-cp ~/Downloads/<new-revision>.patch NNNN-short-description.patch
+# 1. Overwrite the patch file in place:
+cp ~/Downloads/<new-revision>.patch patches/<range>/NNNN-short-description.patch
 
-# 2. Refresh the checksum — updpkgsums recomputes the BLAKE2 (b2sums) entry in
-#    PKGBUILD for every file whose content changed. ALWAYS run this after a swap:
+# 2. Recompute checksums (always required after any patch edit):
 updpkgsums
 
-# 3. Re-validate the swapped patch against the clean tree (forward + reverse):
-git -C <base-tree> apply --check NNNN-short-description.patch
-git -C <base-tree> apply --check -R NNNN-short-description.patch
+# 3. Re-validate against the clean reference tree (absolute path under git -C):
+git -C ../repos/_ref apply --check "$PWD/patches/<range>/NNNN-short-description.patch"
 
-# 4. Re-validate the FULL series. A revision swap can shift context for LATER
-#    patches. The authoritative in-order apply check is prepare() — run it:
+# 4. Re-validate cumulative apply + full prepare():
+python3 ../.claude/skills/kernel-build/scripts/audit_series.py --pkg sleepy-rc
 rm -rf src && makepkg -o
 ```
-
-`makepkg -o` runs the `prepare()` phase only: it verifies the checksums and
-applies the entire series in `source=()` order, stopping at the first
-failure. If it fails, diagnose per the `kernel-build` skill (read the `.rej`,
-regenerate the shifted patch from source, or report).
 
 Then update the `PATCH_SOURCES.md` entry: note the new version and date (for example, `0004` ... **v4** (2026-08-02): ...) and what changed.

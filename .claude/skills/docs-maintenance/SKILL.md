@@ -41,9 +41,13 @@ the file, do not trust this list):
 - **"Patch series"** — the compact range table; update it when a category range
   changes.
 
-On any patch add/remove/renumber, update `PATCH_SOURCES.md` (mandatory). Touch
-README.md / GUIDE.md only when a category range changes (their compact "Patch
-series" range tables) or the PROFILE_PEAK behavior section changes.
+On any patch add/remove/renumber, update `PATCH_SOURCES.md` (`sleepy-rc/PATCH_SOURCES.md`
+for the boot default, `sleepy-next/PATCH_SOURCES.md` for preview deltas). Update
+`README.md` / `GUIDE.md` counts, versions, and compact range tables in both
+packages whenever series metadata or hardware behavior changes — read the files
+directly rather than copying counts or headings here. Do not invoke `agy` as a
+default writer/reviewer subagent unless the user explicitly asks (AGY is opt-in
+only).
 
 ## 2. Record provenance in PATCH_SOURCES.md
 
@@ -72,20 +76,18 @@ touch COMPUTE mode. Updated PKGBUILD/GUIDE.md/README.md/PATCH_SOURCES.md.
 
 ## 4. Commit the maintenance result
 
+Stage only explicit intended files — **never run `git add -A` or `git add .`**,
+which sweeps untracked tarballs, binaries, `.rej`/`.orig` files, and `repos/_*`
+directories into the commit:
+
 ```bash
-cd /home/sleepy/Documents/antigravity/bold-rutherford/sleepy-kernel-export
-# Fresh repo only — DESTRUCTIVE, erases history; only when the user asks:
-#   rm -rf .git && git init
-#   git config user.name "Sleepy"
-#   git config user.email "<email>"
-git add -A
-git status          # review: only expected .patch renames, docs, PKGBUILD edits
+git add sleepy-rc/PKGBUILD sleepy-rc/PATCH_SOURCES.md ...
+git status --short  # review: only expected .patch, docs, PKGBUILD, skill edits
+python3 .claude/skills/kernel-verify/scripts/verify.py --tier fast
 git commit -m "<subject>
 
 <Why/How body>"
 ```
-
-Never run `rm -rf .git` on a repo whose history must be preserved — ask first.
 
 ## 5. Validate the skills
 

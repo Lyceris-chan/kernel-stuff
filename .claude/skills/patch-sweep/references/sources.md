@@ -25,13 +25,14 @@ Everything the sweep queries, and how to reach each one.
 | linux-pm | `repos/linux-pm` |
 | tip | `repos/tip` |
 | akpm MM | `repos/akpm-mm`, `mm-everything` / `mm-unstable` / `mm-hotfixes-*` |
-| lore mirrors | `repos/lore-<list>` (see below) |
+| lore mirrors | `repos/lore-<list>` (`lore-lkml` tracks active epoch on lore.kernel.org) |
 | ML archives | `lists.freedesktop.org` monthly `.txt.gz` |
 | drm/amd work items | `gitlab.freedesktop.org` `drm%2Famd` |
-| CachyOS | `repos/cachyos-linux`, branches `7.3/base`, `/cachy`, `/fixes`, `/hdmi`, `/xswap` |
-| sirlucjan | `repos/sirlucjan-kernel-patches/7.3-rc/` |
-| firelzrd | `repos/firelzrd-lru-marie`, `-bore-scheduler`, `-leuo` |
-| linux-tkg | `repos/linux-tkg` |
+| CachyOS | `repos/cachyos-linux`, branches matching active PKGBUILD `<major>.<minor>` (`base`, `cachy`, `fixes`) |
+| sirlucjan | `repos/sirlucjan-kernel-patches/<major>.<minor>-rc/` |
+| `lru_cast` & `nap` | `repos/lru_cast`, `repos/firelzrd-nap` |
+| Salkim (preview UserQ/VM) | `repos/kernel-salkim`, `repos/kernel-salkim-74`, `repos/linux-salkim` |
+| XanMod & linux-tkg | `repos/xanmod` / `repos/xanmod-linux`, `repos/linux-tkg` |
 
 Phoronix is a signal, not a source: it tells you which stone to turn over, then
 trace every claim to the actual series.
@@ -83,8 +84,10 @@ does not exist and `[ -d "$r/.git" ]` misreports them as missing. Detect with:
 git -C "repos/$r" rev-parse --git-dir >/dev/null 2>&1
 ```
 
-Clone with `--mirror`; a plain fetch is enough to refresh. `lore-mirror` (lkml)
-and `lore-sched-ext` are small and easy to overlook.
+Clone with `--mirror`; a plain fetch updates it. Check `lore.kernel.org/<list>/`
+for the newest epoch number whenever a list rotates epochs (for example,
+`lore-lkml` rotates integer epochs over time). `lore-sched-ext` is small and
+easy to overlook.
 
 ## lore.kernel.org
 
@@ -232,13 +235,10 @@ curl -s "https://gitlab.freedesktop.org/api/graphql" -H "Content-Type: applicati
   --data '{"query":"query { project(fullPath: \"drm/amd\") { issue(iid: \"5868\") { title notes { nodes { createdAt author { username } body } } } } }"}'
 ```
 
-**Page 1 is not the tracker — it is the newest 100 by CREATION date.** The
-project holds **1808** open issues (19 pages), and a plain
-`?state=opened&per_page=100` returns only page 1. An issue created months ago
-and *updated* yesterday is invisible to it. Measured on 2026-09-22:
-`updated_after=2026-09-20` returned **49** issues, of which only **24** were on
-page 1 — the other 25 included on-target RX 9070 XT threads (#5718, #5647,
-#5511) that a page-1-only sweep had silently missed for several passes.
+**Page 1 is not the tracker — it returns only the first 100 by CREATION date.**
+The project holds thousands of open issues, and a plain
+`?state=opened&per_page=100` misses older issues updated recently. Always filter
+by `updated_after=YYYY-MM-DDT00:00:00Z&per_page=100`.
 
 **Always filter by time, never by page:**
 
@@ -267,19 +267,21 @@ Extract commit shas from comment bodies, but confirm a candidate sha is a commit
 (`git cat-file -e`) before citing it — `112d2111f50a…` recurs across issues and
 is an image-upload path, not a commit.
 
-Known recurring classes worth grepping each sweep: `SMU`, `lost from bus`,
-`black screen`, `IF version`, `Navi 48`, `9070`, `flip_done`, `FRL`, `VRR`.
+Known recurring classes worth searching with `rg` each sweep: `SMU`,
+`lost from bus`, `black screen`, `IF version`, `Navi 48`, `9070`, `flip_done`,
+`FRL`, `VRR`.
 
 ## Distro and third-party patchsets
 
-- **sirlucjan** — `repos/sirlucjan-kernel-patches/7.3-rc/`, one directory per
-  series with `-sep` (separated) and `-all` variants. Version dirs (`-v2`, `-v3`)
-  are additive; the newest is the one to read.
-- **CachyOS** — `repos/cachyos-linux`, per-branch squashes.
-- **linux-tkg, firelzrd, Clear** — check for on-target material only. `-hardened`
-  is not used by this machine, so activity there is usually a no-op for us. Say
-  so rather than listing it as a finding. (firelzrd's `-bore-scheduler` **is**
-  on-target — see the BORE entries in `PATCH_SOURCES.md`.)
+- **sirlucjan** — `repos/sirlucjan-kernel-patches/<major>.<minor>-rc/` (matching
+  `sleepy-rc/PKGBUILD`), one directory per series with `-sep` and `-all`
+  variants. Pick the newest `-v*` dir when versioned.
+- **CachyOS** — `repos/cachyos-linux`, active `<major>.<minor>/*` branches.
+- **`lru_cast` & `nap`** — `repos/lru_cast` (`2102`) and `repos/firelzrd-nap`
+  (`2200`). (`firelzrd-lru-marie` and `-bore-scheduler` are retired.)
+- **linux-tkg, xanmod, salkim** — scan on-target changes only; check
+  `origin/<branch>` rather than potentially stale local branch tips. `-hardened`
+  trees do not apply to our config unless explicitly synced.
 
 ## Repository health
 

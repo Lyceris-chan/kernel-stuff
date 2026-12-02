@@ -10,10 +10,9 @@
 # Exit 2 blocks the tool call and returns this script's stderr to Claude.
 # Exit 0 allows it.
 #
-# Deliberately fail-open: verify.py exits 2 on an environment problem (no
-# PKGBUILD, no skills directory) and this gate treats that, and every other
-# non-1 status, as "do not block". The gate guards correctness, not availability.
-# A gate that bricks committing when a tool is missing is worse than no gate.
+# Run from $root so git -C / subdir invocations never fail root discovery, and
+# fail closed on both verification failures (exit 1) and environment/parse
+# errors (exit 2) inside an initialized checkout.
 set -uo pipefail
 
 payload=$(cat)
@@ -46,12 +45,22 @@ fi
 verify="$root/.claude/skills/kernel-verify/scripts/verify.py"
 [ -f "$verify" ] || exit 0
 
-results=$(python3 "$verify" --tier fast --json 2>&1)
+results=$(cd "$root" && python3 "$verify" --tier fast --json 2>&1)
 status=$?
 
-# 1 = a check failed. Anything else (0 pass, 2 environment) does not block.
-if [ "$status" -ne 1 ]; then
+if [ "$status" -eq 0 ]; then
+  known=$(printf '%s' "$results" | jq -r '.[] | select(.status == "KNOWN") | "  \(.check): \(.detail)"' 2>/dev/null)
+  if [ -n "$known" ]; then
+    echo "kernel-verify (fast tier): known-open findings (baselined, not blocking):" >&2
+    printf '%s\n' "$known" >&2
+  fi
   exit 0
+fi
+
+if [ "$status" -eq 2 ]; then
+  echo "kernel-verify (fast tier) failed to run cleanly (exit 2), blocking commit:" >&2
+  printf '%s\n' "$results" >&2
+  exit 2
 fi
 
 echo "kernel-verify (fast tier) found problems, so the commit was blocked:" >&2

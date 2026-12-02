@@ -22,10 +22,13 @@ deferred patches.
 - **Never remove a patch from `source=()` yourself** — dropping a patch from the
   build requires explicit user approval (CLAUDE.md YOU MUST NOT 8). This
   skill only deletes files whose removal decision was already made.
-- Work from the repository root:
+- Work inside the target package directory (`sleepy-rc/`, or `sleepy-next/`
+  when cleaning preview):
   ```bash
-  cd /home/sleepy/Documents/antigravity/bold-rutherford/sleepy-kernel-export
+  cd sleepy-rc
   ```
+- Do not invoke `agy` as a default cleanup helper or fallback — AGY is opt-in
+  only.
 - Confirm every command's output before running the next step.
 
 ## Step 1: build the two lists
@@ -54,7 +57,7 @@ echo "=== on disk ==="; cat /tmp/ondisk.txt
 
 If `1a` printed nothing, the regex did not match — inspect the actual
 `source=()` format first (each entry is `patches/<range>/NNNN-....patch`) before
-continuing. Ignore `*.patch` symlinks at the repo root — they are build
+continuing. Ignore `*.patch` symlinks in the package directory — they are build
 artifacts, not patches.
 
 ## Step 2: find orphaned patches (on disk, NOT in source=())
@@ -141,10 +144,11 @@ Both directions must be empty. If either prints a file:
 ## Step 6: wrap up
 
 ```bash
-# If and only if source=() itself changed during the session:
+# Always run after ANY source=() change OR any patch-file edit:
 updpkgsums
+(cd .. && python3 .claude/skills/kernel-verify/scripts/verify.py)
 
-git status   # review the final diff; every deletion should be a *.patch / artifact
+git status --short   # review the final diff; only expected .patch / artifact changes
 ```
 
 `git status` is the last word: every `D` (deleted) entry must be either an

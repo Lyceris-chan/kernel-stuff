@@ -9,8 +9,10 @@ description: >
 Finds patches worth carrying and brings carried patches up to date. A sweep
 produces a **report plus a triage**, not a build; adopting is the follow-up.
 
-Paths are relative to the repo root. Add the `sleepy-rc/` prefix for package
-files (`PKGBUILD`, `patches/`, `PATCH_SOURCES.md`).
+Run from the repository root. Target `sleepy-rc/` for the boot-default series,
+and track `sleepy-next/` deltas explicitly when preview carries differ. Do not
+invoke `agy` as a default sweep helper, reviewer, or fallback — AGY is opt-in
+only.
 
 ## The three passes
 
@@ -62,7 +64,7 @@ SINCE="YYYY-MM-DD"   # date of the last sweep
 # --all is not optional: a tip-only pass has missed six on-target commits in one
 # sweep, two of them wrong-chip traps. See references/triage.md.
 KEY='navi48|gfx12|dcn4|dcn401|smu14|smu_v14|psp14|sdma_v7|vcn_v5|amdgpu|amdkfd|
-amd_pstate|amd-pstate|cppc|r8169|nvme|phison|zswap|xswap|marie|lru_marie|zstd|
+amd_pstate|amd-pstate|cppc|r8169|nvme|phison|zswap|lru_cast|cast|nap|zstd|
 sched_ext|scx|bbr3|bfq|mq-deadline|io_uring|x86/mm|x86/pat|x86/bugs|mce'
 
 for r in torvalds linux-next drm-next agd5f-linux amd-staging-drm-next drm-misc \
@@ -115,9 +117,9 @@ Plain `curl`, **no User-Agent**. Comments are 401-gated over REST but public
 over GraphQL; query shape in `references/sources.md`.
 
 The tracker is **mostly bug reports**: most open issues have no referenced fix
-yet. Treat each as "track a fix", not "merge". Grep comment bodies for commit
-shas, but verify a sha is a commit before citing it — `112d2111f50a…` has been
-re-cited across issues and is an image-upload path.
+yet. Treat each as "track a fix", not "merge". Search comment bodies with `rg`
+for commit shas, but verify a sha is a commit before citing it (`git cat-file -t`) —
+non-commit hashes (such as image-upload paths) recur across issues.
 
 ## Step 5 — dry-run the candidates
 
@@ -130,10 +132,12 @@ reports *everything* as carried when the tree is missing — `patch` says
 Assert the tree exists first:
 
 ```bash
-[ -d repos/_audit ] || { echo "ABORT: run audit_series.py --keep first"; exit 2; }
+[ -d repos/_audit ] || python3 .claude/skills/kernel-build/scripts/audit_series.py --keep --worktree repos/_audit
 ```
 
-`audit_series.py` **without** `--keep` consumes the tree it creates.
+A default `audit_series.py` run creates a unique temporary worktree and deletes
+it on exit, so pass `--keep --worktree repos/_audit` when keeping a patched
+series tree for dry-runs (and remove `repos/_audit` once finished).
 
 **Reverse-applicability decides "already carried", not the subject.** A carried
 patch does not keep its upstream subject — four candidates were reported absent
@@ -159,32 +163,31 @@ older than a few weeks can reverse-fail purely from context drift while its
 content is plainly present — `0b0ff65d3ca1` (the stream-validation modeset-hang
 fix) reverse-failed on rc4 although every identifier it introduces
 (`encoding_order`, `bpc_mask`, `is_hdmi_ep`) was already there. For anything
-non-recent, grep the base for **the identifiers the patch introduces** and treat
-that as the verdict.
+non-recent, search the base with `rg` for **the identifiers the patch
+introduces** and treat that + `base + 1` symbol count as the verdict.
 
-**Before calling a candidate new, grep our own series for its subject and
-author.** `1064` was already carried while three separate passes proposed it as
-an addition; the giveaway was one `rg` in `sleepy-rc/patches/`.
+**Before calling a candidate new, search our own series with `rg` for its
+subject, author, and changed function.** A fix may already sit under a shortened
+or differently worded patch name in `sleepy-rc/patches/` (or `sleepy-next/patches/`).
 
 ## Step 6 — triage every candidate
 
 All four checks, in order. The trap catalogue — wrong-chip, inert-under-config,
 upstream reverts — and the authoritative IP list are in `references/triage.md`.
 
-**Check 0 — reverts and wrong chip.** Grep for `Revert "…"` of anything already
-carried. **A revert of carried work is NOT a supersession — it is the opposite,
-and it needs a maintainer's blessing before you act.** In one sweep a revert
-series was reported as "genuinely superseded"; the maintainer's reply said the
-opposite — *"The patches you want to revert actually look correct to me"* — so
-adopting it would have swapped working code for a rejected design. Always read
-the thread for an objection before concluding. Then confirm the target file
-belongs to *this* machine's silicon:
-`gfx_v12_0` not `gfx_v12_1`, `dcn401` not `dcn42`/`dcn50`/`dcn60`, `smu_v14_0_0`
-not `smu_v14_0_2`, `sdma_v7_0` not `sdma_v7_1`, `vcn_v5_0`. Verify against the
-running kernel, not inference:
+**Check 0 — reverts and wrong chip.** Search with `rg` for `Revert "…"` of
+anything already carried. **A revert of carried work is NOT a supersession — it
+is the opposite, and it needs a maintainer's blessing before you act.** Read the
+thread for a maintainer objection before concluding. Then confirm the target
+file belongs to *this* machine's silicon:
+`gfx_v12_0` not `gfx_v12_1`, `dcn401` not `dcn42`/`dcn50`/`dcn60`, `smu_v14_0_2`
+(`IP_VERSION(14, 0, 3)`) not `smu_v14_0_0`, `sdma_v7_0` not `sdma_v7_1`,
+`vcn_v5_0`. Verify hardware IP discovery and `amdgpu_smu.c` dispatch rather than
+relying on generic block labels:
 
 ```bash
-sudo dmesg | grep -i 'detected ip block'
+head -n1 /sys/class/drm/card*/device/ip_discovery/die/0/*/*/0/major /sys/class/drm/card*/device/ip_discovery/die/0/*/*/0/minor /sys/class/drm/card*/device/ip_discovery/die/0/*/*/0/revision
+sudo dmesg | rg -i 'detected ip block'
 ```
 
 **Check 1 — hardware relevance.** Target hardware only. Intel/Nvidia, ARM/SoC,

@@ -4,8 +4,7 @@ A sweep that only looks for *new* patches misses that a **carried** patch has
 been superseded. This pass compares every patch in the series against what is
 currently posted in the mirrors.
 
-One run over 305 carried patches against 13 mirrors found 46 higher-version
-postings, of which 4 were real updates.
+A past sweep over carried patches against the mirrors found multiple higher-version postings, most of which were draft history or resends rather than real updates.
 
 ## Contents
 
@@ -84,7 +83,7 @@ A genuine content delta does not make a revision adoptable. Test both directions
 against the **series-applied** tree, not a clean base:
 
 ```bash
-[ -d repos/_audit ] || python3 .claude/skills/kernel-build/scripts/audit_series.py --keep
+[ -d repos/_audit ] || python3 .claude/skills/kernel-build/scripts/audit_series.py --keep --worktree repos/_audit
 patch -d repos/_audit -R -p1 --batch --forward -F2 --dry-run < cand.patch
 patch -d repos/_audit -p1 --batch --forward -F2 --dry-run < cand.patch
 ```

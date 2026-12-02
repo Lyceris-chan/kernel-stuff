@@ -18,6 +18,37 @@ Two earlier artifacts are summarised at the end under
 `wannabe-7.3` preview tree. Both were removed from the working tree, and their
 full entries remain in git history.
 
+## [Unreleased] — 2026-12-02 audit
+
+No kernel release. `next-20261202` was not published during the run, and no
+new patch passed the adoption gates.
+
+### Changed
+
+- **Verification hardened:** `verify.py` now covers both packages, positional
+  `b2sums`, patch syntax, `Date:` headers and docs claims; the commit gate
+  fails closed. Pre-existing defects are explicit `KNOWN` entries in
+  `known-issues.json`, never silent passes.
+- **Packaging:** both recipes advertise only `NTSYNC-MODULE`; the five
+  unsupported module providers were removed.
+- **Patches:** `1190` repaired (missing `---`/`+++` headers); `1199` moved to
+  `sleepy-next/retained/`; preview docs refreshed to 181 patches and
+  `2026.12.01-1`.
+- **Skills/CLAUDE.md:** AGY (Hydrogen XHigh) optimized the skill set, fixed
+  the SMU 14.0.3 / `smu_v14_0_2` and `lru_cast`/`scx_cake` drift, and added the
+  rule that AGY is opt-in only.
+
+### Known open
+
+- Rc `1189`, `2305`, `2312`, `2318`, `2320` and preview `1189`, `2318`,
+  `2320` are one context line short; they build with GNU `patch` and await a
+  traceable re-export. Rc `1138`/`1165` lack `Date:` until the original mail
+  is recovered.
+- Holds: `1316` v3 (both), PRT v2 and `1097` (preview), `2127` (rc), CAKE
+  `2054` (preview). The preview was not promoted.
+- `1097` v2 is not accepted; `#6218` keeps `linux-firmware-amdgpu` pinned at
+  `20261019`.
+
 ## [2026.12.01-1-sleepy-next]: 2026-12-01
 
 ### Changed

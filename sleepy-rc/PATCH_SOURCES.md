@@ -13822,3 +13822,53 @@ firmware. None names Navi 48 or DCN 4.0.1 work to adopt.
 - **rc:** `1316` v3 and `2044` v8 applied; **398/398** on `v7.3`.
 - **Preview:** `1316` v3, `2044` v8 and CAKE v15 applied; **181 listed /
   161 applied** on `next-20261201`, with the twenty known skips.
+
+## Audit 2026-12-02 — no new carries; verifier hardening
+
+The 2026-12-02 sweep checked trees/branches, mailing lists, Phoronix, the
+drm/amd work items and Sashiko. No candidate passed every gate; no carried
+patch needed a newer revision. `next-20261202` was not published during the
+run (only `next-20261201`), so there is no kernel bump and no rebuild.
+
+### Adoption decisions
+
+- `C01` sched_ext bstr fix `b2b011d3d9cd`: merged in `next-20261201`, Cc stable;
+  the preview base has it, the rc needs a 7.3 backport. Deferred to a dedicated
+  rc pass.
+- `C02`/`C03` sched_ext full-switch/queued-wakeup: unmerged; watch.
+- `C08` userptr/userq WPTR V2: two High + two Medium Sashiko findings; defer
+  to V3. `C12` eviction-fence slot: High; defer. `C13`: König NAK.
+- `C14`/`C15`/`C19` are agd5f-only; preview-bump candidates.
+- `C24` TBA/TMA revert: no maintainer blessing; watch. `1317` v5 is a real rc
+  update but needs a dedicated dirty-guard rebase; deferred.
+- No new patch was added or removed.
+
+### Verification and packaging
+
+- `verify.py` now checks both packages, positional `b2sums`, patch syntax,
+  `Date:`, and docs claims; the commit gate fails closed on exit 1/2.
+  Pre-existing defects are listed in
+  `.claude/skills/kernel-verify/known-issues.json` and reported as `KNOWN`,
+  never `PASS`. An unexpected failure still fails.
+- `1190` was repaired (missing `---`/`+++` headers); `1199` moved to
+  `sleepy-next/retained/` (not active); preview docs refreshed to 181 patches
+  and `2026.12.01-1`.
+- Known-open: rc `1189`, `2305`, `2312`, `2318`, `2320` and preview `1189`,
+  `2318`, `2320` are one context line short; they build with GNU `patch` and
+  await a traceable re-export. Rc `1138`/`1165` lack `Date:` until the
+  original mail is recovered.
+- Preview series: the 19 documented skips are `KNOWN`; an unexpected
+  non-apply fails. Rc is 398/398 on `v7.3`.
+
+### Work-item ledger
+
+- `#5663` is closed and fixed by `eaeac1498b28` (present in both bases); the
+  old `!5663` "no fix" entry was wrong.
+- Add `#5975` (amdgpu sync_file leak) as watch.
+- Pin `linux-firmware-amdgpu` `20261019` (DMUB `0x0A005000`) until `#6218` is
+  resolved. `#6232` is a 7.3.6 HDMI VRR regression; the 7.4 preview is
+  unaffected. `#5671` is off-topology (HDMI only).
+- `1097`/`#6141` stays HOLD; v2 is not accepted.
+- Holds: `1316` v3 High (both), PRT v2 five High (preview), `1097` two High
+  (preview), `2127` dirty accounting (rc), CAKE `2054` conditional (preview).
+  The preview was not promoted; no reboot.

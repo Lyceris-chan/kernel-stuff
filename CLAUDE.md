@@ -28,11 +28,11 @@ instruction this repo has carried started as a copy of one of those values.
 | Component | Hardware | Kernel identifiers |
 |---|---|---|
 | CPU | AMD Ryzen 7 7700 (Zen 4) | `MZEN4`, `amd-pstate`, `CPPC`, `k10temp` |
-| GPU | AMD Radeon RX 9070 XT (Navi 48, RDNA 4) | `gfx1201`, `DCN401` (DCN 4.0.1), `SMU14`, `PSP14`, `GC 12.0`, `SDMA 7.0`, `VCN 5.0`, `MMHUB 4.1` |
+| GPU | AMD Radeon RX 9070 XT (Navi 48, RDNA 4) | `gfx1201`, `DCN401` (DCN 4.0.1), `SMU 14.0.3` (`smu_v14_0_2`), `PSP14`, `GC 12.0`, `SDMA 7.0`, `VCN 5.0`, `MMHUB 4.1` |
 | NIC | Realtek RTL8125B 2.5 GbE | `r8169` (in-kernel driver, since 7.2) |
 | NVMe | Phison E16 PCIe 4.0 | `kyber` (CachyOS `60-ioschedulers.rules`) |
-| Scheduler | `scx_cake` (sched_ext) | `CONFIG_SCHED_CLASS_EXT=y`, `CONFIG_EXT_SUB_SCHED=y`; BORE unset |
-| CPUIdle | NAP governor | `CONFIG_CPU_IDLE_GOV_NAP=y` |
+| Scheduler | `scx_cake` (`sched_ext`) | live `sched_ext`, BORE disabled (see `sleepy-rc/PKGBUILD` & `sleepy-rc/config`) |
+| CPUIdle | NAP governor | enabled in `sleepy-rc/config` and `sleepy-rc/PATCH_SOURCES.md` |
 
 **If a patch does not target one of these components, it does not go in.**
 
@@ -55,7 +55,7 @@ instruction this repo has carried started as a copy of one of those values.
 `README.md` is the entry point; `sleepy-rc/docs/` holds the package overview and
 the end-user guide; `CHANGELOG.md` is per-release. Two are load-bearing:
 `sleepy-rc/PATCH_SOURCES.md` is the per-patch provenance ledger (authoritative
-for both packages), and **`LESSONS.md` is the incident log and the full durable
+for `sleepy-rc`, with preview deltas in `sleepy-next/PATCH_SOURCES.md`), and **`LESSONS.md` is the incident log and the full durable
 findings — read the named section before repeating a past mistake.**
 
 ## Skills
@@ -67,9 +67,8 @@ description already states what it does and when it fires.
 ## Patch numbering
 
 Each range is a category; use the next unused number in the correct range, and
-add a new range when a patch fits no existing category. `0001`–`0049` are the
-patches we authored — the own-patch range checkpatch and verify.py run against —
-and everything else is a backport. **The authoritative range table lives in the
+add a new range when a patch fits no existing category. `0001`–`0049` is the
+own/local patch range (`verify.py` and `checkpatch` target it); everything else is a backport. **The authoritative range table lives in the
 `patch-audit` skill** — read it there rather than keeping a second copy here:
 
 ```bash
@@ -78,7 +77,7 @@ rg -n 'xx` *\|' .claude/skills/patch-audit/SKILL.md
 
 CachyOS squashes are generated **against the actual series state**, not a clean
 rc — the pre-CachyOS patches touch shared files like `drm_edid.c`. sirlucjan
-directories live under `repos/sirlucjan-kernel-patches/7.3-rc/`; the
+directories live under `repos/sirlucjan-kernel-patches/<major>.<minor>-rc/` (matching `_major`/`_minor` in `sleepy-rc/PKGBUILD`); the
 generation-time conflicts square in the `patch-cachy-branches` skill.
 
 ## Full maintenance cycle
@@ -105,8 +104,8 @@ alone; a "build it" request is phase 3 alone.
 6. Resolve conflicts yourself — fix offsets, regenerate, or drop the patch; do not stall waiting on the user.
 7. Clone with `--shallow-since="YYYY-MM-DD"` — never `--depth=1`.
 8. Document every new patch in `PATCH_SOURCES.md` before adding it to `PKGBUILD`.
-9. Verify BTF after every build — `CONFIG_TCP_CONG_BBR` and `CONFIG_TCP_CONG_BBR3` define the same BTF kfunc symbol, so the old BBR stays disabled.
-10. Use `DEBUG_INFO_DWARF5` (not `DWARF_TOOLCHAIN_DEFAULT`) with Clang 23 and pahole 1.31 — the default emits DWARF pahole 1.31 cannot convert to BTF.
+9. Verify BTF after every build — keep legacy BBR disabled alongside `BBR3` (both define the same BTF kfunc symbol); see `sleepy-rc/PKGBUILD`.
+10. Keep explicit DWARF5 (not toolchain default) with Clang 23 and pahole 1.31 — see `sleepy-rc/PKGBUILD`.
 
 ## YOU MUST NOT
 
@@ -120,6 +119,7 @@ alone; a "build it" request is phase 3 alone.
 8. Never remove a patch without explicit user approval.
 9. Never use `8.8.8.8` in network scripts — use Quad9 (`9.9.9.9`).
 10. Never set `LLVM` to a path — `tools/bpf/resolve_btfids/Makefile` checks `ifeq ($(LLVM),1)`, so a path breaks BTF ID resolution. Prepend the LLVM `bin/` to `$PATH` and set `LLVM=1`.
+11. **AGY is opt-in only** — never invoke `agy`, or add it as a default step, fallback, or subagent in any workflow or skill, unless the user explicitly asks to use AGY.
 
 ## Tooling
 
@@ -134,24 +134,25 @@ One line each; the evidence, commands and worked examples are under the named
 section of `LESSONS.md`. Read that section before repeating the mistake.
 
 - **DCN 4.0.1, not DCN42B.** `dcn42`/`dcn42b`/`dcn60` run only under `AMDGPU_FAMILY_GC_11_5_0` (Strix APUs): a patch there applies, compiles and does nothing. → *Hardware traps*.
+- **SMU 14.0.3 dispatches to `smu_v14_0_2`, not `smu_v14_0_0`.** Live dmesg logs `<smu_v14_0_0>` as the family block name, but `amdgpu_smu.c` maps `IP_VERSION(14, 0, 3)` to `smu_v14_0_2_set_ppt_funcs()`; patches in `smu_v14_0_0_ppt.c` (Strix Halo) are inert. → *Hardware traps*.
 - **GC 12.0 ≠ GC 12.1.** Navi 48 → `gfx_v12_0.c`; check `IP_VERSION`. → *Hardware traps*.
 - **Never carry `9051`/`9052`** (DCN4 flip-schedule) — AMD reverted both. → *Hardware traps*.
 - **Audit with `audit_series.py`**, the cumulative apply — single-patch dry-runs and `git apply --check` give false negatives, and `Skipping patch`/`Reversed` is an inert no-op, not a success.
-- **A patch that applies can still do nothing.** `select`ed symbols, `--set-str` on a removed symbol, MGLRU under LRU-MARIE are inert. **Since 2026-11-04 `kernel/sched/ext/` is the LIVE scheduler (`scx_cake`) — `fair.c` is inert while scx full-switch is active.** BORE was dropped and `0110`'s `fair.c` hunk is restored, but it does not schedule under scx. An inert *hunk* is not an inert *patch*. → *Behaviour that silently does nothing*.
+- **A patch that applies can still do nothing.** `select`ed symbols, `--set-str` on a removed symbol, and MGLRU under `lru_cast` are inert. **When `kernel/sched/ext/` is the live scheduler (`scx_cake`), `fair.c` is inert while scx full-switch is active.** BORE was dropped and `0110`'s `fair.c` hunk is restored, but it does not schedule under scx. An inert *hunk* is not an inert *patch*. → *Behaviour that silently does nothing*.
 - **A patch that applies can still be a duplicate** — absorption inserts a second copy. Count the identifier: expect `base + 1`. → *A patch that applies cleanly can be installing a duplicate*.
 - **Reverse-apply is not authoritative — it fails both ways.** Count the identifier. → *Reverse-apply is not authoritative for older commits*.
 - **"Exists in no tree or mirror" ≠ fabricated** — check GitHub's commit search. → *"No tree or mirror has it"*.
 - **A newer posting is not a supersession**; a revert is the opposite of one. Read the thread for a maintainer objection. → *A revert is not a supersession*.
 - **Every clone in `repos/` is shallow**, so `merge-base --is-ancestor` lies; use `git cat-file -e` plus a content probe. → *Every clone here is shallow*.
 - **`… | head && echo OK` always reports OK** — the exit status is `head`'s. → *Exit codes disappear through a pipe*.
-- **Before calling a patch new, grep the series** for its subject, author and the function it changes — the fix may sit in a patch whose *subject* says otherwise. → *Dead carries, kind 3*.
-- **A tunable can be set, readable, and still not used** — grep the series for the sysctl name. → *A tunable you set can be silently overridden*.
+- **Before calling a patch new, search the series with `rg`** for its subject, author and the function it changes — the fix may sit in a patch whose *subject* says otherwise. → *Dead carries, kind 3*.
+- **A tunable can be set, readable, and still not used** — search the series with `rg` for the sysctl name. → *A tunable you set can be silently overridden*.
 - **A README claim is not evidence, including ours.** → *A README claim is not evidence, even in this repo*.
 - **A build is not an install** — the ledger, package mtime and build log describe the artifact; `pacman -Qi` and the installed module decide what runs. → *A successful build is not an installed kernel*.
 - **Disabling a detector is a claim about the detector** — prove its *inputs* are misread, not that another metric looks fine. → *CORRECTION: the watchdog was right*.
 - **Attribute by measurement, not narrative**, and check whether a "fix" coincides with the symptom worsening. → *"The logs disprove it" beats "the mechanism fits"*.
 - **A scan whose input is missing reports success** — assert the tree exists before any dry-run loop. → *A scan whose input is missing reports success*.
-- **Build time is ~6 min either way**; serial stages dominate, so `_jobs` is a poor lever — read it from the PKGBUILD. → *The build itself was the bug*.
+- **Serial build stages dominate**, so `_jobs` is a poor lever — read it from the PKGBUILD. → *The build itself was the bug*.
 
 ## Configuration and packaging reference
 

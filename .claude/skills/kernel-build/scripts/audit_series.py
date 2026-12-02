@@ -15,28 +15,24 @@ Run it before a build, and after any change to the series or to source=():
 
     python3 .claude/skills/kernel-build/scripts/audit_series.py
 
-It creates a throwaway worktree, so it never touches the live build tree or any
-tree you are working in. Exit status is 0 when every patch applied, 1 when any
-patch failed or was skipped, and 2 when the environment is not usable.
+It creates an isolated scratch worktree and removes only worktrees it created,
+leaving any pre-existing directory untouched. Exit status is 0 when every
+patch applied, 1 when any patch failed or was skipped, and 2 when the
+environment is not usable.
 """
 
 from __future__ import annotations
 
 import argparse
 import re
-import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 # `patch` prints these when it did NOT apply the patch cleanly. "Skipping patch"
 # and "Reversed" appear when patch believes the change is already present.
 FAILURE_MARKERS = ("FAILED", "Skipping patch", "Reversed (or previously applied)")
-
-# The base tag is derived from the PKGBUILD's _srctag so it cannot drift. That
-# variable holds the *tarball* name (e.g. "linux-7.3-rc2" -> tag "v7.3-rc2"),
-# and it is "next-YYYYMMDD" for a linux-next snapshot, which has no tag at all.
-FALLBACK_TAG = "v7.3-rc3"
 
 
 class AuditError(RuntimeError):
@@ -44,7 +40,7 @@ class AuditError(RuntimeError):
 
 
 def find_repo_root(start: Path) -> Path:
-    """Walk up from *start* until a directory containing sleepy-rc/ is found."""
+    """Walk up from *start* until a directory containing sleepy-rc/PKGBUILD is found."""
     for candidate in [start, *start.parents]:
         if (candidate / "sleepy-rc" / "PKGBUILD").is_file():
             return candidate
@@ -54,40 +50,38 @@ def find_repo_root(start: Path) -> Path:
     )
 
 
-def parse_source_patches(pkgbuild: Path) -> list[str]:
-    """Return the patch entries of source=() in declaration order."""
-    text = pkgbuild.read_text(encoding="utf-8")
-    match = re.search(r"^source=\((.*?)^\)", text, re.S | re.M)
-    if not match:
-        raise AuditError(f"no source=() array found in {pkgbuild}")
+def parse_pkgbuild(pkgbuild: Path) -> tuple[str, list[str]]:
+    """Evaluate PKGBUILD in bash to extract (_srctag, local patch paths)."""
+    if not pkgbuild.is_file():
+        raise AuditError(f"no PKGBUILD at {pkgbuild}")
+    script = 'set -e; source ./PKGBUILD; printf "%s\\0" "${_srctag:-}"; printf "%s\\0" "${source[@]}"'
+    proc = subprocess.run(["bash", "-c", script], cwd=pkgbuild.parent, capture_output=True)
+    if proc.returncode != 0:
+        err = proc.stderr.decode("utf-8", errors="replace").strip()
+        raise AuditError(f"failed to evaluate {pkgbuild}: {err}")
+    tokens = proc.stdout.decode("utf-8", errors="replace").split("\x00")
+    if not tokens:
+        raise AuditError(f"empty PKGBUILD output for {pkgbuild}")
+    srctag = tokens[0]
     entries = []
-    for line in match.group(1).splitlines():
-        entry = line.strip().strip('"').rstrip()
-        if entry.endswith(".patch"):
-            entries.append(entry)
+    for raw in tokens[1:]:
+        local = raw.split("::", 1)[0]
+        if "://" not in local and local.endswith(".patch"):
+            entries.append(local)
     if not entries:
         raise AuditError(f"source=() in {pkgbuild} lists no .patch files")
-    return entries
+    return srctag, entries
 
 
-def derive_tag(pkgbuild: Path) -> tuple[str, str]:
-    """Return (git_tag, note) derived from the PKGBUILD's _srctag.
-
-    _srctag names the source *tarball*, so "linux-7.3-rc2" maps to the git tag
-    "v7.3-rc2" and "linux-7.3" to "v7.3". A linux-next snapshot (_srctag
-    "next-YYYYMMDD") has no corresponding tag, so it is reported rather than
-    guessed at.
-    """
-    match = re.search(r"^_srctag=(\S+)", pkgbuild.read_text(encoding="utf-8"), re.M)
-    if not match:
-        return FALLBACK_TAG, f"_srctag absent; assumed {FALLBACK_TAG}"
-    srctag = match.group(1).strip().strip('"')
+def derive_tag(srctag: str) -> str:
+    """Map PKGBUILD _srctag to the upstream git ref without stale fallbacks."""
+    if not srctag:
+        raise AuditError("_srctag is missing from PKGBUILD; pass --tag explicitly")
     if srctag.startswith("linux-"):
-        return "v" + srctag[len("linux-") :], ""
-    return FALLBACK_TAG, (
-        f"_srctag is {srctag!r}, which is not a mainline tag (linux-next "
-        f"snapshots have none); assumed {FALLBACK_TAG}"
-    )
+        return "v" + srctag[len("linux-"):]
+    if srctag.startswith("next-"):
+        return srctag
+    raise AuditError(f"cannot derive base git tag from _srctag={srctag!r}; pass --tag explicitly")
 
 
 def run(cmd: list[str], cwd: Path | None = None) -> subprocess.CompletedProcess:
@@ -95,17 +89,11 @@ def run(cmd: list[str], cwd: Path | None = None) -> subprocess.CompletedProcess:
 
 
 def make_worktree(repo: Path, worktree: Path, tag: str) -> None:
-    """Create a detached worktree at *tag*, replacing any previous one."""
+    """Create a fresh detached worktree at *tag* without clobbering an existing path."""
     if worktree.exists():
-        # Reuse is safe only after resetting: a tree left with patches applied
-        # would make every later patch fail for the wrong reason.
-        reset = run(["git", "checkout", "--", "."], cwd=worktree)
-        clean = run(["git", "clean", "-fdq"], cwd=worktree)
-        if reset.returncode or clean.returncode:
-            raise AuditError(
-                f"could not reset the existing worktree at {worktree}. "
-                "Remove it and re-run."
-            )
+        raise AuditError(
+            f"worktree path {worktree} already exists; remove it first or pass another --worktree"
+        )
     result = run(["git", "worktree", "add", "--quiet", "--detach", str(worktree), tag], cwd=repo)
     if result.returncode:
         raise AuditError(
@@ -115,7 +103,7 @@ def make_worktree(repo: Path, worktree: Path, tag: str) -> None:
         )
 
 
-def audit(worktree: Path, patches: list[Path]) -> list[tuple[Path, str]]:
+def audit(worktree: Path, patches: list[Path], quiet: bool = False) -> list[tuple[Path, str]]:
     """Apply each patch in order; return the failures as (patch, reason) pairs."""
     failures: list[tuple[Path, str]] = []
     for index, patch in enumerate(patches, start=1):
@@ -129,45 +117,48 @@ def audit(worktree: Path, patches: list[Path]) -> list[tuple[Path, str]]:
             )
         output = result.stdout + result.stderr
         marker = next((m for m in FAILURE_MARKERS if m in output), None)
-        if result.returncode != 0 or marker:
+        failed = result.returncode != 0 or marker is not None
+        if failed:
             reason = marker or f"patch exited {result.returncode}"
             rejected = [ln.strip() for ln in output.splitlines() if "FAILED at" in ln]
             if rejected:
                 reason = f"{reason} ({'; '.join(rejected[:3])})"
             failures.append((patch, reason))
-        print(f"  [{index:>3}/{len(patches)}] {'FAIL' if (result.returncode or marker) else 'ok  '} {patch.name}")
+        if not quiet or failed:
+            print(f"  [{index:>3}/{len(patches)}] {'FAIL' if failed else 'ok  '} {patch.name}")
     return failures
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--pkgbuild", type=Path, default=None, help="default: sleepy-rc/PKGBUILD")
+    parser.add_argument("--pkg", choices=["sleepy-rc", "sleepy-next"], default="sleepy-rc",
+                        help="target package directory (default: sleepy-rc)")
+    parser.add_argument("--pkgbuild", type=Path, default=None, help="override PKGBUILD path")
     parser.add_argument("--repo", type=Path, default=None, help="clone to branch the worktree from; default: repos/linux-next")
-    parser.add_argument("--tag", default=None, help="base tag; default: _srctag from the PKGBUILD")
-    parser.add_argument("--worktree", type=Path, default=None, help="scratch worktree path; default: repos/_audit")
+    parser.add_argument("--tag", default=None, help="base tag; default: derived from _srctag in PKGBUILD")
+    parser.add_argument("--worktree", type=Path, default=None, help="explicit scratch worktree path (must not already exist)")
     parser.add_argument("--keep", action="store_true", help="leave the worktree in place afterwards")
-    parser.add_argument("--quiet", action="store_true", help="print only the summary")
+    parser.add_argument("--quiet", action="store_true", help="print only failures and summary")
     args = parser.parse_args()
+
+    created_worktree = False
+    worktree: Path | None = None
+    repo: Path | None = None
 
     try:
         root = find_repo_root(Path.cwd())
-        pkgbuild = (args.pkgbuild or root / "sleepy-rc" / "PKGBUILD").resolve()
+        pkgbuild = (args.pkgbuild or root / args.pkg / "PKGBUILD").resolve()
         package_dir = pkgbuild.parent
         repo = (args.repo or root / "repos" / "linux-next").resolve()
-        worktree = (args.worktree or root / "repos" / "_audit").resolve()
 
-        if not pkgbuild.is_file():
-            raise AuditError(f"no PKGBUILD at {pkgbuild}")
         if not (repo / ".git").exists():
             raise AuditError(
                 f"{repo} is not a git clone. Clone it with "
                 '--shallow-since="YYYY-MM-DD" (never --depth=1), or pass --repo.'
             )
 
-        tag, tag_note = derive_tag(pkgbuild)
-        if args.tag:
-            tag, tag_note = args.tag, ""
-        entries = parse_source_patches(pkgbuild)
+        srctag, entries = parse_pkgbuild(pkgbuild)
+        tag = args.tag or derive_tag(srctag)
 
         patches: list[Path] = []
         missing: list[str] = []
@@ -180,27 +171,34 @@ def main() -> int:
                 + "\n  ".join(str(m) for m in missing)
             )
 
-        # Fail before creating a worktree if the tag is not in the clone, so the
-        # message names the real problem instead of a raw git error.
         if run(["git", "rev-parse", "--verify", f"{tag}^{{commit}}"], cwd=repo).returncode:
             raise AuditError(
                 f"tag {tag} is not in {repo}. Fetch it (git fetch origin tag {tag}) "
                 "or pass --tag with one that exists."
             )
-        if tag_note:
-            print(f"note: {tag_note}", flush=True)
 
-        print(f"Base tag:  {tag}", flush=True)
-        print(f"Series:    {len(patches)} patches, from {pkgbuild}", flush=True)
-        print(f"Worktree:  {worktree}", flush=True)
+        if args.worktree is not None:
+            worktree = args.worktree.resolve()
+        else:
+            repos_dir = (root / "repos").resolve()
+            repos_dir.mkdir(parents=True, exist_ok=True)
+            tmp_dir = Path(tempfile.mkdtemp(prefix="_audit_", dir=repos_dir))
+            tmp_dir.rmdir()
+            worktree = tmp_dir
+
+        if not args.quiet:
+            print(f"Base tag:  {tag}", flush=True)
+            print(f"Series:    {len(patches)} patches, from {pkgbuild}", flush=True)
+            print(f"Worktree:  {worktree}", flush=True)
 
         make_worktree(repo, worktree, tag)
-        failures = audit(worktree, patches)
+        created_worktree = True
+        failures = audit(worktree, patches, quiet=args.quiet)
     except AuditError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     finally:
-        if "worktree" in locals() and not args.keep:
+        if created_worktree and worktree is not None and repo is not None and not args.keep:
             run(["git", "worktree", "remove", "--force", str(worktree)], cwd=repo)
             run(["git", "worktree", "prune"], cwd=repo)
 

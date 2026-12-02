@@ -26,6 +26,8 @@ Signed-off-by: Eren Özen <erenozen@protonmail.com>
  3 files changed, 7 insertions(+), 3 deletions(-)
 
 diff --git a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c
+--- a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c
++++ b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c
 @@ -747,6 +747,10 @@
  
  		dc_init_callbacks(adev->dm.dc, &init_params);
@@ -38,6 +40,8 @@ diff --git a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c b/drivers/gpu/drm
  		adev->dm.hdmi_frl_status_polling_wq =
  			create_singlethread_workqueue("hdmi_frl_status_polling_wq");
 diff --git a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c
+--- a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c
++++ b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c
 @@ -3162,7 +3162,7 @@
  	BIT(DRM_OUTPUT_COLOR_FORMAT_YCBCR422) |
  	BIT(DRM_OUTPUT_COLOR_FORMAT_YCBCR420);
@@ -57,6 +61,8 @@ diff --git a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c b/drive
  	 * configure support HPD hot plug connector_>polled default value is 0
  	 * which means HPD hot plug not supported
 diff --git a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.h b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.h
+--- a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.h
++++ b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.h
 @@ -81,6 +81,8 @@
  				    const struct drm_edid *drm_edid,
  				    bool do_mccs);

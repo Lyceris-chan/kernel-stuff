@@ -1,11 +1,14 @@
-# Rebasing LRU-MARIE to a new kernel base
+# Rebasing a large subsystem patch (`lru_cast` / legacy `LRU-MARIE`)
 
-MARIE (`2101`) is a ~15k-line patch by firelzrd. When the base moves, its host
-hooks (`memcontrol.h`, `swap.h`, `page_io.c`, `folio.c`/`swap.c`, `vmscan.c`)
-may need re-anchoring while the `mm/lru_marie/` subsystem stays **byte-identical
-to the author's** (a hard requirement — do not "improve" it).
+> **Note:** `LRU-MARIE` (`2101`) is **retired** and replaced by `lru_cast`
+> (`2102` in `patches/2100-2199/`). The `diff -u` host-hook rebase technique
+> below still applies when re-anchoring `lru_cast` (`2102`) onto a new base:
+> keep `mm/lru_cast/` byte-identical to upstream `repos/lru_cast`, regenerate
+> only changed host-hook sections (`vmscan.c`, `memcontrol.h`, `folio.c`,
+> `filemap.c`, `huge_memory.c`, `khugepaged.c`) with `diff -u`, and verify
+> cumulative apply via `audit_series.py`.
 
-## Method (learned 2026-09-07)
+## Method (legacy notes kept for technique reference)
 
 1. **Fresh tree at the new base** (a `git worktree` of the base tag).
 2. **Apply the patch, collect rejects** — `patch -p1 --forward -F2 <

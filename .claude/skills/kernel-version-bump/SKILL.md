@@ -15,7 +15,9 @@ curl -I -s "https://git.kernel.org/torvalds/t/linux-<X.Y-rcN>.tar.gz"
 ```
 
 Stop and tell the user if this 404s — don't guess a nearby tag or round to one
-that exists.
+that exists. Note final mainline releases omit `-rcN` (`linux-<X.Y>.tar.gz`), and
+do not invoke `agy` as a default bump/rebase agent unless explicitly asked (AGY
+is opt-in only).
 
 **This skill targets the mainline-RC package.** `sleepy-rc/` tracks mainline RCs
 and is the boot default; `sleepy-next/` is the preview that follows
@@ -36,30 +38,34 @@ anything else yet.
 
 ## 3. Rebase every patch
 
-Extract the new source, then for each patch in numeric order, test it against
-the clean tree (use `git apply --check`, NOT `patch --dry-run` — it reports
-false "corrupt patch" errors on mbox-format files):
+Create a fresh reference worktree at the target base tag (`v<X.Y-rcN>` or
+`v<X.Y>`), then test each patch in numeric order using **both** `git apply --check`
+and GNU `patch` / `audit_series.py` (pass absolute `$PWD/...` paths to `git -C`):
 
 ```bash
-git -C repos/linux-next apply --check <patch>.patch     # forward check
-git -C repos/linux-next apply --check -R <patch>.patch  # already-applied check
+git -C repos/linux-next worktree add --detach "$PWD/repos/_ref" <tag>
+git -C repos/_ref apply --check "$PWD/sleepy-rc/patches/<range>/<patch>.patch"
+(cd repos/_ref && patch -p1 --forward --dry-run) < "$PWD/sleepy-rc/patches/<range>/<patch>.patch"
 ```
 
-- Reverse check passes (forward fails) → already applied upstream → drop it,
-  and note why.
+- Reverse-apply (`apply --check -R`) is only a fast hint: if it passes cleanly
+  on a recent commit, verify whether upstream absorbed it and drop; if it errors
+  on an older commit, check distinctive identifiers (`rg`) and `base + 1` symbol
+  counts before assuming it is unmerged.
 - Fails because context shifted → regenerate from the source repo (see the
   `patch-audit` skill for where each number range's source lives).
 - CachyOS `01xx` patches shifted → do NOT hand-rebase; refresh through the
   `patch-cachy-branches` skill instead.
-- A squash that still applies cleanly AND whose sirlucjan `-sep` content is
-  unchanged can be kept as-is — only the drifted branches need regenerating.
-  Verify the content is unchanged against the sirlucjan repo's HEAD date, not
-  against a version number remembered from a previous bump.
+- A squash that still applies cleanly AND whose sirlucjan `origin/<branch>`
+  `-sep` diff is unchanged can be kept as-is — compare against `origin/<branch>`
+  in `repos/sirlucjan-kernel-patches`, never a stale local `master` or
+  remembered version number.
 
-Report every dropped or regenerated patch, with reasons, before moving to
-step 4 — never add or remove a patch silently. Write the report and any
-PATCH_SOURCES entries in Google doc style — see
-`.claude/style-guides/google-docguide/`.
+Also run `python3 .claude/skills/kernel-build/scripts/audit_series.py` before
+building to verify cumulative application. Report every dropped or regenerated
+patch, with reasons, before moving to step 4 — never add or remove a patch
+silently. Write the report and any PATCH_SOURCES entries in Google doc style —
+see `.claude/style-guides/google-docguide/`.
 
 ## 4. Refresh the CachyOS squashes
 

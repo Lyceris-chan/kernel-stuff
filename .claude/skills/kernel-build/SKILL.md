@@ -11,18 +11,18 @@ description: >
 ## Build
 
 ```bash
-cd /home/sleepy/Documents/antigravity/bold-rutherford/sleepy-kernel-export
+cd sleepy-rc            # or sleepy-next/ when targeting preview
 rm -rf src pkg
-updpkgsums          # only if source=() changed since the last build
+updpkgsums              # after any source=() change or patch-file edit
 makepkg -f -s -c
 sudo pacman -U linux-sleepy-*.pkg.tar.zst
 ```
 
-Expect: kernel 19–25MB, headers 65–75MB. Core kernel >40MB
-means bloat-removal failed — check that `disable_configs.py` actually ran
-during `prepare()`. The NIC uses the in-kernel `r8169` (no `r8125` package);
-webcams use `uvcvideo`; the build ships the `net-tune` service (CAKE SQM +
-latency tuning).
+Verify artifact sizes match normal kernel/headers bounds rather than bloated
+unstripped builds — if the core kernel package grows abnormally large, check that
+`disable_configs.py` actually ran during `prepare()`. The NIC uses in-kernel
+`r8169` (no `r8125` package); webcams use `uvcvideo`; the build ships the
+`net-tune` service (CAKE SQM + latency tuning).
 
 **Read `_jobs` from the PKGBUILD** (top of the file) rather than assuming a
 value. Rebuilds are cheap — the build is dominated by its serial stages, so the
@@ -34,12 +34,11 @@ substitute these (see `reference.md` for why `ld.mold` specifically breaks).
 
 ## How patches apply (important)
 
-ALL patches — including the `90xx` series (mostly the retry-fault and userq
-lifecycle backports; enumerate them from `patches/9000-9099/` or the ledger,
-never from a list here) — apply through the normal `patch -Np1 --forward` loop
-in `prepare()`. There is **no** special `git apply` case for `90xx` patches. If
-you see a `90xx` patch fail, diagnose it exactly like any other patch — do not
-invent a `git apply` bypass.
+ALL patches — including the GPU/userq ranges (enumerate them from
+`patches/` or `PATCH_SOURCES.md`, never from a copied list here) — apply through
+the normal `patch -Np1 --forward` loop in `prepare()`. There is **no** special
+`git apply` case for `90xx`/`92xx` patches. If a patch fails, diagnose it like
+any other — do not invent a `git apply` bypass.
 
 **Patch layout (2026-08-11):** patches live in `patches/<range>/NNNN-*.patch`
 folders. makepkg 7.1.0 cannot resolve subdirectory local sources (it strips the
@@ -61,24 +60,23 @@ Run the bundled script rather than rebuilding the loop by hand — it is the
 authoritative check, and it is faster than a failed build:
 
 ```bash
-python3 .claude/skills/kernel-build/scripts/audit_series.py
+python3 .claude/skills/kernel-build/scripts/audit_series.py                # sleepy-rc
+python3 .claude/skills/kernel-build/scripts/audit_series.py --pkg sleepy-next
 ```
 
-It reads `source=()`, creates a throwaway worktree at the base tag derived from
-`_srctag`, applies all patches in order, and removes the worktree afterwards.
-Exit status: `0` clean, `1` one or more patches failed or were skipped, `2` an
-environment problem (with a message saying which). Flags: `--tag`, `--keep`,
-`--quiet`.
+It reads `source=()`, creates an isolated scratch worktree at the base tag derived
+from `_srctag` (`linux-X` → `vX`, `next-YYYYMMDD` → `next-YYYYMMDD`), applies all
+patches in order, and removes the worktree it created afterwards. Exit status: `0`
+clean, `1` one or more patches failed or were skipped, `2` an environment problem
+(or pre-existing `--worktree` path collision). Flags: `--pkg`, `--pkgbuild`,
+`--tag`, `--worktree`, `--keep`, `--quiet`.
 
-**A plain run consumes the worktree it creates.** Only `--keep` leaves
-`repos/_audit` behind for later use, so any command that patches into
-`repos/_audit` after a normal run is testing a directory that no longer exists.
-That is worse than it sounds: `patch -d repos/_audit …` prints
-`Can't change to directory …` and **exits 0**, so a classifier branching on
-`FAILED|ignored` matches nothing and falls through to its default verdict —
-which, if that default is "already carried", reports the entire candidate list
-as duplicates. Assert the tree exists before using it, and treat "no verdict"
-as an error rather than a result.
+**A normal run deletes the scratch worktree it created.** Only `--keep` leaves
+that worktree on disk (or pass an unused `--worktree repos/<name>`), so never
+run subsequent commands against a stale `repos/_audit` path without asserting it
+exists first — `patch -d <missing-dir>` prints an error yet can leave a shell
+classifier branching on nothing. Always assert the tree exists and treat "no
+verdict" as an error.
 
 It exists because neither of the obvious shortcuts is sufficient —
 `git apply --check` gives false negatives, and `patch --forward` returns
@@ -90,26 +88,20 @@ no-op rather than a pass.
 ### 1. Patch application failures
 - Read the `.rej` file first:
   ```bash
-  find src -name "*.rej" | head
-  cat <path/to/file.c.rej>
+  find src -name "*.rej" -exec head -n 60 {} +
   ```
 - "Already applied" by an earlier patch or a CachyOS branch → remove the
-  conflicting patch, note it in `PATCH_SOURCES.md` (Google doc style — see
-  `.claude/style-guides/google-docguide/`).
+  conflicting patch, note it in `PATCH_SOURCES.md`.
 - Context lines shifted → regenerate from the source repo (see `patch-audit`).
-- Test a patch independently against the clean tree:
+- Test a patch independently against the clean tree (note `git -C` changes CWD,
+  so pass an absolute path for the patch):
   ```bash
-  git -C repos/linux-next apply --check "$PWD/<patch>"     # forward (use ABSOLUTE path — git -C changes CWD)
-  git -C repos/linux-next apply --check -R "$PWD/<patch>"  # already-applied?
-  patch -p1 --forward --dry-run < <patch>                     # THE authoritative check — matches prepare()'s tool
+  git -C repos/linux-next apply --check "$PWD/<patch>"
+  (cd repos/linux-next && patch -p1 --forward --dry-run) < "$PWD/<patch>"   # authoritative — matches prepare()
   ```
-  **Lesson (2026-08-03):** `git apply --check` can PASS where GNU `patch -p1
-  --forward` (the tool `prepare()` actually runs) REJECTS the same patch — for example, a hunk whose leading `if (r)` context is ambiguous, or a patch touching a file
-  absent from rc7 (like DCN6 `dcn60_resource.c`). Always confirm with `patch -p1
-  --forward --dry-run` against the series tree. If a patch passes `git apply`
-  but `patch` still rejects it, DROP it and document why (9025 did this) rather
-  than hand-forcing the hunk. For `git apply --check`, capture the real exit
-  code (`git apply ... > log 2>&1; echo $?`) — never `| head && echo OK`.
+  `git apply --check` can PASS where GNU `patch -p1 --forward` REJECTS the same
+  patch (ambiguous context or absent file). Capture the real exit status directly
+  (`git -C ... apply --check ... > log 2>&1; echo $?`), never through a pipe.
 
 ### 2. BTF failures (`Failed to generate BTF for vmlinux`)
 Check in this order:
@@ -137,22 +129,23 @@ Check in this order:
   on `$PATH`.
 
 Resolve conflicts yourself — fix hunk offsets, regenerate from source, or drop
-the patch. Don't stall waiting on the user; report what you did once it builds.
+the patch. Do not stall waiting on the user, and do not invoke `agy` as a
+default step, fallback, or subagent (AGY is opt-in only). Report what you did
+once it builds.
 
-## Verify bpftune/BTF after a build
+## Verify BTF and required tracers after a build
 
-Required configs (re-checked after `olddefconfig`, which can silently reset
-them): `BPF_SYSCALL`, `DEBUG_INFO_BTF`, `DEBUG_INFO_BTF_MODULES`, `FTRACE`,
-`BPF_EVENTS`, `DYNAMIC_FTRACE`, `FUNCTION_TRACER`, `KPROBE_EVENTS`,
-`HAVE_KPROBES_ON_FTRACE`.
+Verify required tracing/BPF symbols against `sleepy-rc/PKGBUILD` (`prepare()`)
+after `olddefconfig`, and inspect the built `vmlinux`:
 
 ```bash
-scripts/config -g <OPT>          # repeat for each option above
-file vmlinux | rg BTF          # confirm BTF is actually present
+scripts/config -g <OPT>          # check built .config against PKGBUILD requirements
+file vmlinux | rg BTF            # confirm BTF is actually present
 ```
 
-Missing BTF almost always means stale `pahole`, not a config regression.
+Missing BTF almost always means stale `pahole` or missing explicit `DWARF5` /
+`LLVM=1`, not a random config regression.
 
-Full `scripts/config` reference, the version-string logic, and SQM/BBR3
-pre-seeding live in `reference.md` in this skill directory — read it before
-touching `prepare()`, `scripts/config` calls, or the SQM service.
+Full `scripts/config` rationale, version-string mechanics, and config traps
+live in `reference.md` in this skill directory — read it before touching
+`prepare()`, `scripts/config` calls, or `net-tune`.

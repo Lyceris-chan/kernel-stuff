@@ -15,20 +15,22 @@ applies cleanly still does nothing, or does harm.
 
 ## This machine's IP blocks
 
-Read from the running kernel, not inferred. Re-check after any hardware or
-firmware change:
+Read from hardware IP discovery and `amdgpu_smu.c` dispatch, not just generic
+block labels in dmesg (`detected ip block <smu_v14_0_0>` is the family IP-block
+name for SMU 14, not the PowerPlay table version!):
 
 ```bash
-sudo dmesg | grep -i 'detected ip block'
+head -n1 /sys/class/drm/card*/device/ip_discovery/die/0/*/*/0/{major,minor,revision}
+sudo dmesg | rg -i 'detected ip block'
 ```
 
 | Block | This machine | Not this machine |
 |---|---|---|
-| GPU core | `gfx_v12_0_0` (GC 12.0) | `gfx_v12_1` (GC 12.1), `gfx_v9_4_2` (CDNA) |
+| GPU core | `gfx_v12_0_0` (GC 12.0.1) | `gfx_v12_1` (GC 12.1), `gfx_v9_4_2` (CDNA) |
 | Display | **DCN 4.0.1** (`dcn401`) | `dcn42`/`dcn42b`, `dcn50`, `dcn60`, `dcn30` |
-| SMU | `smu_v14_0_0` | `smu_v14_0_2` / `smu_v14_0_3` |
-| PSP | `psp_v14_0_0` | — |
-| SDMA | `sdma_v7_0_0` | `sdma_v7_1` |
+| SMU | **`smu_v14_0_2`** (`MP1 14.0.3`, `SMUIO 14.0.2`, shared `smu_v14_0.c`) | `smu_v14_0_0` (Strix Halo), `smu_v14_0_1` |
+| PSP | `psp_v14_0_0` (`MP0 14.0.3`) | — |
+| SDMA | `sdma_v7_0_1` | `sdma_v7_1` |
 | VCN | `vcn_v5_0_0` | `vcn_v4_*` |
 | CPU | Zen 4, `amd-pstate` on CPPC | Intel, ARM/SoC |
 
@@ -47,9 +49,12 @@ The failure mode is a shared *filename pattern* with a version that is not ours.
   `dcn401_apply_idle_power_optimizations()` (`dcn401_init.c`). A MALL-hysteresis
   fix for DCN30 looked like a perfect match for this machine's 240 Hz monitor and
   is dead code here.
-- **`smu_v14_0_2_ppt.c`** serves IP versions 14.0.2 and 14.0.3. This machine is
-  14.0.0, which takes `smu_v14_0_0_set_ppt_funcs()`. Check the `IP_VERSION`
-  switch in `amdgpu_smu.c`, not the filename.
+- **`smu_v14_0_0_ppt.c`** serves `IP_VERSION(14, 0, 0)` / `(14, 0, 1)` (Strix
+  Halo). Live Navi 48 has MP1 `14.0.3` / SMUIO `14.0.2` and dispatches in
+  `amdgpu_smu.c` to **`smu_v14_0_2_set_ppt_funcs()`** (`smu_v14_0_2_ppt.c`)
+  and shared helpers in `smu_v14_0.c`. Patches in `smu_v14_0_0_ppt.c` (or
+  VF-only `amdgpu_sriov_vf()` guards) are dead code here. Always check the
+  `IP_VERSION` switch in `amdgpu_smu.c`, not dmesg's generic block label.
 - **`gfx_v12_1.c`** is a different ASIC from `gfx_v12_0.c`.
 - **`dcn42_hwseq.c`** is DCN 4.2, instantiated only under
   `AMDGPU_FAMILY_GC_11_5_0` (Strix-class APUs).
@@ -58,7 +63,7 @@ Before adopting anything under `drivers/gpu/drm/amd/`, confirm the target file i
 in this machine's set:
 
 ```bash
-rg -n 'IP_VERSION\(12,0|IP_VERSION\(14,0,0' repos/torvalds/drivers/gpu/drm/amd/amdgpu/amdgpu_discovery.c
+rg -n 'IP_VERSION\(12, 0|IP_VERSION\(14, 0, [23]\)' repos/torvalds/drivers/gpu/drm/amd/amdgpu/amdgpu_smu.c repos/torvalds/drivers/gpu/drm/amd/amdgpu/amdgpu_discovery.c
 ```
 
 **A tip-only sweep hides these.** Branch sweeps have surfaced six on-target
@@ -72,22 +77,19 @@ is owned by something else here, or the feature is off.
 
 | Subsystem | Status here | Consequence |
 |---|---|---|
-| `tools/sched_ext/*.bpf.c` | userspace samples; `scx_loader` is disabled and BORE owns scheduling | any `scx_*` change is inert |
-| `kernel/sched/ext/` | BORE is the live scheduler since 2026-09-30; sched-ext is compiled but unused | sched-ext patches are inert; `fair.c` patches are not |
-| `fair.c` (EEVDF hunks) | BORE (`CONFIG_SCHED_BORE=y`) wraps the same lines in its own `#ifdef` | the hunk can land in BORE's dead `#else` — see `0110` |
-| MGLRU | inert under LRU-MARIE (`lru_gen_enabled()` false) | `mm/mglru` patches do nothing |
-| xswap writeback | xswap has no backing store | dropbehind/writeback-completion paths unreachable |
+| `kernel/sched/ext/` (`scx_cake`) | **live** scheduler (`switch_all=1`); BORE retired | `sched_ext` changes are live; `fair.c` EEVDF paths do not run while `scx_cake` owns tasks |
+| MGLRU (`mm/vmscan.c` `lru_gen`) | inert while `lru_cast` (`2102`) runs active | `mm/mglru` patches do nothing unless `lru_cast` is disabled |
 | ASPM | `pcie_aspm=off` on the cmdline | ASPM refactors are inert |
 | SME | `CONFIG_AMD_MEM_ENCRYPT=y` but SME is not active | `mem_encrypt.c` fixes unreachable |
-| `select`ed symbols | — | patching a symbol the config does not enable |
+| `select`ed symbols | `RESCTRL_FS`, `SND_INTEL_NHLT`, `PCI_TSM` (`CRYPTO_DEV_SP_PSP=y`) | re-enabled by `make all` even if disabled in `prepare()` |
 | `--set-str` on a removed symbol | — | silently no-ops |
-| `dcn30_*` / `smu_v14_0_2_*` | see above | applies, compiles, never runs |
+| `dcn30_*` / `smu_v14_0_0_*` | see above | applies, compiles, never runs |
 
 Confirm the subsystem is owned by the code being patched before adopting.
 
 ## Upstream reverts
 
-Grep the lists and trees for a revert of anything already carried:
+Search the lists and trees with `rg` for a revert of anything already carried:
 
 ```bash
 git -C repos/torvalds log --all --oneline --grep='Revert' --since=<date>

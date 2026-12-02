@@ -39,9 +39,9 @@ The clone in `repos/` is shallow and user-managed — a missing or behind
 directory is not evidence the branch was withdrawn; re-clone or `git fetch`
 before concluding anything.
 
-NAP has no refresh source: it is absent from sirlucjan's `7.3-rc/` line and from
-`repos/firelzrd-bore-scheduler` (that repo is BORE-only, no `nap-patches/`). Our
-`2200` carry is unaffected; only its recorded source path is historical.
+NAP refreshes from `repos/firelzrd-nap` (`firelzrd/nap`, `2200-*`), not from
+sirlucjan's `<major>.<minor>-rc/` line or `firelzrd-bore-scheduler`. Do not
+invoke `agy` as a default rebase subagent — AGY is opt-in only.
 
 ## Squash procedure
 

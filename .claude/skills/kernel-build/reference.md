@@ -1,119 +1,61 @@
 # Configuration and packaging reference
 
 Detail doc for the `kernel-build` skill. Load it when touching `prepare()`,
-`scripts/config`, version strings, or the net-tune service.
+`scripts/config`, version strings, or the `net-tune` service.
 
 ## Contents
 
-- [`scripts/config` calls in `prepare()`](#scriptsconfig-calls-in-prepare) — and
-  what to re-disable after `olddefconfig`
-- [Config traps](#config-traps) — settings that silently do nothing
+- [Authoritative config source (`PKGBUILD`)](#authoritative-config-source-pkgbuild)
+- [Config traps (`olddefconfig` and `make all`)](#config-traps-olddefconfig-and-make-all)
 - [Version string](#version-string)
 - [net-tune](#net-tune)
 - [Why not `ld.mold`](#why-not-ldmold)
 
-## `scripts/config` calls in `prepare()`
+## Authoritative config source (`PKGBUILD`)
 
-These mirror `sleepy-rc/PKGBUILD`. Read the PKGBUILD for the authoritative
-list — this is the rationale, not a second source of truth.
-
-```bash
-# Memory management and CPU idle
-scripts/config -e LRU_GEN -e LRU_GEN_ENABLED -e LRU_GEN_WALKS_MMU -e LRU_MARIE
-scripts/config -e CPU_IDLE_GOV_NAP
-
-# TCP congestion. Old BBR and BBR3 define the same BTF kfunc symbol, so only one
-# can be built in — BBR3 wins and the old BBR is disabled here AND again after
-# olddefconfig (dependency resolution pulls it back).
-scripts/config -d TCP_CONG_BBR -e TCP_CONG_BBR3 -e DEFAULT_BBR3 \
-               --set-str DEFAULT_TCP_CONG "bbr3"
-
-# I/O scheduler, modules this machine needs, bloat removal
-scripts/config -e MQ_IOSCHED_KYBER --set-str DEFAULT_IOSCHED "kyber"
-scripts/config -m USB_VIDEO_CLASS -m I2C_CHARDEV -e R8169 -e REALTEK_PHY
-scripts/config -d DRM_I915 -d DRM_XE -d DRM_NOUVEAU -d DRM_VGEM -d DRM_VMWGFX \
-               -d DRM_GMA500 -d DRM_UDL -d DRM_AST -d DRM_MGAG200 -d DRM_QXL \
-               -d DRM_VIRTIO_GPU
-scripts/config -d IIO -d INFINIBAND -d ISDN -d CAN -d PARPORT -d FIREWIRE \
-               -d PCMCIA -d GAMEPORT -d MOST -d GREYBUS -d COMEDI \
-               -d ANDROID_BINDER_IPC -d ANDROID_BINDERFS -d F2FS_FS
-scripts/config -d SECURITY_APPARMOR -d SECURITY_APPARMOR_DEBUG \
-               -d SECURITY_APPARMOR_INTROSPECT_POLICY
-scripts/config -d AUDIT -d AUDITSYSCALL -d AUDIT_ARCH -d SLUB_DEBUG
-scripts/config -d MEDIA_PLATFORM_SUPPORT -d MEDIA_ANALOG_TV_SUPPORT \
-               -d MEDIA_DIGITAL_TV_SUPPORT -d DVB_CORE -d DRM_PRIVACY_SCREEN
-
-# CPU target and compiler
-scripts/config -d GENERIC_CPU -e MZEN4
-scripts/config -d LTO_NONE -e LTO_CLANG_THIN
-scripts/config -d CC_OPTIMIZE_FOR_PERFORMANCE -e CC_OPTIMIZE_FOR_PERFORMANCE_O3
-
-# Gates the 0110 CachyOS config-hooks backport (watermark_boost_factor=0,
-# compaction_proactiveness=0, EEVDF base_slice, THP defer+madvise, split_lock).
-scripts/config -e CACHY
-
-# PCIe ASPM: there is no Kconfig "off" choice, so drop the compile-time policy
-# and disable ASPM at runtime with pcie_aspm=off on the cmdline.
-scripts/config -d PCIEASPM_PERFORMANCE -d PCIEASPM_POWERSAVE -d PCIEASPM_POWER_SUPERSAVE
-
-# Built-in cmdline (appended to bootloader params; CMDLINE_OVERRIDE stays off)
-# amdgpu.dcdebugmask=0x800 (DC_DISABLE_IPS) is present: it covers the clock-gated
-# HUBP flip-pending misread that the MAG251RX flicker traces to. The "box" being a
-# COSMIC bug is true separately and does not retire the mask. See the PKGBUILD
-# comment and sleepy-rc/docs/README.md for the full rationale.
-scripts/config -e CMDLINE_BOOL \
-  --set-str CMDLINE "cpuidle.governor=nap amd_pstate.epp_boost=1 pcie_aspm=off amdgpu.aspm=0 amdgpu.runpm=0 amdgpu.dcdebugmask=0x800" \
-  -d CMDLINE_OVERRIDE
-
-# BTF and debug. Clang 23 requires DWARF5 explicitly; the toolchain default
-# produces DWARF pahole 1.31 cannot convert to BTF.
-scripts/config -e DEBUG_KERNEL -d DEBUG_INFO_NONE \
-               -d DEBUG_INFO_DWARF_TOOLCHAIN_DEFAULT -e DEBUG_INFO_DWARF5 \
-               -e DEBUG_INFO_BTF
-
-# BPF infrastructure (bpftune, sched-ext)
-scripts/config -e BPF_SYSCALL -e BPF_TRACING -e BPF_EVENTS -e BPF_KPROBE_OVERRIDE \
-               -e KPROBES -e KPROBE_EVENTS -e UPROBES -e UPROBE_EVENTS \
-               -e KALLSYMS -e KALLSYMS_ALL -e FTRACE -e FTRACE_SYSCALLS \
-               -e DYNAMIC_FTRACE -e FUNCTION_TRACER -e FUNCTION_GRAPH_TRACER
-
-# CAKE SQM ingress. NET_SCH_INGRESS is required for download shaping; u32 is the
-# classifier the service uses.
-scripts/config -e NET_SCH_INGRESS -e NET_CLS_ACT -m IFB -m NET_ACT_MIRRED -m NET_CLS_U32
-
-# Version string
-scripts/config --set-str LOCALVERSION ""
-```
-
-### Re-disabled after `olddefconfig`
-
-Dependency resolution turns these back on, so `prepare()` disables them again
-after the config is regenerated:
+**Read `sleepy-rc/PKGBUILD` (`prepare()`) and `sleepy-next/PKGBUILD` directly
+for the exact `scripts/config` flags and built-in cmdline** — do not rely on a
+copied flag block here. Inspect them with:
 
 ```bash
-scripts/config -d TCP_CONG_BBR          # BTF symbol collision with BBR3
-scripts/config -d CHROMEOS_PRIVACY_SCREEN
-scripts/config -d VIRT_DRIVERS
-scripts/config -d PCI_TSM
-scripts/config -d VIRTIO_FS
-scripts/config -d X86_PLATFORM_DRIVERS_UNIWILL
+rg -n 'scripts/config|disable_configs' sleepy-rc/PKGBUILD sleepy-next/PKGBUILD
 ```
 
-## Config traps
+Why each category is shaped the way it is:
 
-- **`--set-str` on a symbol that no longer exists is silently dropped** by
-  `olddefconfig`. Two live examples: `DEFAULT_IOSCHED` (gone since the blk-mq
-  rework — the effective NVMe scheduler comes from udev's
-  `60-ioschedulers.rules`) and `MQ_IOSCHED_ADIOS` (no patch adds
-  `block/adios.c`). Grep the tree for the symbol before trusting a `--set-str`
-  or `-e` line.
-- **A `select`ed symbol cannot be disabled.** `RESCTRL_FS` and `SND_INTEL_NHLT`
-  come back after `olddefconfig` because another option hard-selects them.
-  Disable the selector instead, or accept the bloat — and verify the built
-  `.config` afterwards.
-- **Editing any `.patch` file changes its BLAKE2 checksum**, even a
-  commit-message-only edit. Run `updpkgsums` after any patch change or makepkg
-  fails the source-validity check.
+- **Memory management (`lru_cast`) and CPU idle (`NAP`)**: `lru_cast` boots active
+  by default and claims inactive/active reclaim when enabled (keeping runtime
+  MGLRU disabled so both never run together); `NAP` cpuidle requires explicit
+  cmdline activation alongside its Kconfig toggle.
+- **TCP congestion (`BBR3`)**: legacy `BBR` and `BBR3` both define
+  `BTF_KFUNCS_START(tcp_bbr_check_kfunc_ids)`, so `resolve_btfids` fails if both
+  are built in. `olddefconfig` can re-select legacy `BBR` via dependencies, so
+  `prepare()` disables it both before and after `olddefconfig`.
+- **Target hardware, tracers, and CAKE SQM**: `MZEN4`, ThinLTO, `-O3`,
+  `CACHY` (`0110` sysctl/scheduler hooks), non-target driver bloat removal via
+  `disable_configs.py`, BPF/ftrace symbols, and `ifb`/`u32`/`mirred`/ingress for
+  CAKE shaping.
+- **BTF and DWARF5**: Clang 23 with the toolchain default emits DWARF that
+  `pahole` 1.31 cannot convert to BTF; `prepare()` forces DWARF5 explicitly and
+  sets `LLVM=1` with `llvm-*/bin` prepended to `$PATH`.
+
+## Config traps (`olddefconfig` and `make all`)
+
+- **`--set-str` on a removed symbol is silently dropped.** For example,
+  `DEFAULT_IOSCHED` was removed in blk-mq (NVMe scheduling uses udev's
+  `60-ioschedulers.rules`), and `MQ_IOSCHED_ADIOS` has no in-tree source unless a
+  patch adds `block/adios.c`. Always search the kernel tree with `rg` before
+  trusting a `scripts/config` toggle.
+- **A `select`ed symbol returns after `olddefconfig` or `make all`.** Even when
+  `prepare()` disables a symbol in its post-`olddefconfig` block (and in saved
+  `config-*-sleepy-*`), Kconfig dependencies re-enable `select`ed options during
+  `make all` (`syncconfig`). Verify the **packaged** `.config` (in the built
+  headers package or `/proc/config.gz`), not only the pre-build saved config:
+  - Hardware/platform selectors bring back `SND_INTEL_NHLT` and `RESCTRL_FS`.
+  - `CRYPTO_DEV_SP_PSP=y` selects `PCI_TSM`, so `PCI_TSM` still lands `=y` in
+    the final kernel `.config` despite `prepare()`'s disable call.
+- **Editing any `.patch` file changes its BLAKE2 checksum**, even a commit-message
+  edit. Run `updpkgsums` after any patch change or `makepkg` refuses to start.
 
 ## Version string
 
@@ -123,15 +65,16 @@ echo "-${pkgbase#linux-}" > localversion.20-pkgname
 scripts/config --set-str LOCALVERSION ""
 ```
 
-Resolves to `uname -r` → `<version>-<pkgrel>-sleepy-rc`.
+Resolves `uname -r` to `<version>-<pkgrel>-sleepy-rc` (or dotted-date
+`YYYY.MM.DD-<pkgrel>-sleepy-next` so `depmod`/`mkinitcpio` see leading dotted
+decimal notation).
 
-## net-tune
+## `net-tune`
 
-See `sleepy-rc/net-tune/README.md` for the service, its configuration, and the
-manual verification commands.
+See `sleepy-rc/net-tune/README.md` for the service, CAKE SQM configuration, and
+live verification commands.
 
 ## Why not `ld.mold`
 
-Crashes on the kernel's vDSO linker scripts (`unknown linker script token`). If
-a future patch or config change pulls it in as a dependency or default, force
-back to `ld.lld` — never adopt `ld.mold` for this build.
+`ld.mold` crashes on the kernel's vDSO linker scripts (`unknown linker script
+token`). Keep `LD=ld.lld` — never adopt `ld.mold` for this build.

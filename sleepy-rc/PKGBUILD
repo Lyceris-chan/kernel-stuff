@@ -1038,7 +1038,7 @@ _package() {
                 'linux-firmware: firmware images needed for some devices'
                 'modprobed-db: Keeps track of EVERY kernel module that has ever been probed - useful for those of us who yes "" | make localmodconfig'
                 'scx-scheds: to use sched-ext schedulers')
-    provides=(VIRTUALBOX-GUEST-MODULES WIREGUARD-MODULE KSMBD-MODULE V4L2LOOPBACK-MODULE NTSYNC-MODULE VHBA-MODULE)
+    provides=(NTSYNC-MODULE)
     # net-tune.conf holds the operator's line rate and shaping toggles; without
     # backup= pacman would overwrite local edits on every kernel upgrade.
     backup=('etc/net-tune.conf')
@@ -1385,7 +1385,7 @@ b2sums=('5624c5acd3f6bb4bb83a5c4b99e95a413b7f941607d3a5a6eea6747bf93e8f74c01e89b
         '8fdcf113e54d149004c5d9d9f7d97ef224f612747bd506e843a5e835cf251867ae4b60c07603d0edf7d4349ef6efea42ac055c4746434ecb3a07294925b03448'
         '5c917f2cf653ba48d29049f964fa01a4d7d6ae74b254499fa839a0797913b0c3e30993a70f63744a78f5543e27b0b78cb5e10c025d0bc2adf1ab407ef9d8d89f'
         'ba7b50edd5a4689e19bac307ddfe8054129f1646150a87cb443daa6dcabb0c22c4c41d3e0b791d3fbc81fadd630a7c59b506382705e7b9108915a885dafd2a6d'
-        'a4bdb031697ed9b38f3ca3b917a4089c37e223ca0c4de085bbe32559a385faf197e48899129abb26e014dc88a6b451698089e72ac581b4a5b0b24a38ca441e11'
+        '58e1a206e8b8826c376794b53c4cac70c2ea6182bfccef663b09e722923e60022c7e251ec1d05d054f25300a3f6c3e24f4c37ef6b452ed19e5e02d3e795c97f3'
         '8653b81cce63d0b29f66d0a91fba62fba189165464c6ca1aae27f2d5cf153a20b4a8045cbd39d1558cc3f3ff30e700f0dff8adb454091a2bd9f6c522cb7bc278'
         '23fcd1a641a0524862138fbf57df64bed11e83d0d7c0a6e1cf9cae678d83d462942d4a6d2da02c755fc2a4b3cc3c70e457e71333548b7490403d33716d62b9a3'
         '46a531b809ee6c93ceec1cf467799c27330e9f37b4253da597e3a02cc9906bef13ca06bc6da30b2ec9b5407a9d0a49b424c4f1db7e7b7816195cb9a135362e07'

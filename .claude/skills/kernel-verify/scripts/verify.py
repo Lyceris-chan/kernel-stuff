@@ -3,33 +3,30 @@
 
 Runs the checks that catch the mistakes this project actually makes, in tiers
 ordered by cost, so a commit gate can run the cheap ones and a release can run
-everything:
+everything across sleepy-rc and sleepy-next:
 
   fast    seconds, no kernel tree needed
-          - every source=() patch exists on disk, and nothing extra is there
-          - b2sums match the files (i.e. updpkgsums is current)
-          - patch headers are intact and subjects carry no [PATCH n/N] series number
-          - every patch number is documented in PATCH_SOURCES.md
-          - documented patch count and base version match reality
+          - every source=() patch exists on disk, and no extra patch sits in patches/
+          - positional b2sums match local files (including config and patches)
+          - patch headers (From:/Date:/Subject:) are intact; own range enforces Signed-off-by and no [PATCH n/N]
+          - patch unified-diff syntax (headers and hunk counts) is well-formed
+          - every patch number is unique and documented in PATCH_SOURCES.md
+          - documented patch count, base version, and snapshot tag match PKGBUILD
           - skills satisfy the Agent Skills specification
           - no dangling patch symlinks
 
-  series  ~1-2 minutes, needs the repos/linux-next clone
+  series  needs the repos/linux-next clone
           - the whole series applies cumulatively to the base tag
             (delegates to kernel-build/scripts/audit_series.py)
 
   deep    minutes, needs a prepared kernel tree (--tree)
           - checkpatch.pl (--strict) on the patches we authored ourselves
-          - sparse (make C=1) over the directories our patches touch
+          - sparse (make C=1) and compiler warnings (make W=1) over touched dirs
 
-Tools are detected, not assumed: a missing tool produces SKIP with the reason,
-never a silent pass. Exit status: 0 all checks passed, 1 one or more failed,
-2 the environment is unusable (bad --tree, no PKGBUILD, and so on).
-
-Justify thresholds rather than hardcoding them: the only numbers here are the
-specification limits (name 64, description 1024, body 500 lines), which come from
-https://agentskills.io/specification, and the "own patches" range 0001-0049,
-which CLAUDE.md defines as the handmade ones.
+Tools are detected, not assumed: an unavailable optional tool (or missing
+optional clone during --tier all) produces SKIP with the reason, never a silent
+pass. Exit status: 0 all checks passed, 1 one or more failed, 2 the environment
+is unusable (bad --tree, missing PKGBUILD, malformed source=(), and so on).
 """
 
 from __future__ import annotations
@@ -44,14 +41,10 @@ import shutil
 import subprocess
 import sys
 
-# CLAUDE.md: 0001-0049 are the handmade local patches; everything else is a
-# backport of reviewed upstream work.
+# CLAUDE.md: 0001-0049 is the own/local patch range.
 OWN_PATCH_RANGE = range(1, 50)
+PACKAGES = ("sleepy-rc", "sleepy-next")
 
-# What kernel developers actually use to find problems before booting. `check`
-# names the binary we probe for; `cost` is why the tool is or is not wired into a
-# tier automatically. Runtime tools are listed for completeness but cannot be
-# automated here — they need a diagnostic kernel booted on the machine.
 KERNEL_TOOLS = [
     ("checkpatch.pl", "kernel source", "static", "style and commit-message conformance",
      "deep", "runs on our own patches; the script extracts it from the source tarball"),
@@ -85,13 +78,41 @@ KERNEL_TOOLS = [
 
 RESULTS: list[dict] = []
 
+KNOWN_FILE = pathlib.Path(__file__).resolve().parent.parent / "known-issues.json"
+
+
+def load_known() -> list[dict]:
+    """Explicit, reviewed pre-existing defects. Any failure not listed here fails."""
+    if not KNOWN_FILE.is_file():
+        return []
+    try:
+        data = json.loads(KNOWN_FILE.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return []
+    return data.get("entries", []) if isinstance(data, dict) else []
+
+
+KNOWN = load_known()
+
+
+def known_open(pkg: str, check: str, name: str) -> bool:
+    m = re.match(r"(\d+)-", name)
+    if not m:
+        return False
+    num = int(m.group(1))
+    return any(
+        e.get("package") == pkg and e.get("check") == check and e.get("patch") == num
+        for e in KNOWN
+    )
+
 
 class EnvError(RuntimeError):
     """Environment problem — verification could not be attempted."""
 
 
-def record(tier: str, name: str, status: str, detail: str = "") -> None:
-    RESULTS.append({"tier": tier, "check": name, "status": status, "detail": detail})
+def record(tier: str, pkg: str | None, name: str, status: str, detail: str = "") -> None:
+    label = f"{pkg}: {name}" if pkg else name
+    RESULTS.append({"tier": tier, "package": pkg, "check": label, "status": status, "detail": detail})
 
 
 def run(cmd: list[str], cwd: pathlib.Path | None = None, timeout: int = 600) -> subprocess.CompletedProcess:
@@ -105,131 +126,246 @@ def repo_root(start: pathlib.Path) -> pathlib.Path:
     raise EnvError("no sleepy-rc/PKGBUILD found above the working directory")
 
 
-def pkgbuild_entries(pkgbuild: pathlib.Path) -> list[str]:
-    text = pkgbuild.read_text(encoding="utf-8")
-    match = re.search(r"^source=\((.*?)^\)", text, re.S | re.M)
-    if not match:
-        raise EnvError(f"no source=() array in {pkgbuild}")
-    return [
-        line.strip().strip('"').rstrip()
-        for line in match.group(1).splitlines()
-        if line.strip().strip('"').rstrip().endswith(".patch")
-    ]
+def load_pkgbuild(pkgbuild: pathlib.Path) -> dict:
+    """Evaluate PKGBUILD in bash so variable expansions in source=() match makepkg."""
+    if not pkgbuild.is_file():
+        raise EnvError(f"missing PKGBUILD: {pkgbuild}")
+    script = (
+        'set -e; source ./PKGBUILD; '
+        'printf "META\\0%s\\0%s\\0%s\\0" "${pkgver:-}" "${pkgrel:-}" "${_srctag:-}"; '
+        'printf "SRC\\0"; printf "%s\\0" "${source[@]}"; '
+        'printf "B2\\0"; printf "%s\\0" "${b2sums[@]}"'
+    )
+    proc = subprocess.run(["bash", "-c", script], cwd=pkgbuild.parent, capture_output=True)
+    if proc.returncode != 0:
+        err = proc.stderr.decode("utf-8", errors="replace").strip()
+        raise EnvError(f"failed to parse {pkgbuild}: {err}")
+    tokens = proc.stdout.decode("utf-8", errors="replace").split("\x00")
+    if not tokens or tokens[0] != "META" or "SRC" not in tokens or "B2" not in tokens:
+        raise EnvError(f"unexpected PKGBUILD output format from {pkgbuild}")
+    src_idx = tokens.index("SRC")
+    b2_idx = tokens.index("B2")
+    if src_idx < 4 or b2_idx <= src_idx:
+        raise EnvError(f"malformed source/b2sums markers in {pkgbuild}")
+    pkgver, pkgrel, srctag = tokens[1], tokens[2], tokens[3]
+    sources = tokens[src_idx + 1:b2_idx]
+    b2sums = [t for t in tokens[b2_idx + 1:] if t != ""]
+    patch_entries = []
+    for entry in sources:
+        local = entry.split("::", 1)[0]
+        if "://" not in local and local.endswith(".patch"):
+            patch_entries.append(local)
+    if not patch_entries:
+        raise EnvError(f"no local .patch entries parsed from {pkgbuild}")
+    return {
+        "pkgver": pkgver,
+        "pkgrel": pkgrel,
+        "srctag": srctag,
+        "sources": sources,
+        "b2sums": b2sums,
+        "patch_entries": patch_entries,
+    }
 
 
-def b2sum_sets(pkgbuild: pathlib.Path) -> set[str]:
-    """The 128-hex BLAKE2 hashes declared in b2sums=().
+def extract_named_ids(ledger: pathlib.Path) -> set[int]:
+    if not ledger.is_file():
+        return set()
+    text = ledger.read_text(encoding="utf-8", errors="replace")
+    named = {int(n) for n in re.findall(r"`(\d{4})`", text)}
+    for low, high in re.findall(r"`(\d{4})`\s*[–-]\s*`?(\d{4})`?", text):
+        named.update(range(int(low), int(high) + 1))
+    return named
 
-    The array spans ~180 lines and its closing parenthesis is not reliably at the
-    start of a line, so anchor on the declaration and take every 128-hex literal
-    after it — the PKGBUILD contains no other hashes of that width.
-    """
-    text = pkgbuild.read_text(encoding="utf-8")
-    start = text.find("b2sums=(")
-    return set(re.findall(r"[0-9a-f]{128}", text[start:])) if start != -1 else set()
+
+def patch_num(entry: str) -> int:
+    return int(re.match(r"(\d+)", pathlib.Path(entry).name).group(1))
 
 
 # --------------------------------------------------------------------------- #
 # fast tier
 # --------------------------------------------------------------------------- #
 
-def check_sources(package_dir: pathlib.Path, entries: list[str]) -> None:
+def check_sources(pkg: str, package_dir: pathlib.Path, entries: list[str]) -> None:
     missing = [e for e in entries if not (package_dir / e).is_file()]
-    (record("fast", "source=() files exist", "FAIL", f"{len(missing)} missing: {missing[:5]}")
-     if missing else record("fast", "source=() files exist", "PASS", f"{len(entries)} patches"))
+    patches_dir = package_dir / "patches"
+    on_disk = (
+        {p.relative_to(package_dir).as_posix() for p in patches_dir.rglob("*.patch")}
+        if patches_dir.is_dir() else set()
+    )
+    extra = sorted(on_disk - set(entries))
+    problems = []
+    if missing:
+        problems.append(f"{len(missing)} missing: {missing[:4]}")
+    if extra:
+        problems.append(f"{len(extra)} extra on disk not in source=(): {extra[:4]}")
+    if problems:
+        record("fast", pkg, "source=() files exist", "FAIL", "; ".join(problems))
+    else:
+        record("fast", pkg, "source=() files exist", "PASS", f"{len(entries)} patches")
 
 
-def check_checksums(package_dir: pathlib.Path, entries: list[str], declared: set[str]) -> None:
-    if not declared:
-        record("fast", "b2sums current", "SKIP", "no b2sums array found")
+def check_checksums(pkg: str, package_dir: pathlib.Path, sources: list[str], b2sums: list[str]) -> None:
+    if not b2sums:
+        record("fast", pkg, "b2sums current", "FAIL", "no b2sums array found")
         return
-    stale = []
-    for entry in entries:
-        path = package_dir / entry
-        if not path.is_file():
+    if len(sources) != len(b2sums):
+        record("fast", pkg, "b2sums current", "FAIL",
+               f"source=() count ({len(sources)}) != b2sums=() count ({len(b2sums)})")
+        return
+    problems = []
+    checked = 0
+    for src, expected in zip(sources, b2sums):
+        if "::" in src:
+            local_name, _, _ = src.partition("::")
+            is_remote = "://" in src
+        elif "://" in src:
+            local_name = src.rsplit("/", 1)[-1].split("?")[0]
+            is_remote = True
+        else:
+            local_name = src
+            is_remote = False
+        path = package_dir / local_name
+        if not is_remote:
+            if expected == "SKIP":
+                problems.append(f"{local_name}: SKIP forbidden on local source")
+                continue
+            if not path.is_file():
+                problems.append(f"{local_name}: file missing")
+                continue
+        elif not path.is_file() or expected == "SKIP":
+            continue
+        if not re.fullmatch(r"[0-9a-f]{128}", expected):
+            problems.append(f"{local_name}: invalid b2sum format")
             continue
         digest = hashlib.blake2b(path.read_bytes(), digest_size=64).hexdigest()
-        if digest not in declared:
-            stale.append(entry)
-    if stale:
-        record("fast", "b2sums current", "FAIL",
-               f"{len(stale)} files not in b2sums — run updpkgsums: {stale[:3]}")
+        checked += 1
+        if digest != expected:
+            problems.append(f"{local_name}: hash mismatch")
+    if problems:
+        record("fast", pkg, "b2sums current", "FAIL",
+               f"{len(problems)} mismatch(es) — run updpkgsums: {problems[:3]}")
     else:
-        record("fast", "b2sums current", "PASS", f"{len(entries)} hashes match")
+        record("fast", pkg, "b2sums current", "PASS", f"{checked} local hashes verified positionally")
 
 
-def check_headers(package_dir: pathlib.Path, entries: list[str]) -> None:
-    """Header fields intact; our own patches carry upstream-quality headers.
-
-    A `[PATCH n/N]` subject is legitimate on a backport — CLAUDE.md rule 4 requires
-    keeping upstream headers verbatim, including the series numbering. The rule
-    that bans leftover numbering applies to the patches we author, so the check
-    only looks at the own-patch range.
-    """
+def check_headers(pkg: str, package_dir: pathlib.Path, entries: list[str]) -> None:
     problems, own_problems = [], []
     for entry in entries:
         path = package_dir / entry
         if not path.is_file():
             continue
-        # Search the whole file: a mail-extracted patch can carry dozens of
-        # Received/DKIM lines before its From:/Subject:, so a fixed window
-        # produces false positives. Only header lines sit at column 0 in a patch
-        # (diff context and added lines are prefixed with space/+/-).
         text = path.read_text(encoding="utf-8", errors="replace")
-        for field in ("From:", "Subject:"):
-            if not re.search(rf"^{field}", text, re.M):
+        # Restrict metadata checks to lines before the first diff header or separator.
+        header = re.split(r"^(?:diff --git |---(?:\s|$))", text, maxsplit=1, flags=re.M)[0]
+        for field in ("From:", "Date:", "Subject:"):
+            if not re.search(rf"^{field}", header, re.M):
                 problems.append(f"{path.name}: missing {field}")
-        number = int(re.match(r"(\d+)", path.name).group(1))
-        if number in OWN_PATCH_RANGE:
-            if not re.search(r"^Signed-off-by:", text, re.M):
+        if patch_num(entry) in OWN_PATCH_RANGE:
+            if not re.search(r"^Signed-off-by:", header, re.M):
                 own_problems.append(f"{path.name}: no Signed-off-by")
-            if re.search(r"^Subject:.*\[PATCH \d+/\d+\]", text, re.M):
+            if re.search(r"^Subject:.*\[PATCH \d+/\d+\]", header, re.M):
                 own_problems.append(f"{path.name}: subject still carries [PATCH n/N]")
-    if problems:
-        record("fast", "patch headers", "FAIL", f"{len(problems)}: {problems[:3]}")
+    known_problems = [p for p in problems if known_open(pkg, "patch headers", p.split(":", 1)[0])]
+    unknown_problems = [p for p in problems if p not in known_problems]
+    if unknown_problems:
+        record("fast", pkg, "patch headers", "FAIL", f"{len(unknown_problems)}: {unknown_problems[:4]}")
     elif own_problems:
-        record("fast", "patch headers", "FAIL", f"our own patches: {own_problems[:3]}")
+        record("fast", pkg, "patch headers", "FAIL", f"own-range: {own_problems[:4]}")
+    elif known_problems:
+        record("fast", pkg, "patch headers", "KNOWN",
+               f"{len(known_problems)} known-open (baselined): {known_problems[:4]}")
     else:
-        record("fast", "patch headers", "PASS", f"{len(entries)} patches")
+        record("fast", pkg, "patch headers", "PASS", f"{len(entries)} patches")
 
 
-def check_unique_numbers(package_dir: pathlib.Path, entries: list[str]) -> None:
-    """No two patches in source=() share a number.
+def check_patch_syntax(pkg: str, package_dir: pathlib.Path, entries: list[str]) -> None:
+    """Catch corrupt hunks and missing ---/+++ headers rejected by git apply."""
+    bad = []
+    for entry in entries:
+        path = package_dir / entry
+        if not path.is_file():
+            continue
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+        in_diff = False
+        saw_old_hdr = saw_new_hdr = False
+        issue = None
+        i = 0
+        while i < len(lines) and issue is None:
+            line = lines[i]
+            if line.startswith("diff --git "):
+                in_diff = True
+                saw_old_hdr = saw_new_hdr = False
+                i += 1
+                continue
+            if line.startswith("--- ") and (in_diff or i + 1 < len(lines) and lines[i + 1].startswith("+++ ")):
+                saw_old_hdr = True
+                i += 1
+                continue
+            if line.startswith("+++ ") and saw_old_hdr:
+                saw_new_hdr = True
+                i += 1
+                continue
+            m = re.match(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", line)
+            if m:
+                if not (saw_old_hdr and saw_new_hdr):
+                    issue = f"line {i + 1}: hunk without ---/+++ header"
+                    break
+                exp_old = int(m.group(2) if m.group(2) is not None else 1)
+                exp_new = int(m.group(4) if m.group(4) is not None else 1)
+                old_c = new_c = 0
+                j = i + 1
+                while j < len(lines) and (old_c < exp_old or new_c < exp_new):
+                    cur = lines[j]
+                    if cur.startswith(" "):
+                        old_c += 1
+                        new_c += 1
+                    elif cur.startswith("-"):
+                        old_c += 1
+                    elif cur.startswith("+"):
+                        new_c += 1
+                    elif cur == "\\ No newline at end of file":
+                        pass
+                    elif cur == "":
+                        old_c += 1
+                        new_c += 1
+                    else:
+                        break
+                    j += 1
+                if old_c != exp_old or new_c != exp_new:
+                    issue = f"line {i + 1}: corrupt hunk ({old_c},{new_c} != {exp_old},{exp_new})"
+                    break
+                i = j
+                continue
+            i += 1
+        if issue:
+            bad.append(f"{path.name}: {issue}")
+    known_bad = [b for b in bad if known_open(pkg, "patch syntax (git apply)", b.split(":", 1)[0])]
+    unknown_bad = [b for b in bad if b not in known_bad]
+    if unknown_bad:
+        detail = f"{len(unknown_bad)} malformed: {unknown_bad[:4]}"
+        if known_bad:
+            detail += f" (+{len(known_bad)} known-open baselined)"
+        record("fast", pkg, "patch syntax (git apply)", "FAIL", detail)
+    elif known_bad:
+        record("fast", pkg, "patch syntax (git apply)", "KNOWN",
+               f"{len(known_bad)} known-open (baselined): {known_bad[:4]}")
+    else:
+        record("fast", pkg, "patch syntax (git apply)", "PASS", f"{len(entries)} patches")
 
-    Every other check works on sets of numbers, so a collision is invisible to
-    them: the count simply comes out one short. That is how two different
-    display patches both shipped as `1140`. A duplicated number makes "patch
-    1140" ambiguous in the ledger, in the changelog, and in any bug report.
 
-    A WARN, not a FAIL: the collision predates this check, and renumbering a
-    patch means editing source=() and re-running updpkgsums, which belongs in a
-    build-tested change rather than a documentation pass. Tighten this to FAIL
-    once the series has no collisions.
-    """
+def check_unique_numbers(pkg: str, entries: list[str]) -> None:
     seen: dict[int, list[str]] = {}
     for entry in entries:
-        if not entry.endswith(".patch"):
-            continue
-        number = int(re.match(r"(\d+)", pathlib.Path(entry).name).group(1))
-        seen.setdefault(number, []).append(pathlib.Path(entry).name)
+        seen.setdefault(patch_num(entry), []).append(pathlib.Path(entry).name)
     clashes = {n: names for n, names in seen.items() if len(names) > 1}
     if clashes:
         detail = "; ".join(f"{n}: {', '.join(names)}" for n, names in sorted(clashes.items()))
-        record("fast", "unique patch numbers", "WARN",
-               f"{len(clashes)} collision(s), renumber one: {detail}")
+        record("fast", pkg, "unique patch numbers", "FAIL", f"{len(clashes)} collision(s): {detail}")
     else:
-        record("fast", "unique patch numbers", "PASS", f"{len(seen)} distinct numbers")
+        record("fast", pkg, "unique patch numbers", "PASS", f"{len(seen)} distinct numbers")
 
 
-def check_identifiers(package_dir: pathlib.Path, entries: list[str]) -> None:
-    """The `From <id> Mon Sep 17` line must carry a real commit id, or none.
-
-    This is a WARN, not a FAIL: 29 patches already carry a placeholder or a
-    malformed value, and repairing them means editing patch files and re-running
-    updpkgsums. The check exists because the all-zeros object name was written
-    into 23 patches at once by an extraction tool, silently, and nothing caught
-    it — `check_headers` only looks for the presence of `From:` and `Subject:`.
-    """
+def check_identifiers(pkg: str, package_dir: pathlib.Path, entries: list[str]) -> None:
     bad = []
     for entry in entries:
         path = package_dir / entry
@@ -238,7 +374,7 @@ def check_identifiers(package_dir: pathlib.Path, entries: list[str]) -> None:
         first = path.read_text(encoding="utf-8", errors="replace").split("\n", 1)[0]
         m = re.match(r"^From (\S+) Mon Sep 17", first)
         if not m:
-            continue  # mail-format patch: the id lives in the Message-ID header
+            continue
         token = m.group(1)
         if re.fullmatch(r"0{40}", token):
             bad.append(f"{path.name}: all-zeros id")
@@ -246,130 +382,148 @@ def check_identifiers(package_dir: pathlib.Path, entries: list[str]) -> None:
             if re.match(r"^f0{6,}", token):
                 bad.append(f"{path.name}: placeholder id f000...")
         elif "@" in token:
-            continue  # a Message-ID in the commit-id slot; real, wrong field
+            continue
         elif token == "nobody":
-            bad.append(f"{path.name}: 'From nobody' — no commit id")
+            bad.append(f"{path.name}: 'From nobody'")
         else:
-            bad.append(f"{path.name}: {len(token)} hex chars, not a 40-char id")
+            bad.append(f"{path.name}: {len(token)} hex chars, not 40-char id")
     if bad:
-        record("fast", "identifier sanity", "WARN",
-               f"{len(bad)} patch(es) carry no real commit id: {bad[:3]}")
+        record("fast", pkg, "identifier sanity", "WARN",
+               f"{len(bad)} patch(es) carry placeholder/no commit id: {bad[:3]}")
     else:
-        record("fast", "identifier sanity", "PASS", f"{len(entries)} patches")
+        record("fast", pkg, "identifier sanity", "PASS", f"{len(entries)} patches")
 
 
-def check_provenance(package_dir: pathlib.Path, ledger: pathlib.Path, entries: list[str]) -> None:
-    """Report patch numbers not individually named in PATCH_SOURCES.md.
-
-    This is a WARNING, not a failure: the ledger documents patches in session
-    groups ("Added (2026-08-27 sweep — 20 patches)") as well as by number, so a
-    number that is not spelled out individually is usually still covered. The
-    count keeps that drift visible without failing a build on the ledger's
-    established style.
-    """
+def check_provenance(
+    pkg: str,
+    package_dir: pathlib.Path,
+    entries: list[str],
+    rc_entries_by_num: dict[int, str],
+    rc_named: set[int],
+) -> None:
+    ledger = package_dir / "PATCH_SOURCES.md"
     if not ledger.is_file():
-        record("fast", "provenance documented", "SKIP", f"{ledger} not found")
+        record("fast", pkg, "provenance documented", "FAIL", f"{ledger.name} missing")
         return
-    text = ledger.read_text(encoding="utf-8")
-    named = {int(n) for n in re.findall(r"`(\d{4})`", text)}
-    for low, high in re.findall(r"`(\d{4})`\s*[–-]\s*`?(\d{4})`?", text):
-        named.update(range(int(low), int(high) + 1))
-    numbers = {int(re.match(r"(\d+)", pathlib.Path(e).name).group(1)) for e in entries}
-    unnamed = sorted(numbers - named)
-    if unnamed:
-        record("fast", "provenance documented", "WARN",
-               f"{len(unnamed)}/{len(numbers)} not individually named (session-grouped): {unnamed[:8]}")
+    local_named = extract_named_ids(ledger)
+    missing = []
+    for entry in entries:
+        num = patch_num(entry)
+        name = pathlib.Path(entry).name
+        if num in local_named:
+            continue
+        # sleepy-next shares sleepy-rc's ledger unless a number is preview-only or overridden.
+        if pkg == "sleepy-next" and num in rc_named and rc_entries_by_num.get(num) == name:
+            continue
+        missing.append(num)
+    if missing:
+        record("fast", pkg, "provenance documented", "FAIL",
+               f"{len(missing)}/{len(entries)} undocumented in PATCH_SOURCES.md: {sorted(missing)[:8]}")
     else:
-        record("fast", "provenance documented", "PASS", f"{len(numbers)} numbers named")
+        record("fast", pkg, "provenance documented", "PASS", f"{len(entries)} entries covered")
 
 
-def check_doc_claims(root: pathlib.Path, entries: list[str]) -> None:
-    """Documented patch count and base version must match reality."""
-    package_dir = root / "sleepy-rc"
-    pkgrel = re.search(r"^pkgrel=(\d+)", (package_dir / "PKGBUILD").read_text(encoding="utf-8"), re.M)
-    pkgver = re.search(r"^pkgver=(\S+)", (package_dir / "PKGBUILD").read_text(encoding="utf-8"), re.M)
-    # The package version keeps pkgver's underscore ("7.3.0_rc2-10"); only the
-    # kernel release string uses a dash ("7.3.0-rc2-10-sleepy-rc"). Compare
-    # against the package form, which is what docs quote as the base version.
-    expected_version = f"{pkgver.group(1)}-{pkgrel.group(1)}" if pkgrel and pkgver else None
-
-    problems = []
+def check_doc_claims(pkg: str, package_dir: pathlib.Path, entries: list[str], meta: dict) -> None:
+    expected_version = f"{meta['pkgver']}-{meta['pkgrel']}" if meta["pkgver"] and meta["pkgrel"] else None
     readme = package_dir / "docs" / "README.md"
-    if readme.is_file():
-        text = readme.read_text(encoding="utf-8")
-        count = re.search(r"^(\d+) patches\.", text, re.M)
-        if count and int(count.group(1)) != len(entries):
-            problems.append(f"docs/README.md says {count.group(1)} patches, series has {len(entries)}")
-        version = re.search(r"\*\*Base version:\*\* `([^`]+)`", text)
-        if expected_version and version and version.group(1) != expected_version:
-            problems.append(f"docs/README.md says base {version.group(1)}, PKGBUILD is {expected_version}")
+    if not readme.is_file():
+        record("fast", pkg, "documented claims", "FAIL", f"{readme} missing")
+        return
+    text = readme.read_text(encoding="utf-8", errors="replace")
+    problems = []
+    count_match = re.search(r"^(\d+) patches\.|in a (\d+)-patch\b", text, re.M | re.S)
+    if not count_match:
+        problems.append("docs/README.md missing patch count")
     else:
-        problems.append("sleepy-rc/docs/README.md missing")
+        doc_count = int(count_match.group(1) or count_match.group(2))
+        if doc_count != len(entries):
+            problems.append(f"docs/README.md says {doc_count} patches, series has {len(entries)}")
+    version = re.search(r"\*\*Base version:\*\* `([^`]+)`", text)
+    if not version:
+        problems.append("docs/README.md missing **Base version:**")
+    elif expected_version and version.group(1) != expected_version:
+        problems.append(f"docs/README.md says base {version.group(1)}, PKGBUILD is {expected_version}")
+    if pkg == "sleepy-next" and meta["srctag"]:
+        snap = re.search(r"\b(next-\d{8})\b", text)
+        if snap and snap.group(1) != meta["srctag"]:
+            problems.append(f"docs/README.md says {snap.group(1)}, PKGBUILD _srctag is {meta['srctag']}")
     if problems:
-        record("fast", "documented claims", "FAIL", "; ".join(problems))
+        record("fast", pkg, "documented claims", "FAIL", "; ".join(problems))
     else:
-        record("fast", "documented claims", "PASS", f"{len(entries)} patches, base {expected_version}")
+        record("fast", pkg, "documented claims", "PASS", f"{len(entries)} patches, base {expected_version}")
 
 
 def check_skills(root: pathlib.Path) -> None:
     script = root / ".claude" / "skills" / "docs-maintenance" / "scripts" / "validate_skills.py"
     if not script.is_file():
-        record("fast", "skill spec", "SKIP", "validate_skills.py not found")
+        record("fast", None, "skill spec", "FAIL", "validate_skills.py not found")
         return
-    result = run([sys.executable, str(script)])
+    result = run([sys.executable, str(script)], cwd=root)
     summary = (result.stdout.strip().splitlines() or ["no output"])[-1]
-    record("fast", "skill spec", "PASS" if result.returncode == 0 else "FAIL", summary)
+    record("fast", None, "skill spec", "PASS" if result.returncode == 0 else "FAIL", summary)
 
 
-def check_symlinks(package_dir: pathlib.Path, entries: list[str]) -> None:
-    """Dangling patch symlinks are leftovers from dropped patches."""
+def check_symlinks(pkg: str, package_dir: pathlib.Path, entries: list[str]) -> None:
     dangling = [p.name for p in package_dir.glob("*.patch") if p.is_symlink() and not p.exists()]
     if dangling:
-        record("fast", "no dangling symlinks", "FAIL", f"{len(dangling)}: {dangling[:5]}")
+        record("fast", pkg, "no dangling symlinks", "FAIL", f"{len(dangling)}: {dangling[:5]}")
     else:
-        record("fast", "no dangling symlinks", "PASS", f"{len(entries)} symlinks resolved")
+        record("fast", pkg, "no dangling symlinks", "PASS", f"{len(entries)} entries checked")
 
 
 # --------------------------------------------------------------------------- #
-# deep tier
+# series & deep tiers
 # --------------------------------------------------------------------------- #
 
-def find_checkpatch(root: pathlib.Path, package_dir: pathlib.Path) -> pathlib.Path | None:
-    """checkpatch.pl ships in the kernel source; ours is inside the source tarball."""
-    extracted = pathlib.Path("/tmp/kverify/scripts/checkpatch.pl")
-    if extracted.is_file():
-        return extracted
-    tarballs = sorted(package_dir.glob("linux-*.tar.*"))
+def find_checkpatch(package_dir: pathlib.Path) -> pathlib.Path | None:
+    tarballs = sorted(package_dir.glob("linux-*.tar.*")) + sorted(package_dir.glob("next-*.tar.*"))
     if not tarballs:
         return None
     tarball = tarballs[0]
-    cache = pathlib.Path("/tmp/kverify")
-    cache.mkdir(parents=True, exist_ok=True)
-    inner = tarball.name[:-len(".tar.gz")] if tarball.name.endswith(".tar.gz") else None
-    if not inner:
+    for ext in (".tar.gz", ".tar.xz", ".tar.zst"):
+        if tarball.name.endswith(ext):
+            inner = tarball.name[:-len(ext)]
+            break
+    else:
         return None
+    cache = pathlib.Path("/tmp/kverify")
+    target = cache / inner / "scripts" / "checkpatch.pl"
+    if target.is_file():
+        return target
+    cache.mkdir(parents=True, exist_ok=True)
     result = run(["bsdtar", "-xf", str(tarball), "-C", str(cache),
                   f"{inner}/scripts/checkpatch.pl", f"{inner}/scripts/spelling.txt"])
-    if result.returncode:
-        return None
-    if extracted.is_file():
-        return extracted
-    # Keep the layout checkpatch expects relative to itself.
-    return cache / inner / "scripts" / "checkpatch.pl"
+    return target if (not result.returncode and target.is_file()) else None
 
 
-def check_checkpatch(package_dir: pathlib.Path, entries: list[str], root: pathlib.Path) -> None:
-    script = find_checkpatch(root, package_dir)
+def touched_paths(package_dir: pathlib.Path, entries: list[str], tree: pathlib.Path | None = None) -> tuple[set[str], set[str]]:
+    dirs: set[str] = set()
+    files: set[str] = set()
+    for entry in entries:
+        path = package_dir / entry
+        if not path.is_file():
+            continue
+        for target in re.findall(r"^\+\+\+ b/(.+)$", path.read_text(encoding="utf-8", errors="replace"), re.M):
+            cleaned = target.strip()
+            files.add(cleaned)
+            if tree is not None:
+                directory = str(pathlib.PurePosixPath(cleaned).parent) + "/"
+                if (tree / directory).is_dir():
+                    dirs.add(directory)
+    return dirs, files
+
+
+def check_checkpatch(pkg: str, package_dir: pathlib.Path, entries: list[str], tree: pathlib.Path | None) -> None:
+    script = (tree / "scripts" / "checkpatch.pl") if tree and (tree / "scripts" / "checkpatch.pl").is_file() else find_checkpatch(package_dir)
     if not script or not script.is_file():
-        record("deep", "checkpatch (own patches)", "SKIP", "checkpatch.pl unavailable (no source tarball)")
+        record("deep", pkg, "checkpatch (own patches)", "SKIP", "checkpatch.pl unavailable (no --tree or source tarball)")
         return
     if not shutil.which("perl"):
-        record("deep", "checkpatch (own patches)", "SKIP", "perl not installed")
+        record("deep", pkg, "checkpatch (own patches)", "SKIP", "perl not installed")
         return
-    own = [package_dir / e for e in entries
-           if int(re.match(r"(\d+)", pathlib.Path(e).name).group(1)) in OWN_PATCH_RANGE]
+    own = [package_dir / e for e in entries if patch_num(e) in OWN_PATCH_RANGE]
     if not own:
-        record("deep", "checkpatch (own patches)", "SKIP", "no patches in the own-patch range")
+        record("deep", pkg, "checkpatch (own patches)", "SKIP", "no patches in the own-patch range")
         return
     findings = 0
     for path in own:
@@ -381,159 +535,128 @@ def check_checkpatch(package_dir: pathlib.Path, entries: list[str], root: pathli
             for line in errors[:5]:
                 print(f"        {line}")
     status = "FAIL" if findings else "PASS"
-    record("deep", "checkpatch (own patches)", status, f"{findings} errors across {len(own)} own patches")
+    record("deep", pkg, "checkpatch (own patches)", status, f"{findings} errors across {len(own)} own patches")
 
 
-def check_sparse(tree: pathlib.Path, root: pathlib.Path, entries: list[str]) -> None:
+def check_sparse(pkg: str, tree: pathlib.Path, package_dir: pathlib.Path, entries: list[str]) -> None:
     if not shutil.which("sparse"):
-        record("deep", "sparse", "SKIP", "sparse not installed (pacman -S sparse)")
+        record("deep", pkg, "sparse", "SKIP", "sparse not installed (pacman -S sparse)")
         return
     if not (tree / "Makefile").is_file():
-        record("deep", "sparse", "SKIP", f"{tree} does not look like a kernel tree")
+        record("deep", pkg, "sparse", "FAIL", f"{tree} does not look like a kernel tree")
         return
-    # Only the directories our patches touch: a full-tree sparse run costs as much
-    # as a build, while these cover every file the series modifies.
-    dirs = touched_directories(tree, root, entries)
+    dirs, ours = touched_paths(package_dir, entries, tree)
     if not dirs:
-        record("deep", "sparse", "SKIP", "no touched directories present in the tree")
+        record("deep", pkg, "sparse", "SKIP", "no touched directories present in the tree")
         return
-    result = run(["make", f"-j{os.cpu_count() or 4}", "C=1", "CHECK=sparse", *sorted(dirs)],
-                 cwd=tree, timeout=3600)
+    result = run(["make", f"-j{os.cpu_count() or 4}", "C=1", "CHECK=sparse", *sorted(dirs)], cwd=tree, timeout=3600)
     output = result.stdout + result.stderr
-    ours = touched_files(root, entries)
     findings = [ln for ln in output.splitlines()
                 if re.search(r":\d+:\d+: (warning|error):", ln) and any(f in ln for f in ours)]
     if findings:
-        # WARN, not FAIL. A sparse finding in a file we touch is usually
-        # long-standing upstream noise (an __rcu annotation churn in
-        # kernel/sched/core.c, say) rather than something this series introduced;
-        # gating on it would block releases for other people's style. Reported so
-        # it stays visible and attributable.
-        record("deep", "sparse", "WARN",
-               f"{len(findings)} findings in the files the series touches (may be pre-existing)")
+        record("deep", pkg, "sparse", "WARN", f"{len(findings)} findings in touched files (may be pre-existing)")
         for line in findings[:10]:
             print(f"      {line}")
     elif result.returncode:
-        tail = output.strip().splitlines()[-1][:120] if output.strip() else ""
-        record("deep", "sparse", "FAIL", f"make C=1 exited {result.returncode}: {tail}")
+        tail = output.strip().splitlines()[-1][:120] if output.strip() else "no output"
+        record("deep", pkg, "sparse", "FAIL", f"make C=1 exited {result.returncode}: {tail}")
     else:
-        record("deep", "sparse", "PASS", f"none in the {len(ours)} files the series touches ({len(dirs)} dirs compiled)")
+        record("deep", pkg, "sparse", "PASS", f"none in {len(ours)} touched files ({len(dirs)} dirs compiled)")
 
 
-def package_dir_of(root: pathlib.Path) -> pathlib.Path:
-    return root / "sleepy-rc"
+def check_warnings(pkg: str, tree: pathlib.Path, package_dir: pathlib.Path, entries: list[str]) -> None:
+    if not (tree / "Makefile").is_file():
+        record("deep", pkg, "W=1 warnings", "FAIL", f"{tree} is not a kernel tree")
+        return
+    dirs, ours = touched_paths(package_dir, entries, tree)
+    if not dirs:
+        record("deep", pkg, "W=1 warnings", "SKIP", "no touched directories present in the tree")
+        return
+    result = run(["make", f"-j{os.cpu_count() or 4}", "W=1", *sorted(dirs)], cwd=tree, timeout=3600)
+    output = result.stdout + result.stderr
+    warnings = [ln for ln in output.splitlines()
+                if re.search(r":\d+:\d+: warning:", ln) and any(f in ln for f in ours)]
+    if warnings:
+        record("deep", pkg, "W=1 warnings", "WARN", f"{len(warnings)} warnings in touched files")
+        for line in warnings[:10]:
+            print(f"      {line}")
+    elif result.returncode:
+        tail = output.strip().splitlines()[-1][:120] if output.strip() else "no output"
+        record("deep", pkg, "W=1 warnings", "FAIL", f"make W=1 exited {result.returncode}: {tail}")
+    else:
+        record("deep", pkg, "W=1 warnings", "PASS", f"none in {len(ours)} touched files ({len(dirs)} dirs compiled)")
+
+
+def check_coccinelle() -> None:
+    if not shutil.which("spatch"):
+        record("deep", None, "coccinelle", "SKIP", "spatch not installed (pacman -S coccinelle)")
+        return
+    record("deep", None, "coccinelle", "PASS", "spatch present; run scripts/coccinelle/ via make coccicheck")
 
 
 def survey_tools() -> None:
-    """Report which kernel verification tools are available, and what they cover."""
     print(f"  {'tool':<16}{'status':<10}{'kind':<9}{'tier':<9}what it covers")
-    for binary, install, kind, covers, tier, note in KERNEL_TOOLS:
+    for binary, install, kind, covers, tier, _ in KERNEL_TOOLS:
         if binary == "make W=1":
             available = shutil.which("make") is not None
-        elif binary in ("smatch",):
+        elif binary == "smatch":
             available = False
-        elif binary in ("objtool", "KUnit", "selftests", "KASAN", "KCSAN", "lockdep", "KFENCE"):
-            available = True  # in-tree, needs no install
-        elif binary == "checkpatch.pl":
-            available = True  # extracted from the source tarball
+        elif binary in ("objtool", "KUnit", "selftests", "KASAN", "KCSAN", "lockdep", "KFENCE", "checkpatch.pl"):
+            available = True
         else:
             available = shutil.which(binary) is not None
         status = "present" if available else "absent"
         print(f"  {binary:<16}{status:<10}{kind:<9}{tier:<9}{covers}")
         if not available and tier != "runtime":
             print(f"  {'':<16}{'':<10}{'':<9}install: {install}")
-    print()
-    print("  Runtime tools (KASAN, KCSAN, lockdep, KFENCE) are the one class that cannot")
-    print("  run from here: they need a diagnostic kernel booted on the machine. Build one")
-    print("  with the relevant CONFIG_*_ENABLE flags, boot it, exercise the workload, and")
-    print("  read the report from journalctl. Do that before a release that changes memory,")
-    print("  locking, or the scheduler.")
 
 
-def check_warnings(tree: pathlib.Path, root: pathlib.Path, entries: list[str]) -> None:
-    """Build the touched directories with `make W=1` and report new warnings."""
-    if not (tree / "Makefile").is_file():
-        record("deep", "W=1 warnings", "SKIP", f"{tree} is not a kernel tree")
-        return
-    dirs = touched_directories(tree, root, entries)
-    if not dirs:
-        record("deep", "W=1 warnings", "SKIP", "no touched directories present in the tree")
-        return
-    result = run(["make", f"-j{os.cpu_count() or 4}", "W=1", *sorted(dirs)], cwd=tree, timeout=3600)
-    output = result.stdout + result.stderr
-    ours = touched_files(root, entries)
-    warnings = [ln for ln in output.splitlines()
-                if re.search(r":\d+:\d+: warning:", ln) and any(f in ln for f in ours)]
-    if warnings:
-        # WARN for the same reason as sparse: these are in carried code authored
-        # upstream (mm/lru_marie, tcp_bbr3) or in modified files whose other
-        # warnings predate the series. Worth fixing, not worth blocking a release.
-        record("deep", "W=1 warnings", "WARN",
-               f"{len(warnings)} warnings in the files the series touches")
-        for line in warnings[:10]:
-            print(f"      {line}")
-    else:
-        record("deep", "W=1 warnings", "PASS", f"none in the {len(ours)} files the series touches ({len(dirs)} dirs compiled)")
-
-
-def check_coccinelle() -> None:
-    if not shutil.which("spatch"):
-        record("deep", "coccinelle", "SKIP", "spatch not installed (pacman -S coccinelle)")
-        return
-    record("deep", "coccinelle", "PASS", "spatch present; run scripts/coccinelle/ via make coccicheck")
-
-
-def touched_directories(tree: pathlib.Path, root: pathlib.Path, entries: list[str]) -> set[str]:
-    """The directories in *tree* that the series modifies."""
-    dirs: set[str] = set()
-    for entry in entries:
-        path = package_dir_of(root) / entry
-        if not path.is_file():
-            continue
-        for target in re.findall(r"^\+\+\+ b/(.+)$", path.read_text(encoding="utf-8", errors="replace"), re.M):
-            directory = str(pathlib.PurePosixPath(target).parent) + "/"
-            if (tree / directory).is_dir():
-                dirs.add(directory)
-    return dirs
-
-
-def touched_files(root: pathlib.Path, entries: list[str]) -> set[str]:
-    """Every file path the series modifies, relative to the kernel tree root.
-
-    Sparse and W=1 report findings in anything they compile, including headers
-    they pull in — thousands of lines of long-standing upstream noise that is not
-    ours to fix. Filtering to the files the series actually touches is what makes
-    those checks actionable instead of a wall of output nobody reads.
-    """
-    files: set[str] = set()
-    for entry in entries:
-        path = package_dir_of(root) / entry
-        if not path.is_file():
-            continue
-        for target in re.findall(r"^\+\+\+ b/(.+)$", path.read_text(encoding="utf-8", errors="replace"), re.M):
-            files.add(target.strip())
-    return files
-
-
-def check_series(root: pathlib.Path) -> None:
+def check_series(root: pathlib.Path, pkg: str, pkgbuild: pathlib.Path, explicit_series: bool) -> None:
     script = root / ".claude" / "skills" / "kernel-build" / "scripts" / "audit_series.py"
     if not script.is_file():
-        record("series", "cumulative apply", "SKIP", "audit_series.py not found")
+        record("series", pkg, "cumulative apply", "FAIL", "audit_series.py not found")
         return
     if not (root / "repos" / "linux-next" / ".git").exists():
-        record("series", "cumulative apply", "SKIP", "repos/linux-next clone not present")
+        msg = "repos/linux-next clone not present"
+        if explicit_series:
+            raise EnvError(msg)
+        record("series", pkg, "cumulative apply", "SKIP", msg)
         return
-    result = run([sys.executable, str(script), "--quiet"], timeout=1800)
+    result = run([sys.executable, str(script), "--quiet", "--pkgbuild", str(pkgbuild)], cwd=root, timeout=1800)
     if result.returncode == 2:
-        record("series", "cumulative apply", "SKIP",
-               (result.stderr.strip().splitlines() or ["environment problem"])[0])
+        err = (result.stderr.strip().splitlines() or ["audit_series.py environment error"])[-1]
+        record("series", pkg, "cumulative apply", "FAIL", f"env error (exit 2): {err}")
         return
     summary = (result.stdout.strip().splitlines() or ["no output"])[-1]
-    record("series", "cumulative apply", "PASS" if result.returncode == 0 else "FAIL", summary)
+    failed_nums = sorted({
+        int(m.group(1))
+        for line in result.stdout.splitlines()
+        if (m := re.search(r"\[\s*\d+/\d+\]\s+FAIL\s+(\d+)-", line))
+    })
+    known_failures = [n for n in failed_nums if known_open(pkg, "cumulative apply", f"{n:04d}-")]
+    unknown_failures = [n for n in failed_nums if n not in known_failures]
+    if result.returncode == 0:
+        record("series", pkg, "cumulative apply", "PASS", summary)
+    elif pkg == "sleepy-next" and failed_nums and not unknown_failures:
+        record("series", pkg, "cumulative apply", "KNOWN",
+               f"{len(known_failures)} documented preview skip(s), no unexpected non-apply")
+    else:
+        detail = summary
+        if known_failures:
+            detail += f" (+{len(known_failures)} documented skips)"
+        record("series", pkg, "cumulative apply", "FAIL", detail)
     if result.returncode:
         for line in result.stdout.splitlines():
             if "FAIL" in line or "did not apply" in line:
                 print(f"      {line.strip()}")
+
+
+def infer_tree_package(tree: pathlib.Path, selected: list[str]) -> str:
+    resolved = str(tree.resolve())
+    for pkg in PACKAGES:
+        if f"/{pkg}/" in resolved or resolved.endswith(f"/{pkg}"):
+            return pkg
+    return selected[0]
 
 
 # --------------------------------------------------------------------------- #
@@ -541,6 +664,8 @@ def check_series(root: pathlib.Path) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--tier", choices=["fast", "series", "deep", "tools", "all"], default="fast")
+    parser.add_argument("--pkg", choices=["sleepy-rc", "sleepy-next", "all"], default="all",
+                        help="target package(s); default: all")
     parser.add_argument("--tree", type=pathlib.Path, default=None,
                         help="prepared kernel tree for the deep tier")
     parser.add_argument("--json", action="store_true", help="machine-readable output")
@@ -548,72 +673,95 @@ def main() -> int:
 
     try:
         root = repo_root(pathlib.Path.cwd())
-        package_dir = root / "sleepy-rc"
-        pkgbuild = package_dir / "PKGBUILD"
-        entries = pkgbuild_entries(pkgbuild)
+        selected = list(PACKAGES) if args.pkg == "all" else [args.pkg]
+        pkg_data = {pkg: load_pkgbuild(root / pkg / "PKGBUILD") for pkg in PACKAGES}
+        rc_entries_by_num = {
+            patch_num(e): pathlib.Path(e).name for e in pkg_data["sleepy-rc"]["patch_entries"]
+        }
+        rc_named = extract_named_ids(root / "sleepy-rc" / "PATCH_SOURCES.md")
+        if args.tree is not None and not (args.tree.resolve() / "Makefile").is_file():
+            raise EnvError(f"--tree {args.tree} does not contain a kernel Makefile")
     except EnvError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
 
     if not args.json:
-        print(f"verify: {len(entries)} patches, tier={args.tier}, root={root}\n")
+        counts = ", ".join(f"{p}={len(pkg_data[p]['patch_entries'])}" for p in selected)
+        print(f"verify: tier={args.tier}, root={root} ({counts})\n")
 
-    if args.tier in ("fast", "all"):
-        check_sources(package_dir, entries)
-        check_unique_numbers(package_dir, entries)
-        check_checksums(package_dir, entries, b2sum_sets(pkgbuild))
-        check_headers(package_dir, entries)
-        check_identifiers(package_dir, entries)
-        check_provenance(package_dir, package_dir / "PATCH_SOURCES.md", entries)
-        check_doc_claims(root, entries)
-        check_skills(root)
-        check_symlinks(package_dir, entries)
+    try:
+        if args.tier in ("fast", "all"):
+            for pkg in selected:
+                pdir = root / pkg
+                meta = pkg_data[pkg]
+                entries = meta["patch_entries"]
+                check_sources(pkg, pdir, entries)
+                check_unique_numbers(pkg, entries)
+                check_checksums(pkg, pdir, meta["sources"], meta["b2sums"])
+                check_headers(pkg, pdir, entries)
+                check_patch_syntax(pkg, pdir, entries)
+                check_identifiers(pkg, pdir, entries)
+                check_provenance(pkg, pdir, entries, rc_entries_by_num, rc_named)
+                check_doc_claims(pkg, pdir, entries, meta)
+                check_symlinks(pkg, pdir, entries)
+            check_skills(root)
 
-    if args.tier in ("series", "all"):
-        check_series(root)
+        if args.tier in ("series", "all"):
+            for pkg in selected:
+                check_series(root, pkg, root / pkg / "PKGBUILD", explicit_series=(args.tier == "series"))
 
-    if args.tier == "tools":
-        survey_tools()
+        if args.tier == "tools":
+            survey_tools()
 
-    if args.tier == "deep" or (args.tier == "all" and args.tree):
-        check_checkpatch(package_dir, entries, root)
-        check_coccinelle()
-        if args.tree:
-            check_sparse(args.tree.resolve(), root, entries)
-            check_warnings(args.tree.resolve(), root, entries)
-        else:
-            record("deep", "sparse", "SKIP", "no --tree given")
-            record("deep", "W=1 warnings", "SKIP", "no --tree given")
+        if args.tier in ("deep", "all"):
+            deep_pkg = infer_tree_package(args.tree, selected) if args.tree else selected[0]
+            deep_dir = root / deep_pkg
+            deep_entries = pkg_data[deep_pkg]["patch_entries"]
+            check_checkpatch(deep_pkg, deep_dir, deep_entries, args.tree.resolve() if args.tree else None)
+            check_coccinelle()
+            if args.tree:
+                resolved_tree = args.tree.resolve()
+                check_sparse(deep_pkg, resolved_tree, deep_dir, deep_entries)
+                check_warnings(deep_pkg, resolved_tree, deep_dir, deep_entries)
+            else:
+                record("deep", deep_pkg, "sparse", "SKIP", "no --tree given")
+                record("deep", deep_pkg, "W=1 warnings", "SKIP", "no --tree given")
+    except EnvError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
 
     if args.json:
         print(json.dumps(RESULTS, indent=2))
-    elif args.tier == "tools":
-        return 0  # survey_tools() prints its own report; nothing to summarise
-    else:
-        for tier in ("fast", "series", "deep"):
-            rows = [r for r in RESULTS if r["tier"] == tier]
-            if not rows:
-                continue
-            print(f"{tier}:")
-            for row in rows:
-                print(f"  {row['status']:<5}{row['check']:<28}{row['detail']}")
+        return 1 if any(r["status"] == "FAIL" for r in RESULTS) else 0
+    if args.tier == "tools":
+        return 0
+
+    for tier in ("fast", "series", "deep"):
+        rows = [r for r in RESULTS if r["tier"] == tier]
+        if not rows:
+            continue
+        print(f"{tier}:")
+        for row in rows:
+            print(f"  {row['status']:<6}{row['check']:<42}{row['detail']}")
 
     failed = [r for r in RESULTS if r["status"] == "FAIL"]
     warned = [r for r in RESULTS if r["status"] == "WARN"]
+    known = [r for r in RESULTS if r["status"] == "KNOWN"]
     skipped = [r for r in RESULTS if r["status"] == "SKIP"]
-    if not args.json:
-        print()
-        notes = []
-        if warned:
-            notes.append(f"{len(warned)} warning(s)")
-        if skipped:
-            notes.append(f"{len(skipped)} skipped (tool or input unavailable)")
-        if failed:
-            print(f"{len(failed)} check(s) FAILED" + (", " + ", ".join(notes) if notes else ""))
-        elif notes:
-            print("all required checks passed — " + ", ".join(notes))
-        else:
-            print("all checks passed")
+    print()
+    notes = []
+    if warned:
+        notes.append(f"{len(warned)} warning(s)")
+    if known:
+        notes.append(f"{len(known)} known-open (baselined)")
+    if skipped:
+        notes.append(f"{len(skipped)} skipped (tool or optional input unavailable)")
+    if failed:
+        print(f"{len(failed)} check(s) FAILED" + (", " + ", ".join(notes) if notes else ""))
+    elif notes:
+        print("all required checks passed — " + ", ".join(notes))
+    else:
+        print("all checks passed")
     return 1 if failed else 0
 
 

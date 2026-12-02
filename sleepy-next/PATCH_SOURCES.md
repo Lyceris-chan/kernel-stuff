@@ -2196,7 +2196,7 @@ new base's own form; none was removed from `source=()` without sign-off.
 | `1320` | The base's `amdgpu_kms.c` contains the fix in a newer form (`in_task()` branch and the `drm_WARN_ON_ONCE` rationale). |
 | `1355` | Reverse-applies cleanly; the base allocates no per-VM kernel BO for the page table. |
 | `9212` | The base's `amdgpu_kms.c` already carries the corrected `adev->gfx.disable_uq` / `adev->sdma.disable_uq` checks. |
-| `1199` | **Removed from `source=()`** — it applied but installed a *second* `dm_plane_inherit_flip_time()`; the base already defines it (3 occurrences in the base, 5 in the series tree). The build failed on the redefinition, which is the duplicate-insertion trap. The file is kept on disk for provenance. |
+| `1199` | **Removed from `source=()`** — it applied but installed a *second* `dm_plane_inherit_flip_time()`; the base already defines it (3 occurrences in the base, 5 in the series tree). The build failed on the redefinition, which is the duplicate-insertion trap. The file is kept under `retained/` for provenance and is not scanned as an active patch. |
 
 `1317` and `2044` remain the two long-standing inert skips.
 
@@ -2745,3 +2745,24 @@ Preview-relevant items:
 
 **181 listed / 161 applied** on `next-20261201`. The rc is **398/398** on
 `v7.3` with the same `1316` v3 and `2044` v8 updates.
+
+## Audit 2026-12-02 — preview holds and the AGY final pass
+
+No patch was added or removed. `next-20261202` was not published during the
+run, so the preview stays on `next-20261201`.
+
+- **PRT v2 (`0900`–`0909` + `9300`/`9301`) is not internally consistent.**
+  AGY found `9301`'s `bo_va->last_pt_update` / `merged` / `delay` regressions
+  and `9300`'s `unmap_bo_from_gpuvm()` skipping `amdgpu_vm_update_ctx_commit()`
+  on `!amdgpu_vm_ready(vm)`; five upstream Sashiko Highs remain. Keep
+  preview-only and HOLD.
+- **`1097` v1** has two High; the v2 three-part is not accepted (renaming,
+  design, Sashiko); no v3. HOLD.
+- **`1316` v3** High (shared) and **CAKE `2054`** (conditional) remain.
+- **salkim `9200`–`9242`:** mostly matches `origin/salkim-7.4`, but `9219`
+  passes `*fence` instead of `fence ? *fence : NULL`; 25/26 lack
+  `Signed-off-by` trailers; `9242` lacks the cherry-pick line. The 9219
+  difference needs a reviewed salkim revision, not a hand edit.
+- **Verification:** the 19 documented preview skips are `KNOWN` in
+  `verify.py`; an unexpected non-apply fails. `1199` is now under `retained/`;
+  docs read 181 patches / `2026.12.01-1`.

@@ -14,8 +14,7 @@ gotchas. Referenced from `SKILL.md`.
   lists](#4-amd-gfx--dri-devel-mailing-lists)
 - [4b. drm/amd work-items tracker: access workaround](#4b-drmamd-work-items-tracker-access-workaround)
 - [5. `sirlucjan`](#5-sirlucjan-third-party-performance-patches)
-- [6. `sirlucjan` NAP governor (not
-  firelzrd)](#6-sirlucjan-nap-governor-not-firelzrd)
+- [6. NAP governor (`firelzrd/nap`)](#6-nap-governor-firelzrdnap)
 - [Reaching gitlab.freedesktop.org without
   git](#reaching-gitlabfreedesktoporg-without-git-learned-2026-09-12)
 
@@ -46,17 +45,15 @@ gotchas. Referenced from `SKILL.md`.
   `https://git.kernel.org/pub/scm/linux/kernel/git/next/linux-next.git`
 - **Location**: `repos/linux-next`
 - **Fetch**: `cd repos/linux-next && git fetch origin`
-- **Before fetching (learned 2026-08-03):** the full `git fetch origin` of
-  linux-next is very slow (many branches, single HTTP connection). First check
-  whether a newer daily snapshot even exists — the tree publishes
-  `next-YYYYMMDD` tags on working days only:
+- **Before fetching:** the full `git fetch origin` of linux-next can be slow,
+  so query the **upstream URL** (not the local clone) for `next-YYYYMMDD` tags
+  and compare against the newest local `next-*` tag:
   ```bash
-  git ls-remote --tags repos/linux-next 'next-*' | awk -F/ '{print $NF}' | rg -v "\^{}" | sort -V | tail -1
+  git ls-remote --tags https://git.kernel.org/pub/scm/linux/kernel/git/next/linux-next.git 'next-*' | awk -F/ '{print $NF}' | rg -v '\^\{\}' | sort -V | tail -1
+  git -C repos/linux-next tag -l 'next-*' | sort -V | tail -1
   ```
-  If the latest tag is one you already have locally (compare against
-  `git -C repos/linux-next describe --tags master`), skip the fetch entirely —
-  there is no new content to sweep. Only fetch when a newer snapshot exists.
-  Note `next-*` tags skip weekends (08-01/08-02 were quiet on the 08-03 sweep).
+  If both match, skip fetching `linux-next`. Only fetch when a newer snapshot
+  tag exists upstream.
 - **Search Query**:
   ```bash
   git log --oneline --grep="gfx12\|navi48\|dcn4\|smu14\|amd_pstate\|MZEN4\|CPPC" origin/master
@@ -123,22 +120,19 @@ gotchas. Referenced from `SKILL.md`.
   reference a symbol another carried patch adds, renumber so that patch comes
   FIRST (1127→1128→1129 order). The definitive check is `prepare()`/`makepkg -o`
   applying the whole series in order.
-- **Per-message extraction gotchas (learned 2026-08-26):** thread.html message
-  links are `<LI><A HREF="NNNNN.html">subject` (bare 6-digit msgid, not
-  `msgNNNNN.html`) — rg with `-oE '<LI><A HREF="[0-9]+\.html">[^<]*'` to find
-  the ORIGINAL submission (replies quote the patch and break spacing). dri-devel
-  pages use U+00A0 nbsp for indentation (`.replace('&nbsp;','
-  ').replace('\xa0',' ')`) and may carry a trailing HTML attachment after the
-  `-- ` diff terminator (truncate there). QP-encoded mboxes: `git am <mbox>` on
-  a scratch worktree decodes natively, then cherry-pick.
-- **Tree-target triage — amdgpu_dm split (learned 2026-08-26):** a patch
-  touching `amdgpu_dm_connector.c` / `amdgpu_dm_freesync.c` targets the 7.3+
-  amdgpu_dm split; the same content on 7.2 lives in the MONOLITHIC
-  `amdgpu_dm.c`. Verify `git apply --check` against the right reference tree
-  (`repos/linux-next` for the PKGBUILD series, `repos/linux-next@<next-tag>` for
-  the sleepy-rc 7.3 preview — the wannabe worktree is gone) BEFORE deciding
-  applicability — "No such file" on `amdgpu_dm_connector.c` means the patch is
-  7.3-only.
+- **Per-message extraction gotchas:** `thread.html` message links use bare
+  msgid anchors (`<LI><A HREF="NNNNN.html">subject`) — search with
+  `rg -o '<LI><A HREF="[0-9]+\.html">[^<]*'` (`rg` has no `-E` flag) to find
+  the original submission (replies quote patches and corrupt whitespace).
+  `dri-devel` HTML pages use U+00A0 nbsp (decode to ASCII space) and may append
+  footer markup after `-- `. Prefer cloning/reading `repos/lore-*` mirrors and
+  extracting blob `m` (`git show <sha>:m`), normalizing any stripped trailing
+  newline so `git apply` accepts it.
+- **Tree-target triage — `amdgpu_dm` split:** verify `git apply --check`
+  against a detached worktree of the exact base ref you are targeting (`vX.Y`
+  for `sleepy-rc`, `next-YYYYMMDD` for `sleepy-next` — created under `repos/_*`,
+  never non-existent `@tag` paths). Missing `amdgpu_dm_connector.c` /
+  `amdgpu_dm_freesync.c` means the patch targets a newer split than the base.
 
 ### 4b. drm/amd work items tracker: access workaround
 
@@ -160,33 +154,24 @@ rule stands unless separately verified.)
 - **Repository**: `https://github.com/sirlucjan/kernel-patches.git`
 - **Location**: `repos/sirlucjan-kernel-patches`
 - **Fetch**: `cd repos/sirlucjan-kernel-patches && git pull`
-- **Audit**: Inspect the directory for the current line (for example `7.3-rc/`).
-  List it with `ls` and pick the highest version per branch — do not work from a
-  version list copied here, which goes stale every bump.
+- **Audit**: Inspect the branch matching `_major`.`_minor` from `sleepy-rc/PKGBUILD`
+  (for example `<major>.<minor>-rc/`). List it and pick the highest version per
+  branch — do not work from a copied version list here.
 - **Byte-check**: Verify `2000–2004` (block), `2100–2101` (MM) patches match
   source diffs.
 
-### 6. `sirlucjan` NAP governor (NOT firelzrd)
+### 6. NAP governor (`firelzrd/nap`)
 
-The NAP governor comes from sirlucjan, not firelzrd. **firelzrd's repo has no
-`nap-patches/` directory at all** — its `patches/` holds only `additions/`,
-`legacy/`, `stable/` and `testing/`, and is BORE-scheduler only. Do not look for
-NAP there.
-
-The newest NAP source is **`7.1/nap-patches/0001-7.1-nap-v0.5.0.patch`**; the
-`7.2` and `7.3-rc` branches ship **no** `nap-patches/` directory. The carried
-`2200-7.2-nap-v0.5.0.patch` is therefore at the newest available version — a
-sweep finding no `nap-patches/` under the current branch is reporting the
-normal state, not a missing fetch.
+The carried NAP CPUIdle governor (`2200-*`) tracks `https://github.com/firelzrd/nap`
+in `repos/firelzrd-nap` (not `sirlucjan` or the BORE tree). Compare the newest
+upstream release/commits against the carried `2200-*.patch` recorded in
+`sleepy-rc/PATCH_SOURCES.md` — never compare against a hardcoded version here:
 
 ```bash
-git -C repos/sirlucjan-kernel-patches pull
-find repos/sirlucjan-kernel-patches -maxdepth 3 -iname '*nap*' -type d
-ls repos/sirlucjan-kernel-patches/7.1/nap-patches/
+git -C repos/firelzrd-nap fetch --tags origin
+git -C repos/firelzrd-nap log -n 10 --oneline --decorate
+ls sleepy-rc/patches/2200-2299/
 ```
-
-Compare the version in the newest filename against the carried
-`2200-7.2-nap-v0.5.0.patch`.
 ---
 
 ## Reaching gitlab.freedesktop.org without git (learned 2026-09-12)
