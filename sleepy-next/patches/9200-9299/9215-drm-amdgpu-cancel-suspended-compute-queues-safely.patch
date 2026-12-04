@@ -26,7 +26,7 @@ index 0ae6e990c310..04cd05c62515 100644
  	uint32_t xcc_mask, xcc_id = 0, xcp_id = 0;
  
  	if (xcp) {
-@@ -2588,12 +2589,18 @@
+@@ -2588,4 +2588,9 @@
  	}
  
  	guard(mutex)(&adev->gfx.mec.reset_mutex);
@@ -36,15 +36,21 @@ index 0ae6e990c310..04cd05c62515 100644
 +			return 0;
 +	}
  	/* stop the drm schedulers for all compute queues */
- 	amdgpu_gfx_reset_stop_compute_scheds(adev, ring);
- 	/* suspend all will determine which queues are hung.
- 	 * reset detect will return the array of bad queue doorbells
- 	 */
+@@ -2597,4 +2603,5 @@
  	r = amdgpu_mes_suspend(adev, xcc_id);
 +	suspended = !r && amdgpu_mes_suspend_resume_all_supported(adev);
- 	/* if suspend all success, it should no hang queue */
- 	if (!r) {
- 		dev_dbg(adev->dev, "Suspend all succeeds. xcc_id %d\n", xcc_id);
+ 	dev_dbg(adev->dev, "Suspend all returns %d. xcc_id %d\n", r, xcc_id);
+ 
+ 	if (!amdgpu_gpu_recovery)
+@@ -2627,6 +2634,7 @@
+ 	}
+ 	if (uq) {
+-		r = mes_userq_reset(uq);
++		/* A suspended queue only needs removal before other gangs resume. */
++		r = suspended ? mes_userq_cancel(uq) : mes_userq_reset(uq);
+ 		if (r)
+ 			goto out;
+ 	}
 @@ -2682,7 +2689,9 @@
  
  out:

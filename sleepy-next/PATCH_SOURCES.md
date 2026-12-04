@@ -15,11 +15,11 @@ moved, so the full ledger is not duplicated here.
 
 | | |
 |---|---|
-| Snapshot | `next-20261202`, commit `799dd9365531` (tag object `368dbf53b0d2`) |
-| Source | `https://git.kernel.org/pub/scm/linux/kernel/git/next/linux-next.git/snapshot/next-20261202.tar.gz` |
+| Snapshot | `next-20261204`, commit `29beb21c21ad` (tag object `43e43ba26bd6`) |
+| Source | `https://git.kernel.org/pub/scm/linux/kernel/git/next/linux-next.git/snapshot/next-20261204.tar.gz` |
 | Snapshot tree `Makefile` | `7.4.0-rc5` — the base release, **deliberately not used in the release name** |
-| Kernel release | `2026.12.02-1-sleepy-next` |
-| Package | `linux-sleepy-next-2026.12.02-1` |
+| Kernel release | `2026.12.04-1-sleepy-next` |
+| Package | `linux-sleepy-next-2026.12.04-1` |
 
 ### Versioning: the snapshot date, not the base rc
 
@@ -2875,10 +2875,11 @@ these fence paths and must not be stacked on PRT.
 
 ### Series state
 
-`audit_series.py`: **182 listed / 163 applied** on `next-20261202`; the same
-19 documented skips remain. The build's `prepare()` uses `-F2` and skips
-**20**, so it applies **162** (`2318` is the extra skip; it applies to GNU
-`patch` without fuzz). The rc remains **398/398** on `v7.3`.
+`audit_series.py`: **185 listed / 162 applied** on `next-20261204`; the 23
+documented skips are the nineteen pre-existing ones plus `1081`, `1095`,
+`1096` and `2079` (newly absorbed). The build's `prepare()` uses `-F2` and
+skips **24**, so it applies **161** (`2318` is the extra skip; it applies to
+GNU `patch` without fuzz). The rc is **400/400** on `v7.3`.
 
 ## Bump 2026-12-02 — `next-20261202`; CAST `2102` rebased
 
@@ -2897,3 +2898,79 @@ the new preview base. `_srctag` moves and `pkgrel` resets to 1 (release
   series audit both pass; no patch was dropped.
 - The 19 documented skips are unchanged; `prepare()` still applies 162 of 182
   (`2318` is the `-F2`-only extra skip).
+
+## Bump 2026-12-04 — `next-20261204`; pstate `1244`/`1245`; `9215`/`9218` rebased
+
+`next-20261204` (tag object `43e43ba26bd6`, peeled commit `29beb21c21ad`) is
+the new preview base. `_srctag` moves and `pkgrel` resets to 1 (release
+`2026.12.04-1`). The snapshot `Makefile` still names `7.4.0-rc5`.
+
+### Newly absorbed by this snapshot (still listed, skipped by prepare())
+
+| Patch | What absorbed it |
+|---|---|
+| `1081` | `drm/amdgpu: allow dispatch tunneling on GFX12` is in the base |
+| `1095` | userptr bo_va unlink under `notifier_lock` is in the base |
+| `1096` | reject userptr BOs at address zero is in the base |
+| `2079` | r8169 RxOverflow clear is in the base (commit `9d71a9bfd9cb`) |
+
+All four applied on `next-20261202` and now report `Skipping patch`. The
+series lists **185** entries; `audit_series.py` reports **162 applied / 23
+skipped**, and `prepare()` applies 161 of 185 (`2318` again applies without
+fuzz but is skipped by the `-F2` dry-run).
+
+### Rebased for this base
+
+- **`9215`** — rebased over the base's `dev_dbg()` and
+  `if (!amdgpu_gpu_recovery)` additions, and the missing upstream hunk
+  (`suspended ? mes_userq_cancel(uq) : mes_userq_reset(uq)`) was restored.
+  That makes `suspended` live again instead of an unused set variable.
+- **`9218`** — adapted to the base's `amdgpu_vm_pt_clear()` API
+  (`value` out-parameter, five-argument `update()`), preserving the
+  commit-even-on-error semantics.
+
+### Updated to the latest postings
+
+| Patch | Revision |
+|---|---|
+| `1190` | v2 `<20261118-frl-polling-wq-teardown-v2-1-957e61c0b698@protonmail.com>` — the work function stays static; `INIT_DELAYED_WORK` moves to `amdgpu_dm_init()` |
+| `1193` | v2 `-2-` — adds the `hdmi_frl_status_polling_wq` NULL guard |
+| `1317` | v5 `<20261111044910.333192-1-arunpravin.paneerselvam@amd.com>`; it now skips because the base already carries the v5 two-pass guard |
+| `2806` | v2 `<20261104-swap-fixes-v2-1-204be064be5b@tencent.com>` — adds the missing `zswap_invalidate()`; adapted to the CAST block (`lru_cast_evict_cpu()`) |
+
+`1198`'s driver hunk is already the v2 content; the rc carries the v2 driver
+hunk without the KUnit test file, whose host file differs on `v7.3`.
+
+### New adaptation
+
+- **`9310`** — own patch: `amdgpu_trap.c` (new in this base) still calls
+  `amdgpu_vm_bo_map/update/unmap()` with the device pointer, but the PRT
+  explicit-sync series changed them to take `struct amdgpu_vm_update_ctx`.
+  The patch wraps the trap TBA/TMA map and unmap in a context and follows the
+  `amdgpu_gem_va_update_vm()` order (commit the mapping, update the BO's PTEs,
+  clear freed mappings after an unmap, update PDEs).
+
+### Newly adopted
+
+- **`1244`/`1245`** — two amd-pstate fixes from linux-pm 2026-12-03; see the
+  rc ledger rows. Added to both packages after `1243`.
+
+### Sweep findings (2026-12-04)
+
+- **Work items `#6243`/`#6232`** (RDNA4 HDMI VRR lost on native HDMI with a
+  v1/v2 AMD VSDB) are already covered: `1163`/`1164` keep
+  `freesync_capable` when `display_info.hdmi.vrr_cap.supported` is set, the
+  same guard CachyOS/linux PR #23 adds. No action.
+- **Work item `#5949`** (SMU 14.0.3 `EnableAudioStutterWA`) has a new
+  attachment from Kenneth Feng (AMD), but the GitLab upload is login-gated
+  (404 anonymous / 302 sign-in), so it is not adoptable without provenance.
+- **`#5294`** (RDNA4 GFXOFF ring hangs), **`#6213`** (1–3 s black screens) and
+  **`#6239`** (VRAM-full `-ENOMEM`) are watched; no patch posted.
+- **Salkim** — the new SVM eviction fixes on `salkim-7.3`/`salkim-7.4`
+  (2026-11-23, six commits) were not adopted: they assume salkim's VM-update
+  design, which the PRT hybrid deliberately rejects. No newer revisions of the
+  carried `92xx` patch bodies.
+- **CAST / NAP** — no new release (CAST v0.3.0, NAP v0.6.6 remain newest).
+- **Reverts** — no upstream revert targets a carried patch.
+- **Phoronix** — nothing new applies to this hardware; the SR-IOV host-driver
+  series and the Zen 6 VMScape item are out of scope.

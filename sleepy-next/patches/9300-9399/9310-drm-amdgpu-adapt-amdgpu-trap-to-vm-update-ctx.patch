@@ -1,0 +1,130 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Sleepy <sleepy@localhost>
+Date: Fri, 4 Dec 2026 20:00:00 +0000
+Subject: drm/amdgpu: adapt amdgpu_trap.c to the VM update context
+
+The PRT explicit-sync series changes amdgpu_vm_bo_map(),
+amdgpu_vm_bo_update() and amdgpu_vm_bo_unmap() to take an
+amdgpu_vm_update_ctx. The base's new amdgpu_trap.c (added by
+606605c60789, "drm/amdgpu: Add CWSR and second-level trap handler
+infrastructure") still passes the device pointer, so the preview does
+not compile.
+
+Wrap the trap-region map and unmap in a VM update context and use the
+same order as amdgpu_gem_va_update_vm(): commit the pending mapping
+before updating the BO's page tables, clear freed mappings after
+committing an unmap, and update the page directories once.
+
+Signed-off-by: Sleepy <sleepy@localhost>
+Assisted-by: Claude <noreply@anthropic.com>
+---
+ drivers/gpu/drm/amd/amdgpu/amdgpu_trap.c | 51 +++++++++++++++++++++++++++++--
+ 1 file changed, 48 insertions(+), 3 deletions(-)
+
+diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_trap.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_trap.c
+--- a/drivers/gpu/drm/amd/amdgpu/amdgpu_trap.c
++++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_trap.c
+@@ -308,6 +308,7 @@
+ 				  enum amdgpu_trap_region region)
+ {
+ 	u64 cwsr_addr, va_flags, va;
++	struct amdgpu_vm_update_ctx update_ctx;
+ 	struct amdgpu_bo_va **bo_va;
+ 	struct amdgpu_bo *bo;
+ 	u32 size;
+@@ -337,26 +338,46 @@
+ 	if (!*bo_va)
+ 		return -ENOMEM;
+ 
++	amdgpu_vm_update_ctx_init(&update_ctx, adev, vm);
++
+ 	va &= AMDGPU_GMC_HOLE_MASK;
+-	r = amdgpu_vm_bo_map(adev, *bo_va, va, 0, size, va_flags);
++	r = amdgpu_vm_bo_map(&update_ctx, *bo_va, va, 0, size, va_flags);
+ 	if (r) {
+ 		dev_err(adev->dev, "failed to do bo map of %s region, err=%d\n",
+ 			(region == AMDGPU_TRAP_TBA ? "tba" : "tma"), r);
++		amdgpu_vm_update_ctx_rollback(&update_ctx);
++		amdgpu_vm_update_ctx_fini(&update_ctx);
+ 		amdgpu_vm_bo_del(adev, *bo_va);
+ 		*bo_va = NULL;
+ 		return r;
+ 	}
+ 
+-	r = amdgpu_vm_bo_update(adev, *bo_va, false);
++	amdgpu_vm_update_ctx_commit(&update_ctx);
++
++	r = amdgpu_vm_bo_update(&update_ctx, *bo_va, false);
+ 	if (r) {
+ 		dev_err(adev->dev,
+ 			"failed to do page table update of %s region, err=%d\n",
+ 			(region == AMDGPU_TRAP_TBA ? "tba" : "tma"), r);
++		amdgpu_vm_update_ctx_fini(&update_ctx);
+ 		amdgpu_vm_bo_del(adev, *bo_va);
+ 		*bo_va = NULL;
+ 		return r;
+ 	}
+ 
++	r = amdgpu_vm_update_pdes(adev, vm, false);
++	if (r) {
++		dev_err(adev->dev,
++			"failed to update page directories for %s region, err=%d\n",
++			(region == AMDGPU_TRAP_TBA ? "tba" : "tma"), r);
++		amdgpu_vm_update_ctx_fini(&update_ctx);
++		amdgpu_vm_bo_del(adev, *bo_va);
++		*bo_va = NULL;
++		return r;
++	}
++
++	amdgpu_vm_update_ctx_fini(&update_ctx);
++
+ 	if (region == AMDGPU_TRAP_TBA)
+ 		cwsr->tba_gpu_va_addr = va;
+ 	else
+@@ -369,6 +390,8 @@
+ 				    struct amdgpu_trap_obj *cwsr,
+ 				    enum amdgpu_trap_region region)
+ {
++	struct amdgpu_vm_update_ctx update_ctx;
++	struct amdgpu_vm *vm;
+ 	struct amdgpu_bo_va **bo_va;
+ 	u64 va;
+ 	int r;
+@@ -384,14 +407,36 @@
+ 		va = cwsr->tma_gpu_va_addr;
+ 	}
+ 
+-	r = amdgpu_vm_bo_unmap(adev, *bo_va, va);
++	if (!*bo_va)
++		return -EINVAL;
++
++	vm = (*bo_va)->base.vm;
++	amdgpu_vm_update_ctx_init(&update_ctx, adev, vm);
++
++	r = amdgpu_vm_bo_unmap(&update_ctx, *bo_va, va);
+ 	if (r) {
+ 		dev_err(adev->dev,
+ 			"failed to do bo_unmap on CWSR trap handler, err=%d\n",
+ 			r);
++		amdgpu_vm_update_ctx_rollback(&update_ctx);
++		amdgpu_vm_update_ctx_fini(&update_ctx);
+ 		return r;
+ 	}
+ 
++	amdgpu_vm_update_ctx_commit(&update_ctx);
++
++	r = amdgpu_vm_clear_freed(&update_ctx, &vm->last_update);
++	if (!r)
++		r = amdgpu_vm_update_pdes(adev, vm, false);
++	if (r) {
++		dev_err(adev->dev,
++			"failed to clear CWSR trap handler mapping, err=%d\n", r);
++		amdgpu_vm_update_ctx_fini(&update_ctx);
++		return r;
++	}
++
++	amdgpu_vm_update_ctx_fini(&update_ctx);
++
+ 	amdgpu_vm_bo_del(adev, *bo_va);
+ 	*bo_va = NULL;
+ 

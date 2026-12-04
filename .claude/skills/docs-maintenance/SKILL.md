@@ -32,7 +32,11 @@ or writing commit messages:
   and sweep verdicts ("already in `<base>`", "duplicate of existing", "deferred").
 - Update `README.md` and `GUIDE.md` counts, versions, hardware behavior, and
   compact range tables in both packages — read those files directly instead of
-  copying numbers from memory. Keep `Highlights` flat (do not re-introduce an
+  copying numbers from memory. Re-derive patch counts independently for **each**
+  package: count `patches/**/*.patch` files and the `source=()` entries, and do
+  not copy a previous total or the other package's count. A `PKGBUILD` also
+  matches its own `patches/*.patch` symlink loop, so exclude that string when
+  counting entries. Keep `Highlights` flat (do not re-introduce an
   "Over vanilla Linux" / "Over stock CachyOS" subsection).
 
 ## 2. Commit format and execution

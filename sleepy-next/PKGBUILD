@@ -182,7 +182,7 @@ pkgbase="linux-$_pkgsuffix"
 # snapshot DATE rather than by whichever mainline rc it happened to be cut
 # from. `_srctag` is defined first because pkgver is derived from it — a bump
 # that moves the tag but not the version is not possible.
-_srctag=next-20261202
+_srctag=next-20261204
 _srcname=${_srctag}
 _snapdate=${_srctag#next-}                                            # 20261202
 # Dotted (2026.10.09), and that is NOT cosmetic. Both tools that consume the
@@ -280,7 +280,7 @@ _nv_ver=610.43.02
 _nv_pkg="NVIDIA-Linux-x86_64-${_nv_ver}"
 _nv_open_pkg="NVIDIA-kernel-module-source-${_nv_ver}"
 source=(
-  "https://git.kernel.org/pub/scm/linux/kernel/git/next/linux-next.git/snapshot/next-20261202.tar.gz"
+  "https://git.kernel.org/pub/scm/linux/kernel/git/next/linux-next.git/snapshot/next-20261204.tar.gz"
   "config"
   "patches/0001-0049/0001-drm-amd-pm-Fix-typo-in-smu_v14_0_set_irq_state.patch"
   "patches/0001-0049/0002-drm-amd-pm-Fix-memory-leaks-in-smu_v14_0_fini_smc_ta.patch"
@@ -356,6 +356,8 @@ source=(
   "patches/1200-1299/1241-cpufreq-amd-pstate-fix-unit-mismatch-in-amd_pstate_init_freq.patch"
   "patches/1200-1299/1242-cpufreq-amd-pstate-require-exact-mode-string-match.patch"
   "patches/1200-1299/1243-cpufreq-amd-pstate-snapshot-policy-limits-in-update-min-max.patch"
+  "patches/1200-1299/1244-cpufreq-amd-pstate-do-not-cache-bios-min-perf-from-populated-cppc-req.patch"
+  "patches/1200-1299/1245-cpufreq-amd-pstate-drop-refresh-frequency-limits-from-set-boost.patch"
   "patches/1300-1399/1302-drm-amdkfd-back-off-SVM-restore-work-retry.patch"
   "patches/1300-1399/1303-drm-amdkfd-downgrade-mmap-lock-in-SVM-restore-work.patch"
   "patches/1300-1399/1305-drm-amdgpu-gfx12-use-longer-quantums-for-high-priority-kernel-queues.patch"
@@ -480,6 +482,7 @@ source=(
   "patches/9200-9299/9243-drm-amdgpu-wait-for-tlb-invalidation-before-userq-restore.patch"
   "patches/9300-9399/9300-drm-amdgpu-fix-vm-update-context-rollback-and-bookkeeping.patch"
   "patches/9300-9399/9301-drm-amdgpu-fix-va2-ioctl-and-input-fence-error-handling.patch"
+  "patches/9300-9399/9310-drm-amdgpu-adapt-amdgpu-trap-to-vm-update-ctx.patch"
   # 1008/1012/1013/1014/1017 (amdgpu TLB-invalidation rework) are excluded from the
   # preview package only: 1008 no longer applies to this snapshot while 1012/1013 do,
   # and 1012/1013 consume the tlb_inv_num_dw member and amdgpu_emit_tlb_inv() helper
@@ -1181,7 +1184,7 @@ for _p in "${pkgname[@]}"; do
     }"
 done
 
-b2sums=('fc7ca4e146c97c07faaad8026416b1adcc164b4f0ca6128bab1e2baab5e8c9ca3c2c0b5c9fd2118bf942e343a1e2f315e75fd106917f0c72621bca6cbbdb95f8'
+b2sums=('d1e94ff6de2905904f2090142904fb1244aa0fbff0b3cc34f913a889f7cc4369e25533806d684b87674e00d9dfede8684bcf7a4cb96107fd2811c0b8d831d05d'
         '7517360503c9da93f405b810c81a7f1f2c8ca21a704f8251f62c400723f99bd9c14b8cb851c8f36663f412f9865cde759a3a10313e605e6172322bdfa12f6f38'
         'ff25ac7c89880886b454064ba57bd1196fb747cb80c7663d7981006cc603151aee075ebe1b49b1a92866ad2a212d1e599ce622f63bfd140ad64d37b463c17aad'
         '0806d7b3b8e4e9044c14843fc53255ff92b12aaf3b8e0d0490bbf6266aaa6b01872476ce34a65c5b694cda9a1d82e84a38df16dbb9c798ae9aa6d1c9097b32aa'
@@ -1234,10 +1237,10 @@ b2sums=('fc7ca4e146c97c07faaad8026416b1adcc164b4f0ca6128bab1e2baab5e8c9ca3c2c0b5
         '7f6663f02a307a150c99b873158118ea02da6c2579bfef1eb4b08d808c67b836ed62e3d0fc7ac6530a42bfd38ec051923c7b0ff1922d1805c565817ea26b7c80'
         '83f8d13dde49fe7e09d3e68a72a0569cd4f67a698c52a2db0ebc29717a21d4b13d24e4cdb0bb14602ecf5a34f644c5d08e75bbcea34a564a1a5ccdf6b0b106fb'
         'ba7b50edd5a4689e19bac307ddfe8054129f1646150a87cb443daa6dcabb0c22c4c41d3e0b791d3fbc81fadd630a7c59b506382705e7b9108915a885dafd2a6d'
-        '445b4d8708476004bc7fc13e0d2611b7291240c1d616778a876c413e65eb4cb3308a26ab744fd1a0a4328c8b0d46f466c9e8ee655840dc79f82121cfb0231e8b'
+        'f96d9e2eb8f6696859f973f626ea21da574f0efaae7e287c5da76f6aea5da49757d09c6eb004dcca957cb91fa7d915036f7c0801afe4cdc27121730f234ceb94'
         '8653b81cce63d0b29f66d0a91fba62fba189165464c6ca1aae27f2d5cf153a20b4a8045cbd39d1558cc3f3ff30e700f0dff8adb454091a2bd9f6c522cb7bc278'
         '23fcd1a641a0524862138fbf57df64bed11e83d0d7c0a6e1cf9cae678d83d462942d4a6d2da02c755fc2a4b3cc3c70e457e71333548b7490403d33716d62b9a3'
-        '46a531b809ee6c93ceec1cf467799c27330e9f37b4253da597e3a02cc9906bef13ca06bc6da30b2ec9b5407a9d0a49b424c4f1db7e7b7816195cb9a135362e07'
+        '5d57daa6213951b0c373ed28be9af1a37d0de33763b88b8a8bbe05bc18c64e72818e4bcbb5054bf94af6d8064ac6646806ac7ca81b82b388bdb9816f0cee5442'
         '4cb58c71e54ac53f58ebfae72a592c0dbd55759a25e8b8dff1aadecd1f13c6c6689098e2c6c6889f2a3db24aca8deabdb2ce50a91b3a73fbd2a50b404818ec57'
         '0ac0922d5b1df28492d10caaaa38dffdbab8db88d862c5aafd359d10928002cba0d9e300bb77be1a02de0653666b4b8999d08e93c0cf2d089a8f9fecd35de0d6'
         '443d1842859cc9a8d5bbaf303a3d8bb181ab145c30069d2b82248634d18f1f24a3598ed6226b876fe952e33bb0dfcbaa30461af7ccfe51591411e854eec851ec'
@@ -1254,12 +1257,14 @@ b2sums=('fc7ca4e146c97c07faaad8026416b1adcc164b4f0ca6128bab1e2baab5e8c9ca3c2c0b5
         'e626da996fd981ae196670c9111bb14fa2963e550a38ff1261d91b711a024dedb67453f9955c0cf0a29bd9dc4db9326a2bcb31f26bf0312d3ad1fb41ce1a16a5'
         '030d7d5bb9e7b8e75076c1e835ad27baa9bcf1f14c2d4a1d93f8270ffd0fe84d5d517f0ac31617cf6fa149aafac940e63341d5d38c8e4ef12993790e2ec4ef9a'
         '36eb033e3be7159a42e963bba4037a719d2c2e18f6f43edfc39bff8ca85dccdb8e5eab9f38659d05347cffa51a9346605104b5ba2c0cc07683987a52b2ea10e1'
+        '1e52146da1416d701e8a97724b31c7cbeb5e933189fe3c9bce74b643458cb0ca67113028d77cb8630fecdcd862027251587c50767c25f92020428e5f923e07af'
+        '79f7e9c4eda6eef9c1ee52fe2d69e9b662bce6b9ffe234727deacf5b935e4ccc74c7ab67210dadaaef6f978539775233b18a621f6e154164cc5fedd255c42fc0'
         'a428c321e1bae5846b16addfe48b4c4449fe03f5bc1a5d30fd8810bd2c60241f1862af6096bf8d023b40a7a1e6a4a805fe42cdf68969e3742a0965cda78cd83f'
         'ebc1dfea60a624abcfa5ccecaa563a5086989066e87ba4df378d1289d90487943ae12444b3be0c46bf725968ab3df18f0e1dd36d8bd15e328c9d02077070b8f3'
         '457fc6479993df3898a11b2083328ee8397d9dcbd6a5a4b2eb67e2b5adc4ce5045bfde6aed883432303326b86ba4bab49315148a4c21c5e78ece97e09f13e443'
         '19c4a2368507ea7002c1bbd795c8395598b96770e5338771c1b67de9d99a7fb50f9ccc531005c6ce727b7baf74910b5f6f310c27ac9208b77da20537351463be'
         '2a046ef0daf0a8b5bff320d79465497ab90ba37286b19e5849fd4c46f0c61a328d9fbf90e09dfdb288c2167691e9fe45a97470709838c45808fec6021cbbf752'
-        'e07675f520392e8b108f40e87f93f823cf8999ae4869370f3c810c7fd8aa90220d749c47465933e9c0eb7010caca1d00094143a5aed1bf90bea2494bc6d72692'
+        '9d2eeb683f48e886dfb90dff3c77276c45460818359038eae441775982f4ca8f8ecd55bcf96d5833f42573fc0b12130e8375b4f0e8444241a143398224186729'
         'f7380a26e828fba6fb8c066d9eff2647f908da5db2625819feabe056969f0705a0775c9b6e7e91793d9dd7a0ce50f54e4ed3218ebd9e8157e733b1c0db1bfe06'
         '91ad065351cef207dd1a38ed9f7d8de881b6a5cf419e71ec16f31b66404c709fa27df34af0b77d1845175e8d488fd2aaba1273d8eaee6edd462d550eb74b70eb'
         'dd0fe9285eebc7f74ffc55686f0b1a425f668fce01c95c3fbf47e81af4fd35b211d15a5b5b539ac29ea2f0932bba29be209a467684c552476ab6d5a227192be3'
@@ -1351,9 +1356,9 @@ b2sums=('fc7ca4e146c97c07faaad8026416b1adcc164b4f0ca6128bab1e2baab5e8c9ca3c2c0b5
         'b449b79ad4d5b78c66456b4df5da22c7d2ab944c79223ee56d1c1dd8628f47bb7d077b198033e018349c05cbebb23e689dff783e561dc3cfc5e609ea66b0cc18'
         'e8dbef6185447af9f206be73a1673f1aa4899ba710eefe950564815dfc3f3e85fb0aeaca45e1f11b604b43070700b18665b2883b3583b367874f6f109043f29b'
         '053101f909dce5263b8dce8ed67bc1acaef2d1c5617d09247cbebc60064cef615f15bdeab9ef68143ae29650b2be2f473cf871570f7c21cebd5f0634f71f0383'
-        '4d1c151e7cb33cfcd1aeb1d08c3bb09beb3a77d9dbe36b9f0c2853b51205e76b05ee8dd377d31ce3230d3f9e87da71a0615fdb8c21d677e9fa394701772a05fb'
+        '582160ef93673c4090d3d038d3ab0282dab99ae929633bea309d33913c9900fe46d4d6397c47e50bc1a1cc8d69149f97f21c592c74856c98e6636096f4d9c782'
         '9dfa4ad765ff527866b6dc488f4e057c7604db7fa5e84066527f6bdd48094cb6da6af85f1bb8027c8ea1352881531d2ac819650925294fd6c64ca9fe3e032bd3'
-        'd36652b2d727db8412ca545b308a0d675cca638e8395898f5021e3f1b277f086f021d2e4f2fb718d4cc5779608007ee598bb0694317ef8cd206ea01ed2b363a4'
+        '5daa31cd7036c152039b34943814ee24cc6527b0f41f8257ddd591635d36a4b8bd22c5289485b54d5a6969899cc48d9a295529af31f1e7824d6967118d550857'
         '8bff93e149048a04f71e73daa13e2796b493681784235ca0f7af30c5a9ebca16ca3e25d74098f27d46d5f363c87cce893e5cdaab0b1c15a50cfb56be4c73c9d1'
         '1815815678413fd113ec72d2cf6192bb4b45a56a347c6643952d06d3ff7cd4414b8953634f1cb4b92665acca1fd82c43563d10b427a1308bdef5112c93cc6993'
         'bb4e13b164404b5c02cfda4c3d0b2690b5fa73adce5b2d84f52dbb8ada82f5ffcbe0978b688d5f43819e4667cab61c4d606ce7438f4ff809f0a1e826bf84138f'
@@ -1365,6 +1370,7 @@ b2sums=('fc7ca4e146c97c07faaad8026416b1adcc164b4f0ca6128bab1e2baab5e8c9ca3c2c0b5
         '8269d3e3c7c916e8fb788da55f0fd36afb2ee69dd5fe57c2aa66a5670c76ce2531c7168de87e7a4c3116a2832f7617d58bb3056962fdd16b30602976aac80f49'
         '91b8608d154a50cb3cbc36297b7546bff87d1bcee11c1dc58460d6a674813968587d2fc219d9fa21f8c9c7f1e7e1d60b5cfe69f60bf447fe9466714a05c352db'
         '87b4342c17f160ab5368704713a464033ea0eb79716d306da39c97f8f69d0bf740e5a4ffcd9bf24dba879119f91822b8cbdb31f9c6716579f9b0ade2a5745811'
+        'deb391de9ab75968defb33a3ab9e3c2aed330a605401eed4daf31895f50fafe9a45c54e5007d11eeac5f79ae7c2b3f4c54c872bd2924f109bbb513b5e4019382'
         '9b95b584d6a85f5617bee5ce989018501ac631d3abe64e8380cfe9c37bc537ffb9e4ee87324a749179ca2ec5141fd3d2e18e9f76eb1c838697a79e2a76d46997')
 
 if [ "$_use_kernel_org_llvm" = "yes" ]; then

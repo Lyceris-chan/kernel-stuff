@@ -81,19 +81,20 @@ index c4c739404084..9bd24bd3302f 100644
 @@ -396,7 +396,7 @@ int amdgpu_vm_pt_clear(struct amdgpu_device *adev, struct amdgpu_vm *vm,
  	struct amdgpu_bo *bo = &vmbo->bo;
  	unsigned int entries;
- 	uint64_t flags;
+ 	uint64_t value = 0, flags = 0;
 -	int r, idx;
 +	int r, ret, idx;
- 
+
  	/* Figure out our place in the hierarchy */
  	if (ancestor->parent) {
-@@ -432,10 +432,10 @@ int amdgpu_vm_pt_clear(struct amdgpu_device *adev, struct amdgpu_vm *vm,
- 
- 	flags = amdgpu_vm_pt_clear_flags(adev, vm, level);
- 	r = vm->update_funcs->update(&params, vmbo, 0, 0, entries, 0, flags);
+@@ -432,11 +432,11 @@ int amdgpu_vm_pt_clear(struct amdgpu_device *adev, struct amdgpu_vm *vm,
+
+ 	amdgpu_vm_pt_clear_flags(adev, vm, level, &value, &flags);
+ 	r = vm->update_funcs->update(&params, vmbo, 0, 0, entries, value,
+ 				     flags);
 -	if (r)
 -		goto exit;
- 
+
 -	r = vm->update_funcs->commit(&params, &vm->last_update);
 +	ret = vm->update_funcs->commit(&params, &vm->last_update);
 +	if (!r)

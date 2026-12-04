@@ -1,0 +1,46 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Farrukh Seyer Hasan <farrukh13hasan31@gmail.com>
+Date: Thu, 3 Dec 2026 18:37:57 +0530
+Subject: cpufreq/amd-pstate: Do not cache bios_min_perf from populated CPPC_REQ
+
+Since commit 0e850278016e ("cpufreq/amd-pstate: Remove the defensive
+check for bios_min_perf"), msr_init_perf() unconditionally reads
+MIN_PERF from MSR_AMD_CPPC_REQ into perf.bios_min_perf.
+
+That assumes MSR_AMD_CPPC_REQ only holds a BIOS-configured minimum on
+boot, which breaks on warm reboots or crashes because amd-pstate does
+not reset the MSR on reboot. On a Ryzen 7 4800H, warm rebooting after
+running performance policy leaves MAX_PERF and MIN_PERF at nominal_perf
+in MSR_AMD_CPPC_REQ, so msr_init_perf() treats the stale MIN_PERF as a
+BIOS minimum and amd_pstate_verify() sets policy->min to nominal_freq
+(2901000 kHz) instead of lowest_nonlinear_freq.
+
+Only cache perf.bios_min_perf when MAX_PERF and DES_PERF are both zero
+in MSR_AMD_CPPC_REQ. Checking only those fields instead of the whole
+register rejects stale limits from previous boots while still accepting
+firmware that sets a default EPP alongside the BIOS min option.
+
+Fixes: 0e850278016e ("cpufreq/amd-pstate: Remove the defensive check for bios_min_perf")
+Signed-off-by: Farrukh Seyer Hasan <farrukh13hasan31@gmail.com>
+
+---
+ drivers/cpufreq/amd-pstate.c | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/cpufreq/amd-pstate.c b/drivers/cpufreq/amd-pstate.c
+index 4bedfbfc18b6..69bfeb923a53 100644
+--- a/drivers/cpufreq/amd-pstate.c
++++ b/drivers/cpufreq/amd-pstate.c
+@@ -533,7 +533,8 @@ static int msr_init_perf(struct amd_cpudata *cpudata)
+ 	perf.nominal_perf = FIELD_GET(AMD_CPPC_NOMINAL_PERF_MASK, cap1);
+ 	perf.lowest_nonlinear_perf = FIELD_GET(AMD_CPPC_LOWNONLIN_PERF_MASK, cap1);
+ 	perf.lowest_perf = FIELD_GET(AMD_CPPC_LOWEST_PERF_MASK, cap1);
+-	perf.bios_min_perf = FIELD_GET(AMD_CPPC_MIN_PERF_MASK, cppc_req);
++	if (!(cppc_req & (AMD_CPPC_MAX_PERF_MASK | AMD_CPPC_DES_PERF_MASK)))
++		perf.bios_min_perf = FIELD_GET(AMD_CPPC_MIN_PERF_MASK, cppc_req);
+ 	WRITE_ONCE(cpudata->perf, perf);
+ 	WRITE_ONCE(cpudata->prefcore_ranking, FIELD_GET(AMD_CPPC_HIGHEST_PERF_MASK, cap1));
+ 	WRITE_ONCE(cpudata->floor_perf_cnt, FIELD_GET(AMD_CPPC_FLOOR_PERF_CNT_MASK, cap1));
+-- 
+2.56.1
+

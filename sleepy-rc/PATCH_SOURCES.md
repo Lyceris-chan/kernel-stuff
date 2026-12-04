@@ -3,7 +3,7 @@
 Provenance for every patch in `source=()` of `sleepy-rc/PKGBUILD`.
 
 - **Base:** Linux `v7.3`
-- **Series:** 398 patches
+- **Series:** 400 patches
 - **Companion documents:** `../CHANGELOG.md` records what changed in each
   release. `../LESSONS.md` records the traps. The authoritative range-to-source
   table is in the `patch-audit` skill.
@@ -11236,7 +11236,7 @@ page, the RSS feed and the 2026-10-29 articles.
 | `1236` | `drm/amd/pm: update `stapm_power_limit` values in `gpu_metrics` for SMU14` (Kanala Ramalingeswara Reddy) | `<20261029135455.1822487-1-Kanala.RamalingeswaraReddy@amd.com>`, amd-gfx 2026-10-29 | `smu_v14_0_0_get_gpu_metrics()` left the two STAPM fields unset; they are now read from `StapmOpnLimit`/`StapmCurrentLimit`. Targets this machine's SMU 14.0.0 file directly; both fields exist in `kgd_pp_interface.h`. `Reviewed-by: Mario Limonciello` in the 2026-10-29 reply. Applies to both bases. |
 | `2061` | `blk-mq: end the request if getting a keyslot fails` (Josef Bacik) | `<20261029200110.1328103-1-ebiggers@kernel.org>`, linux-block 2026-10-29 | When `blk_crypto_rq_get_keyslot()` failed, the bio was ended by hand and the request freed without undoing the `in_flight` accounting, leaving the device permanently 100% busy; a zone write-plugged write also waited forever. Ends the request through `blk_mq_end_request()` and moves zone-plug init before the keyslot. `Signed-off-by: Jens Axboe`, `Signed-off-by: Eric Biggers`, two `Fixes:` tags, `Cc: stable`; the v2 standalone repost supersedes the earlier 09/98-series form, which carried a single older `Fixes:` tag. `CONFIG_BLK_INLINE_ENCRYPTION=y` here. Applies to both bases. |
 | `2062` | `io_uring/net: fix multishot recv length limit accounting` (Cheng Yongkang) | `<179328314078.648427.10086632105828535293@gmail.com>`, io-uring 2026-10-29 | The limit was debited with the cumulative `sel->val` instead of this invocation's bytes, so a bundle retry charged the previous attempt twice and an `optlen` above `INT_MAX` turned the limit negative. Debits `sel->val - sr->done_io` and compares unsigned. `Fixes: 0ebc9a7ecf6a`, in `v7.3`, `Cc: stable`. **Applied by Jens Axboe the same day as `3e3aebb7570c`.** Applies to both bases. |
-| `2806` | `mm/zswap: drop the stale zswap entry of a zero folio` (Josef Bacik) | `<20261030-swap-fixes-v1-1-73f73a59f2fc@tencent.com>`, linux-mm 2026-10-30 | A folio can be stored in zswap, stay in the swap cache, and then be written with zeroes. `swap_writeout()` only set the zero mark, leaving the old zswap entry readable, so swap-in could return the pre-zero data. Invalidates the zswap entry in the zero-filled path. `Signed-off-by` chains from Josef Bacik, David Hildenbrand and Kairui Song, `Fixes: 0ca0c24e3211`, `Cc: stable`. **Numbered `2806`**: `2199` is a vacated xswap number and must not be reused. The hunk was regenerated against this series because `2102` (lru_cast) inserts `lru_cast_evict_*()` calls in the same block; the added lines are the author's, unchanged. |
+| `2806` | `mm/zswap: drop the stale zswap entry of a zero folio` (Josef Bacik) | v2 `<20261104-swap-fixes-v2-1-204be064be5b@tencent.com>`, linux-mm 2026-11-04 | A folio can be stored in zswap, stay in the swap cache, and then be written with zeroes. `swap_writeout()` only set the zero mark, leaving the old zswap entry readable, so swap-in could return the pre-zero data. **v2 adds the missing `zswap_invalidate()` call** in the zero-filled path. `Signed-off-by` chains from Josef Bacik, David Hildenbrand and Kairui Song, `Fixes: 0ca0c24e3211`, `Cc: stable`. **Numbered `2806`**: `2199` is a vacated xswap number and must not be reused. The hunk was regenerated against this series because `2102` (lru_cast) inserts `lru_cast_evict_*()` calls in the same block; the added lines are the author's, unchanged. |
 
 All six are carried by both packages. The preview applies them to
 `next-20261029`; the rc applies them to `v7.3`.
@@ -13013,10 +13013,10 @@ verified against both bases and adopted in dependency order:
 
 | Patch | Subject | Author, provenance | Port |
 |---|---|---|---|
-| `1190` | Initialize FRL status polling work once at DM init | Eren Özen `<erenozen@protonmail.com>`, `<20261110-frl-polling-wq-teardown-v1-1-0ff028d5c35b@protonmail.com>` | rc: **ported** — `v7.3`'s `hdmi_frl_status_polling_work()` is `static` in `amdgpu_dm_connector.c`, so the port drops the `static`, adds the prototype to `amdgpu_dm_connector.h`, then moves the `INIT_DELAYED_WORK`; preview: as posted |
+| `1190` | Initialize FRL status polling work once at DM init | Eren Özen `<erenozen@protonmail.com>`, v2 `<20261118-frl-polling-wq-teardown-v2-1-957e61c0b698@protonmail.com>` | v2 keeps `hdmi_frl_status_polling_work()` static and moves `INIT_DELAYED_WORK` to `amdgpu_dm_init()`. **rc port:** `v7.3` has the function static in `amdgpu_dm_connector.c` with no shared prototype, so the port exports it and adds the prototype to `amdgpu_dm_connector.h`; the v2 base change that makes the static form visible from `amdgpu_dm.c` is absent. The preview applies v2 as posted. |
 | `1191` | Destroy FRL status polling workqueue in `amdgpu_dm_fini()` | same series, `…-v1-2-…` | as posted |
 | `1192` | Move HDMI FRL polling outside `dc_lock` | Fangzhi Zuo `<jerry.zuo@amd.com>`, DC patches 11-16 part 08/74, `<20261111014100.3596072-9-Wayne.Lin@amd.com>` | as posted |
-| `1193` | Don't queue FRL status polling on a NULL workqueue | Eren Özen, `…-v1-3-…` | **rebased**: the one-line guard now sits on the block `1192` moved, so the hunk was re-anchored; content unchanged |
+| `1193` | Don't queue FRL status polling on a NULL workqueue | Eren Özen, v2 `<20261118-frl-polling-wq-teardown-v2-2-957e61c0b698@protonmail.com>` | v2 adds the `dm->hdmi_frl_status_polling_wq` NULL guard (the v1 one-line form had only `frl_stream_found`). Applies to both bases as posted. |
 | `1194` | Keep patched HDMI panels on FRL across detect | Charlene Liu `<charlene.liu@amd.com>`, DC 11-16 part 48/74, `<20261111014100.3596072-49-Wayne.Lin@amd.com>` | as posted |
 | `1195` | Apply requested TxFFE level right away in FRL training | Andrzej Piątysek `<andrzej.piatyszek@gmail.com>`, `<20261110130956.160024-2-andrzej.piatyszek@gmail.com>` | rc: **ported** (block carries the `flt_no_timeout` reset from `1136`); preview: as posted |
 | `1196` | Wait up to 1 s for slow sinks in FRL training | same series `-3-` | rc: **ported** to the `max_polls` loop (`500 × 2 ms`); preview: as posted |
@@ -13273,6 +13273,8 @@ are UT-only or cosmetic (see the rejections).
 | `1241` | Fix unit mismatch in `amd_pstate_init_freq()` | The quirk `lowest_freq` (MHz) was passed to `freq_to_perf()` beside a kHz `nominal_freq`, yielding `lowest_perf = 1`. `Fixes: 009d1c29a451`. |
 | `1242` | Require exact mode string match | `get_mode_idx_from_str()` accepted any prefix, so `undefi` was silently accepted. `Fixes: abd61c08ef34`. |
 | `1243` | Snapshot policy limits in `amd_pstate_update_min_max_limit()` | The function can run from the scheduler fast path without `policy->rwsem`; repeated `policy->min`/`max` reads could cache a frequency that disagrees with the programmed perf. Reads are snapshotted once. **Ported**: `v7.3` lacks the 7.4 `max_freq` branch, so the hunk was regenerated against this base; the added lines are the author's semantics. `Fixes: 009d1c29a451`. |
+| `1244` | Do not cache `bios_min_perf` from a populated `CPPC_REQ` | `msr_init_perf()` unconditionally cached MSR MIN_PERF, so a warm reboot after a performance policy left stale MAX/MIN values and `amd_pstate_verify()` raised `policy->min` to nominal. Only caches it when MAX_PERF and DES_PERF are both zero. `Fixes: 0e850278016e`. Farrukh Seyer Hasan, `<20261203130758.38506-1-farrukh13hasan31@gmail.com>`, linux-pm 2026-12-03; applies to both bases. |
+| `1245` | Drop `refresh_frequency_limits()` from `set_boost` | `policy_set_boost()` updates `boost_freq_req` after `->set_boost()`, so evaluating limits inside `amd_pstate_set_boost()` used stale data. Matches `cppc_cpufreq_set_boost()`. `Fixes: 6e39ba4e5a82`; that ordering is present in both bases. Farrukh Seyer Hasan, `<20261203130758.38506-2-farrukh13hasan31@gmail.com>`, linux-pm 2026-12-03. |
 
 ### Adopted — I/O, scheduler, x86 and MM fixes
 
@@ -13877,3 +13879,57 @@ run (only `next-20261201`), so there is no kernel bump and no rebuild.
   `tlb_seq` overlap and the operational warning are in
   `sleepy-next/PATCH_SOURCES.md` → *PRT hold detail (`0900`–`0909`,
   `9300`/`9301`)*. The preview was not promoted; no reboot.
+
+## Sweep and bump 2026-12-04 — work items, salkim, pstate; rc `7.3.0-33`
+
+Sources refreshed: torvalds `origin/master` (12-04, `mm-nonmm-hotfixes` merge),
+linux-next `next-20261204` (`29beb21c21ad`, tag object `43e43ba26bd6`),
+drm-next (12-04), agd5f `amd-staging-drm-next` (12-04), drm-misc, linux-pm,
+akpm-mm (`mm-everything`, 12-03), tip, the lore mirrors through 12-04, the
+drm/amd work-items tracker (`updated_after=2026-12-01`, 34 issues) with
+comments read for the on-target ones, CachyOS `7.3/*`/`7.4/*`, sirlucjan,
+salkim all branches, firelzrd lru_cast/NAP and Phoronix through 12-04.
+`agd5f-linux` refreshed successfully this time.
+
+### Adopted — `1244`/`1245` amd-pstate fixes
+
+Farrukh Seyer Hasan posted two independent fixes on 12-03; both apply to
+`v7.3` and `next-20261204` and were added to both packages (rows above).
+`1244` (`Fixes: 0e850278016e`) stops a warm reboot with a performance policy
+from being read as a BIOS minimum; `1245` (`Fixes: 6e39ba4e5a82`) drops the
+stale limit refresh now that the core updates `boost_freq_req` after
+`->set_boost()`.
+
+### Updated postings
+
+`1190`/`1193` v2 (FRL polling lifetime), `2806` v2 (`zswap_invalidate`).
+`1317` v5 is already in both bases (it skips). `1198`'s driver hunk is v2
+content; the rc drops only its KUnit file. No carried patch was reverted
+upstream.
+
+### Work items
+
+- `#6243`/`#6232` (RDNA4 HDMI VRR lost with a v1/v2 AMD VSDB) are covered by
+  `1163`/`1164`; CachyOS/linux PR #23 adds the same
+  `display_info.hdmi.vrr_cap.supported` guard. `#6240` (wrong FreeSync VCP)
+  has no patch yet.
+- `#5949` has a new SMU 14.0.3 `EnableAudioStutterWA` attachment from Kenneth
+  Feng, but the upload is login-gated (404 anonymous / 302 sign-in), so it is
+  not adoptable with provenance.
+- `#5294` (RDNA4 GFXOFF ring hangs), `#6213` (1–3 s black screens) and
+  `#6239` (VRAM-full `-ENOMEM`) are watch items; no patch posted.
+- `#5529` (Raphael s2idle) points at `f043083843ca`; not applicable to the
+  desktop boot path and not carried.
+
+### Salkim, CachyOS, CAST/NAP, Phoronix
+
+- Salkim `salkim-7.3`/`salkim-7.4` gained six SVM eviction fixes on 11-23 and
+  two selftests on 11-28. They assume salkim's VM-update design and were not
+  adopted into the PRT hybrid; the carried `92xx` bodies have no newer
+  revisions. `9215`/`9218` were rebased onto the new preview base only.
+- CachyOS `7.3/fixes` has new commits (xHCI ownership, slub barn, fair.c scan);
+  the on-target ones are already carries (`3001`, `2197`). `7.4/zswap` repeats
+  patches now in `next-20261204`.
+- CAST v0.3.0 and NAP v0.6.6 remain the newest; no update.
+- Phoronix: the AMDGPU PF SR-IOV host-driver series, Zen 6 VMScape and Radeon
+  Software 26.17 are out of scope; nothing new applies.

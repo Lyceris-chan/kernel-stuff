@@ -5,6 +5,11 @@ description: >
 ---
 
 > Targets **`sleepy-rc/`** (mainline RC boot default). `sleepy-next/` moves on its own `next-YYYYMMDD` cadence (`CLAUDE.md` → Two packages).
+>
+> For a `sleepy-next/` snapshot bump, update `_srctag=next-YYYYMMDD` (the
+> derived `_snapver`, `pkgver` and source URL follow), reset `pkgrel`, and
+> follow the dotted-date versioning rules in `sleepy-next/PATCH_SOURCES.md`.
+> The mainline RC steps below target `sleepy-rc/`.
 
 # Kernel version bump
 

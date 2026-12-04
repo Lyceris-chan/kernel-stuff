@@ -52,3 +52,6 @@ __pycache__/
 .claude/scheduled_tasks.lock
 .claude/scheduled_tasks.json
 .claude/settings.local.json
+
+# Command Code ACP session state (created when running free-model audits here).
+.commandcode/

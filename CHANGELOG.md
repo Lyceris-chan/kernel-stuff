@@ -18,6 +18,60 @@ Two earlier artifacts are summarised at the end under
 `wannabe-7.3` preview tree. Both were removed from the working tree, and their
 full entries remain in git history.
 
+## [2026.12.04-1-sleepy-next]: 2026-12-04
+
+Base bump to `next-20261204` (tag object `43e43ba26bd6`, peeled commit
+`29beb21c21ad`), with `pkgrel` reset to 1. The preview lists 185 patches and
+applies 161 in `prepare()`: the 23 documented no-fuzz skips plus the
+`-F2`-only `2318` skip.
+
+### Changed
+
+- **Base bump:** the snapshot `Makefile` still names `7.4.0-rc5`. Four carries
+  are now absorbed by the base and skip: `1081` (dispatch tunneling on GFX12),
+  `1095`/`1096` (userptr BO hardening) and `2079` (r8169 RxOverflow).
+- **`9215`/`9218` rebased:** `9215` picks up the base's `dev_dbg()` and
+  `!amdgpu_gpu_recovery` lines and restores the upstream
+  `suspended ? mes_userq_cancel() : mes_userq_reset()` hunk, making
+  `suspended` live again; `9218` follows the base's `amdgpu_vm_pt_clear()`
+  `value`/five-argument `update()` API.
+- **Latest postings:** `1190` and `1193` move to the v2 FRL-lifetime series
+  (static work function, NULL-workqueue guard); `1317` moves to v5 and is now
+  fully absorbed; `2806` moves to v2 with the missing `zswap_invalidate()`
+  (rc only; the preview base already carries the change).
+  `1198`'s driver hunk was already v2 content.
+- **Adopted:** `1244` (do not cache a stale `bios_min_perf`) and `1245` (drop
+  `refresh_frequency_limits()` from `set_boost`), two linux-pm fixes for
+  amd-pstate.
+
+### Known open
+
+- Rc `0010` (generated CWSR header needs re-encoding for `HAVE_LDS_STORE_ACK_WA`),
+  `1320` (base carries the `in_task()` form) and preview `2313`/`2314` (base
+  has newer modpost work) remain the pre-existing non-applying holds. No
+  carried patch is reverted upstream.
+- Work item `#5949`'s SMU 14.0.3 `EnableAudioStutterWA` attachment is
+  login-gated on GitLab and cannot be adopted with provenance.
+
+## [7.3.0-33-sleepy-rc]: 2026-12-04
+
+### Added
+
+- **`1244`/`1245` — amd-pstate fixes** (Farrukh Seyer Hasan, linux-pm
+  2026-12-03). `1244` stops caching `bios_min_perf` from a populated
+  `CPPC_REQ`, so a warm reboot after a performance policy no longer raises
+  `policy->min` to nominal; `1245` drops the stale
+  `refresh_frequency_limits()` call from `set_boost()` now that the core
+  updates `boost_freq_req` after `->set_boost()`.
+
+### Changed
+
+- **`1190`/`1193` v2:** the FRL polling work stays static and is initialized
+  once in `amdgpu_dm_init()`; the queue path gains the NULL-workqueue guard.
+- **`2806` v2:** adds the missing `zswap_invalidate()` for a zero-filled folio,
+  adapted to the CAST `lru_cast_evict_cpu()` block.
+- The rc series is now **400 patches, 400/400 applying** on `v7.3`.
+
 ## [2026.12.02-1-sleepy-next]: 2026-12-02
 
 Base bump to `next-20261202` (tag object `368dbf53b0d2`, peeled commit

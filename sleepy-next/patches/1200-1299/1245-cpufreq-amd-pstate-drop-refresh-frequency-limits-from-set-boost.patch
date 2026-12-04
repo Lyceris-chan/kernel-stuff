@@ -1,0 +1,45 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Farrukh Seyer Hasan <farrukh13hasan31@gmail.com>
+Date: Thu, 3 Dec 2026 18:37:58 +0530
+Subject: cpufreq/amd-pstate: Drop refresh_frequency_limits() from set_boost
+
+Commit 6e39ba4e5a82 ("cpufreq: Add boost_freq_req QoS request") moved
+the boost QoS update into policy_set_boost() after calling ->set_boost().
+
+Because amd_pstate_set_boost() still calls refresh_frequency_limits(),
+it evaluates policy limits before policy->boost_freq_req is updated.
+Drop the redundant call, matching cppc_cpufreq_set_boost().
+
+Fixes: 6e39ba4e5a82 ("cpufreq: Add boost_freq_req QoS request")
+Signed-off-by: Farrukh Seyer Hasan <farrukh13hasan31@gmail.com>
+
+---
+ drivers/cpufreq/amd-pstate.c | 6 +-----
+ 1 file changed, 1 insertion(+), 5 deletions(-)
+
+diff --git a/drivers/cpufreq/amd-pstate.c b/drivers/cpufreq/amd-pstate.c
+index 69bfeb923a53..03444a81855e 100644
+--- a/drivers/cpufreq/amd-pstate.c
++++ b/drivers/cpufreq/amd-pstate.c
+@@ -899,17 +899,13 @@ static int amd_pstate_cpu_boost_update(struct cpufreq_policy *policy, bool on)
+ static int amd_pstate_set_boost(struct cpufreq_policy *policy, int state)
+ {
+ 	struct amd_cpudata *cpudata = policy->driver_data;
+-	int ret;
+ 
+ 	if (!cpudata->boost_supported) {
+ 		pr_err("Boost mode is not supported by this processor or SBIOS\n");
+ 		return -EOPNOTSUPP;
+ 	}
+ 
+-	ret = amd_pstate_cpu_boost_update(policy, state);
+-	refresh_frequency_limits(policy);
+-
+-	return ret;
++	return amd_pstate_cpu_boost_update(policy, state);
+ }
+ 
+ static int amd_pstate_init_boost_support(struct amd_cpudata *cpudata)
+-- 
+2.56.1
+

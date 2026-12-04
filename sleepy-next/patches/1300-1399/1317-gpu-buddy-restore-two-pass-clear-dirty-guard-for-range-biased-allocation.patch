@@ -1,10 +1,7 @@
-From nobody Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Arunpravin Paneer Selvam <arunpravin.paneerselvam@amd.com>
-Date: Wed, 4 Nov 2026 12:58:47 +0530
-Subject: [PATCH v4] gpu/buddy: restore two-pass clear/dirty guard for range-biased allocation
-Message-ID: <20261104072847.2617886-1-arunpravin.paneerselvam@amd.com>
-
-From: Arunpravin Paneer Selvam <Arunpravin.PaneerSelvam@amd.com>
+Date: Wed, 11 Nov 2026 10:19:10 +0530
+Subject: gpu/buddy: restore two-pass clear/dirty guard for range-biased allocation
 
 Range-restricted allocations (the visible-VRAM aperture) skip
 dirty_steer_window() and reach __alloc_range_bias() with no clear/dirty
@@ -47,21 +44,27 @@ v4: a higher-order free mixed block straddling the range edge was split in
     don't split a free block that only partially overlaps the range; the
     fallback pass consumes it (either class accepted).
 
+v5: skip the strict pass when free space is all one class (no clear space
+    or no dirty space), since a second pass cannot find anything new, e.g.
+    drivers like xe that do not use clear tracking (Matthew).
+
 Fixes: 1ad5e807f716 ("gpu/buddy: replace dual-tree/force_merge with decoupled dirty tracker")
 Assisted-by: LLM
 Cc: Matthew Auld <matthew.auld@intel.com>
 Cc: Christian König <christian.koenig@amd.com>
 Signed-off-by: Arunpravin Paneer Selvam <Arunpravin.PaneerSelvam@amd.com>
+Reviewed-by: Matthew Auld <matthew.auld@intel.com>
+
 ---
- drivers/gpu/buddy.c                | 83 ++++++++++++++++-------------
- drivers/gpu/tests/gpu_buddy_test.c | 84 ++++++++++++++++++++++++++++++
- 2 files changed, 130 insertions(+), 37 deletions(-)
+ drivers/gpu/buddy.c                | 85 +++++++++++++++++-------------
+ drivers/gpu/tests/gpu_buddy_test.c | 84 +++++++++++++++++++++++++++++
+ 2 files changed, 132 insertions(+), 37 deletions(-)
 
 diff --git a/drivers/gpu/buddy.c b/drivers/gpu/buddy.c
-index 28cff97d57dc..d9749cbaf05d 100644
+index 2888dc0c2f2d..e7d2212bcec9 100644
 --- a/drivers/gpu/buddy.c
 +++ b/drivers/gpu/buddy.c
-@@ -1240,11 +1240,23 @@ static void __gpu_buddy_undo_splits(struct gpu_buddy *mm,
+@@ -1236,11 +1236,23 @@ static void __gpu_buddy_undo_splits(struct gpu_buddy *mm,
  	}
  }
  
@@ -86,7 +89,7 @@ index 28cff97d57dc..d9749cbaf05d 100644
  {
  	u64 req_size = mm->chunk_size << order;
  	struct gpu_buddy_block *block;
-@@ -1258,9 +1270,7 @@ __alloc_range_bias(struct gpu_buddy *mm,
+@@ -1254,9 +1266,7 @@ __alloc_range_bias(struct gpu_buddy *mm,
  	 * This range-constrained search hands back the highest/right-most
  	 * address that satisfies the request: the roots are seeded high-to-low
  	 * and the right (higher-address) child is descended first, making
@@ -97,7 +100,7 @@ index 28cff97d57dc..d9749cbaf05d 100644
  	 */
  	for (i = mm->n_roots - 1; i >= 0; --i)
  		list_add_tail(&mm->roots[i]->tmp_link, &dfs);
-@@ -1296,8 +1306,19 @@ __alloc_range_bias(struct gpu_buddy *mm,
+@@ -1292,8 +1302,19 @@ __alloc_range_bias(struct gpu_buddy *mm,
  			if (round_down(adjusted_end + 1, req_size) <=
  			    round_up(adjusted_start, req_size))
  				continue;
@@ -117,7 +120,7 @@ index 28cff97d57dc..d9749cbaf05d 100644
  		if (contains(start, end, block_start, block_end) &&
  		    order == gpu_buddy_block_order(block)) {
  			/*
-@@ -1315,38 +1336,8 @@ __alloc_range_bias(struct gpu_buddy *mm,
+@@ -1311,38 +1332,8 @@ __alloc_range_bias(struct gpu_buddy *mm,
  				goto err_undo;
  		}
  
@@ -158,7 +161,7 @@ index 28cff97d57dc..d9749cbaf05d 100644
  	} while (1);
  
  	return ERR_PTR(-ENOSPC);
-@@ -1361,6 +1352,24 @@ __alloc_range_bias(struct gpu_buddy *mm,
+@@ -1357,6 +1348,26 @@ __alloc_range_bias(struct gpu_buddy *mm,
  	return ERR_PTR(err);
  }
  
@@ -169,13 +172,15 @@ index 28cff97d57dc..d9749cbaf05d 100644
 +			     unsigned long flags)
 +{
 +	struct gpu_buddy_block *block;
-+	bool fallback = false;
++	bool fallback;
++
++	fallback = !(gpu_buddy_clear_avail(mm) && mm->dirty.total_dirty);
 +
 +	block = __alloc_range_bias(mm, start, end, order,
 +				   flags, fallback);
-+	if (IS_ERR(block))
++	if (IS_ERR(block) && !fallback)
 +		return __alloc_range_bias(mm, start, end, order,
-+					  flags, !fallback);
++					  flags, true);
 +
 +	return block;
 +}
@@ -183,7 +188,7 @@ index 28cff97d57dc..d9749cbaf05d 100644
  /* Return the highest-address free block of at least @order. */
  static struct gpu_buddy_block *
  get_maxblock(struct gpu_buddy *mm,
-@@ -1924,7 +1933,7 @@ __gpu_buddy_alloc_blocks(struct gpu_buddy *mm,
+@@ -1920,7 +1931,7 @@ __gpu_buddy_alloc_blocks(struct gpu_buddy *mm,
  
  	if (flags & GPU_BUDDY_RANGE_ALLOCATION) {
  		/* Allocate traversing within the range */
@@ -294,3 +299,8 @@ index 2c6f1da1a6d1..9aaca2fc6a02 100644
  	KUNIT_CASE_SLOW(gpu_test_buddy_fragmentation_performance),
  	KUNIT_CASE_SLOW(gpu_test_buddy_dirty_tracker_performance),
  	KUNIT_CASE(gpu_test_buddy_alloc_exceeds_max_order),
+
+base-commit: 1116f4aee916ca13d3e40ce87e67835f51576fcb
+-- 
+2.43.0
+
