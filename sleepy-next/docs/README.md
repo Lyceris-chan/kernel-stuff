@@ -2,12 +2,12 @@
 
 `linux-sleepy-next` is a custom Arch Linux kernel for one machine: an AMD
 Ryzen 7 7700 (Zen 4) desktop with a Radeon RX 9070 XT (Navi 48 / RDNA 4). It is
-built from a **linux-next snapshot (`next-20261208`)** plus a sanitized
+built from a **linux-next snapshot (`next-20261209`)** plus a sanitized
 [CachyOS](https://github.com/CachyOS/linux-cachyos) patchset, in a 190-patch
 series. It is not a general-purpose kernel.
 
-**Base version:** `2026.12.08-1` · **Artifact:**
-`linux-sleepy-next-2026.12.08-1-x86_64.pkg.tar.zst`
+**Base version:** `2026.12.09-1` · **Artifact:**
+`linux-sleepy-next-2026.12.09-1-x86_64.pkg.tar.zst`
 
 The release is named for the **snapshot date**, not the mainline release the
 snapshot was cut from — linux-next is a daily tree, and its base release goes

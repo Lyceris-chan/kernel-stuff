@@ -3097,3 +3097,71 @@ first built and installed as `2026.12.08-1-sleepy-next` with 188 entries; the
 first boot still wedged after `9311`, so `9320`/`9321` were added and the
 same-version package was rebuilt and installed (**190 listed**).
 `.BTF`/`.BTF_ids` are present in the installed vmlinux.
+
+## Bump 2026-12-09 — `next-20261209`; seven amd-pstate fixes absorbed
+
+`next-20261209` (tag object `0e01c5826b37`, peeled commit `15908e5a3143`) is
+the new preview base; `_srctag` moves, `pkgrel` resets to 1, and the release is
+**2026.12.09-1** (the snapshot `Makefile` still names `7.4.0-rc6`). 2361
+commits entered the snapshot relative to 1208, almost all merge commits.
+
+### Series state
+
+**190 listed / 159 applied.** The 31 dry-run failures are all documented
+skips: the 24 the 1208 base already had, plus seven newly absorbed by the
+base. No patch was dropped or regenerated.
+
+### Newly absorbed — `1234`, `1235`, `1239`–`1243` (amd-pstate)
+
+The 1209 snapshot merges the amd-pstate queue; the exact subjects are in
+`next-20261208..next-20261209` under `drivers/cpufreq/amd-pstate.c`:
+`e1737a75a580` (keep minimum requests within policy limits), `d2047ad9b525`
+(clamp desired perf on resume), `23773e67dc3a` (NULL deref in
+`amd_prefcore_param`), `75671705cd2b` (EPP extraction in `shmem_get_epp`),
+`93126e87a44a` (unit mismatch in `amd_pstate_init_freq`), `8d9adede822e`
+(exact mode string match) and `3d136ec37493` (snapshot policy limits in
+`update_min_max`). All seven now report `Skipping patch` and stay listed, per
+the shared-series invariant; the rc keeps carrying them for 7.3. The base
+also picks up `320d3b0a3b95` (preserve names for aliased EPP values), which
+the series does not carry.
+
+### Other audit movement
+
+- `1320` (cached hw vblank count) is now in the 1209 base:
+  `amdgpu_get_vblank_counter_kms()` returns
+  `drm_crtc_vblank_crtc(crtc)->last` when the reset semaphore is held. The
+  carry matches neither direction and joins the skip set.
+- `2313`/`2314`/`2318` (kbuild/objtool build-speedup v3) moved from
+  `Skipping` to hard context failures because the 1209 base merged newer
+  kbuild-for-next and objtool/core revisions (`mismatch_cache`,
+  `write_mod_S_file`, `INSN_CHUNK_MAX` are all present). They remain inert
+  and documented as superseded; `2309`/`2315`/`2317` still skip cleanly.
+- `0010` continues to fail its gfx12 hunks; it targets GC 12.1 and remains a
+  documented no-op on this hardware.
+
+### Sweep delta — after the morning 2026-12-09 sweep
+
+- **Trees:** no new on-target commits. `linux-next` moved to
+  `next-20261209` (the amd-pstate queue above is its only hardware-relevant
+  content). `akpm-mm` `mm-everything` advanced to `19fa4df9d8ae` (12-09
+  17:42); the MM delta is zswap memcg-writeback renaming, MGLRU noise and
+  hugetlb/sparse-vmemmap work — nothing adoptable on this base. `drm-next`
+  `500905638f35`, `agd5f-linux` `64181d5f84b5`, `drm-misc` `d2764084563d`,
+  `linux-pm` `292ac9b693fa` and `tip` `55db4eee52f2` are unchanged.
+- **Work items:** 11 updated since 12-08; no adoptable patch. `#5294`
+  (RDNA4 OCuLink) added that vkd3d-proton wedges too — still no fix.
+  `#6107` got an agd5f gfx11 pipe1 backport (gfx1151; login-gated);
+  `#5949` maintainers now lean on `EnableAudioStutterWA` as the fix
+  (attachment still login-gated); `#5975` confirms the 7.3.8 TLB fence fix
+  we carry as rc `1332`.
+- **Lore:** the day's new postings are the *DC Patches December 7, 2026*
+  52-patch batch (Ivan Lipski, amd-gfx; Sashiko bot reviewed it) and new
+  mm/swap series. No subject in the 52-batch overlaps a carried patch; the
+  batch targets the 7.5 display tree and is not adoptable here. Watch.
+- **CachyOS/salkim/CAST/NAP:** no new commits since the morning sweep
+  (`cachyos-kernel-patches` `60397cf2`, `7.3/fixes` `25b5fab390b7`,
+  salkim `d2849fce9d`/`9e0fa315`/`866773d`, lru_cast `c2aed94`, NAP
+  `5092cfd`). `cachymod` moved to `7.4.0-rc6-4`, updating CachyOS's BORE
+  7.0.1 patches — off-target; BORE is disabled here.
+- **Phoronix:** 7.5 GFX13/DCN6 enablement and the APU-sysfs attribute, plus
+  the Dec 5 last AMD 7.5 feature pull. Nothing target-specific.

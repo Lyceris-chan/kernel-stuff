@@ -18,6 +18,27 @@ Two earlier artifacts are summarised at the end under
 `wannabe-7.3` preview tree. Both were removed from the working tree, and their
 full entries remain in git history.
 
+## [2026.12.09-1-sleepy-next]: 2026-12-09
+
+Base bump to `next-20261209` (tag object `0e01c5826b37`, peeled commit
+`15908e5a3143`); the snapshot `Makefile` still names `7.4.0-rc6`. 190 patches
+are listed, 159 applied in `prepare()`, 31 documented skips.
+
+### Changed
+
+- **Base bump:** the snapshot merges the amd-pstate queue, so `1234`, `1235`,
+  `1239`–`1243` are absorbed and now skip; `1320` (cached vblank counter) is
+  in the base too.
+- **Build-speedup v3:** `2313`/`2314`/`2318` now hard-fail their hunks because
+  the base merged newer kbuild/objtool revisions; they stay listed and inert.
+- **Sweep:** no adoptable patches from the tree, work-item or lore deltas.
+  The 7.5 DC December 7 batch (52 patches) does not overlap the series; the
+  RDNA4 OCuLink work item still has no fix; CachyOS, salkim, CAST and NAP are
+  unchanged; `cachymod` only refreshed CachyOS BORE 7.0.1, which is disabled
+  here.
+- **UserQ wedge:** the `9320`/`9321` fix from the 1208 rebuild is unchanged
+  in this base; the rc copy was regenerated for 7.3 and audited 402/402.
+
 ## [2026.12.08-1-sleepy-next]: 2026-12-08
 
 Interim preview on `next-20261208` (tag object `acdfbd9e79e3`, peeled commit
