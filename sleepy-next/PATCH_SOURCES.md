@@ -3028,6 +3028,36 @@ in `struct amdgpu_vm`; the new base hunk was not in the patch's context, so the
 1208 tree does not compile. `9312` is a one-line preview-only fixup that points
 the error path at the PRT list. Own patch, Sleepy, `Assisted-by: Claude`.
 
+## Added 2026-12-09 — UserQ restore vs killed VM entities `9320`, `9321`
+
+Own fixes, preview only, follow-up to `9311`. The 2026-12-09 boot of
+`2026.12.08-1` reproduced the wedge with a different signature: `steam.exe`
+and `Paladins.exe` stuck in `amdgpu_vm_fini()` on `vm->last_seq_flush`, two
+`kworker/*+events` in `amdgpu_tlb_fence_flush()`, and two `kworker/u65:*+ttm`
+in `ttm_bo_delayed_delete()`. Live-kernel inspection showed each
+`vm->delayed` scheduler entity with `stopped=1`, and the wait fences were
+drm_sched update jobs (`ctx 0x1741/0x2a856`, `seq 0x9/0x24c4/0x24c5`) whose
+SIGNALED bit was clear. `amdgpu_drm_release()` runs after the VFS `.flush`
+callback; `amdgpu_flush()` calls `amdgpu_vm_wait_idle()`, which calls
+`drm_sched_entity_flush()` and, for a SIGKILLed file, kills both VM entities.
+The userq resume work can still run (it is cancelled later in release) and
+submits `amdgpu_vm_update_pdes()` / `amdgpu_vm_bo_update()` page-table
+updates into the stopped entity queues. Those jobs are never scheduled, so
+their fences never signal: `amdgpu_vm_fini()` waits on `last_seq_flush`
+before it destroys the entities that would drain them, the TLB worker waits
+on the same fence, and TTM waits on the BOOKKEEP TLB fence attached to the VM
+root BO.
+
+`9320` skips the userq restore when the VM update entities are stopped, so a
+dying file submits no new page-table updates. `9321` fixes the interface at
+the scheduler layer: `drm_sched_entity_push_job()` checks `entity->stopped`
+under the same `entity->lock` that `drm_sched_entity_kill()` uses and
+completes the job through the existing kill-jobs work item instead of
+stranding it in the queue; this also covers the check-then-push race and any
+other late submitter. Provenance: own patches, Sleepy, `Assisted-by: Claude`;
+`audit_series.py --pkg sleepy-next` applies both in order on the
+`next-20261208` series, with the 24 pre-existing documented skips unchanged.
+
 ## Bump 2026-12-08 — `next-20261208`; CAST/2059 rebased; UserQ `9311`/`9312`
 
 `next-20261208` (tag object `acdfbd9e79e3`, peeled commit `9506959bd8b3`) is
@@ -3059,9 +3089,11 @@ needed.
 
 ### Series state
 
-**188 listed.** The corrected dry-run-first audit and the build report the 24
+**190 listed.** The corrected dry-run-first audit and the build report the 24
 documented skips (`0010`, `1081`, `1095`, `1096`, `1141`, `1192`, `1194`,
 `1237`, `1317`, `1320`, `1354`, `1355`, `2044`, `2068`, `2069`, `2079`,
 `2309`, `2313`, `2314`, `2315`, `2317`, `2318`, `2426`, `2427`). The package
-built and installed as `2026.12.08-1-sleepy-next`; `.BTF`/`.BTF_ids` are
-present in the installed vmlinux.
+first built and installed as `2026.12.08-1-sleepy-next` with 188 entries; the
+first boot still wedged after `9311`, so `9320`/`9321` were added and the
+same-version package was rebuilt and installed (**190 listed**).
+`.BTF`/`.BTF_ids` are present in the installed vmlinux.

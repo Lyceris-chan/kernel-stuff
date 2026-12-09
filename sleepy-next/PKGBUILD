@@ -496,6 +496,13 @@ source=(
   # 1208's new trap error path predates PRT's vm->freed -> vm->delayed_freed
   # rename; adapt it so the tree compiles.
   "patches/9300-9399/9312-drm-amdgpu-adapt-trap-error-path-to-delayed-freed.patch"
+  # Follow-up to the 2026-12-09 UserQ wedge: a resume work racing process
+  # teardown submits page table updates to the killed VM entities, leaving
+  # unsignalled fences that amdgpu_vm_fini() waits on forever. Preview only.
+  "patches/9300-9399/9320-drm-amdgpu-userq-skip-restore-after-entity-kill.patch"
+  # Root fix for the same wedge: jobs pushed after drm_sched_entity_kill()
+  # were stranded in the entity queue and never signalled. Preview only.
+  "patches/9300-9399/9321-drm-sched-complete-jobs-pushed-to-a-killed-entity.patch"
   # 1008/1012/1013/1014/1017 (amdgpu TLB-invalidation rework) are excluded from the
   # preview package only: 1008 no longer applies to this snapshot while 1012/1013 do,
   # and 1012/1013 consume the tlb_inv_num_dw member and amdgpu_emit_tlb_inv() helper
@@ -1389,6 +1396,8 @@ b2sums=('b8503d698d4d579a7301e52f9587122b976d1399f836397add944e7513fcac226549f72
         'deb391de9ab75968defb33a3ab9e3c2aed330a605401eed4daf31895f50fafe9a45c54e5007d11eeac5f79ae7c2b3f4c54c872bd2924f109bbb513b5e4019382'
         '7238aa861747cfdce7b055beb9644f447ff6374c7420e10c211462e1262858f846cb0fef01c97ed80abbe618f82bf60d5840bbb08e5d1983e0b986690ae494e4'
         '001a90ce3a25c4aa85fa70f36e789dc529a8b35300d2f545924134e60b7d85e84caf91d0debfbcc6a60df8e530b5520db87aae8d4f1d54fa468f92e74a001087'
+        '817aac671aa3ad493ffbe406f7d6fe5be230d47918bc8ee6ee9d3d5351ed8f99a248f1b5013b60f60016893c386f6f229aa0a99748d70009e30fcf23804fb922'
+        '632094e766f40d23d8fdfe20526b592f8b6ff7c487087f696481a49700e2c41901273f9a600c93e5c1cbcd513720e3d7a767996a348062eb64e45225532a07ec'
         '9b95b584d6a85f5617bee5ce989018501ac631d3abe64e8380cfe9c37bc537ffb9e4ee87324a749179ca2ec5141fd3d2e18e9f76eb1c838697a79e2a76d46997')
 
 if [ "$_use_kernel_org_llvm" = "yes" ]; then
