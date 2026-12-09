@@ -91,9 +91,11 @@ GitLab REST/GraphQL access (never scrape `lore.kernel.org` web UI), see
    ```bash
    cp <source.patch> patches/<range>/NNNN-short-description.patch
    ```
-6. **Document provenance**: Update `PATCH_SOURCES.md` **BEFORE** editing
-   `PKGBUILD` (file name, author, subject, source URL or commit hash; Google doc
-   style: `.claude/style-guides/google-docguide/`).
+6. **Document provenance**: Update the target package's `PATCH_SOURCES.md`
+   (`sleepy-rc/PATCH_SOURCES.md`, or `sleepy-next/PATCH_SOURCES.md` for
+   preview-only deltas) **BEFORE** editing `PKGBUILD` (file name, author,
+   subject, source URL or commit hash; Google doc style:
+   `.claude/style-guides/google-docguide/`).
 7. **Update PKGBUILD & checksums**: Insert `patches/<range>/NNNN-....patch` into
    `source=()` in numeric order, run `updpkgsums` (also refreshes root symlinks),
    then hand off to `kernel-build`.

@@ -15,11 +15,11 @@ moved, so the full ledger is not duplicated here.
 
 | | |
 |---|---|
-| Snapshot | `next-20261204`, commit `29beb21c21ad` (tag object `43e43ba26bd6`) |
-| Source | `https://git.kernel.org/pub/scm/linux/kernel/git/next/linux-next.git/snapshot/next-20261204.tar.gz` |
-| Snapshot tree `Makefile` | `7.4.0-rc5` — the base release, **deliberately not used in the release name** |
-| Kernel release | `2026.12.04-1-sleepy-next` |
-| Package | `linux-sleepy-next-2026.12.04-1` |
+| Snapshot | `next-20261208`, commit `9506959bd8b3` (tag object `acdfbd9e79e3`) |
+| Source | `https://git.kernel.org/pub/scm/linux/kernel/git/next/linux-next.git/snapshot/next-20261208.tar.gz` |
+| Snapshot tree `Makefile` | `7.4.0-rc6` — the base release, **deliberately not used in the release name** |
+| Kernel release | `2026.12.08-1-sleepy-next` |
+| Package | `linux-sleepy-next-2026.12.08-1` |
 
 ### Versioning: the snapshot date, not the base rc
 
@@ -2974,3 +2974,94 @@ hunk without the KUnit test file, whose host file differs on `v7.3`.
 - **Reverts** — no upstream revert targets a carried patch.
 - **Phoronix** — nothing new applies to this hardware; the SR-IOV host-driver
   series and the Zen 6 VMScape item are out of scope.
+
+## Adopted 2026-12-09 — devcoredump/reset fixes `1356`–`1358`
+
+Matt Turner's three-patch devcoredump and reset series, Acked-by Pierre-Eric
+Pelloux-Prayer (AMD). It applies cleanly to the `next-20261208` series tree;
+the first patch does not apply to `v7.3`, so the series is preview-only.
+
+| Patch | Subject | Source |
+|---|---|---|
+| `1356` | drm/amdgpu: fix IB content read in the devcoredump | `<20261202-amdgpu-devcoredump-fixes-v1-1-59f622a29769@gmail.com>` |
+| `1357` | drm/amdgpu: clear stale JPEG and VCN1 IP dump pointers | `-2-` of the same series |
+| `1358` | drm/amdgpu: don't unmap legacy queues through MES during reset | `-3-` of the same series |
+
+`1356` reads IB content through `amdgpu_device_vram_access()` and kmaps only
+the IB's own pages; it fixes the PRT/null-BO and non-zero-offset cases in
+`amdgpu_devcoredump_print_ibs()`. `1358` skips the legacy-queue MES unmap
+during a GPU reset, which the KIQ path already does, removing about 2.1 s per
+queue from a hung-MES recovery.
+
+## Added 2026-12-09 — UserQ fence waits on eviction and teardown `9311`
+
+Own fix, preview only. `amdgpu_userq_wait_for_signal()` waits for every mapped
+queue's `last_fence` in the eviction suspend worker, and
+`amdgpu_userq_wait_for_last_fence()` waits again on queue destroy. Both use
+`dma_fence_wait()` with no timeout, but userspace advances the fence through
+`amdgpu_userq_fence_driver_process()`. When the submitting task exits or is
+killed first, nobody signals it: the suspend worker blocks holding
+`userq_mutex`, so `amdgpu_evf_mgr_shutdown()` and
+`amdgpu_evf_mgr_flush_suspend()` never return and the DRM file release hangs
+before any destroy worker is queued. The destroy path has the same unbounded
+wait. This is the 2026-12-09 `libdiscord` / `steam.exe` wedge: six D-state
+processes, no device reset, all hardware rings idle. The orphaned drm_sched
+job behind a killed entity is the upstream root; this patch only bounds
+teardown.
+
+`9311` waits the engine's normal hang timeout
+(`amdgpu_userq_hang_timeout()`), then forces completion through the existing
+`amdgpu_userq_fence_driver_force_completion()` helper — the same recovery the
+hang-detect worker uses — and waits briefly for the signal. A failed MES unmap
+still schedules `reset_work`. Preview only: only the preview enables UserQ.
+`9066` is adapted in the preview to queue its destroy worker on
+`system_dfl_wq`, which removes the kernel's deprecated-workqueue warning.
+Provenance: own patch, Sleepy, `Assisted-by: Claude`; applies with
+`git apply --check` and `patch -p1 --forward -F2 --dry-run` on the
+`next-20261208` series tree.
+
+## Adapted 2026-12-09 — trap error path `9312`
+
+`next-20261208` added an `amdgpu_trap_alloc()` error path that walks
+`vm->freed`. The PRT series (`0901`) renames that list to `vm->delayed_freed`
+in `struct amdgpu_vm`; the new base hunk was not in the patch's context, so the
+1208 tree does not compile. `9312` is a one-line preview-only fixup that points
+the error path at the PRT list. Own patch, Sleepy, `Assisted-by: Claude`.
+
+## Bump 2026-12-08 — `next-20261208`; CAST/2059 rebased; UserQ `9311`/`9312`
+
+`next-20261208` (tag object `acdfbd9e79e3`, peeled commit `9506959bd8b3`) is
+the new preview base; `_srctag` moves, `pkgrel` resets to 1, and the release is
+**2026.12.08-1** (the snapshot `Makefile` names `7.4.0-rc6`). It was built
+because `next-20261209` was still unpublished when a bootable kernel was
+needed.
+
+### Series changes
+
+- **`1198`/`9237` absorbed** by the base and removed from the preview series
+  (files moved to `retained/`); sleepy-rc keeps both.
+- **`2102` (CAST v0.3.0) rebased** for the 1208 API: include order with
+  `page_idle.h`, `mm/filemap.c` already includes `mm_inline.h`, and
+  `mm/shmem.c` uses `swap_entry_synchronous()`. The `page_idle.h` context line
+  also required bumping the first hunk's counts (`-9,7 +9,8`); without that,
+  GNU patch silently dropped the `lru_gen_caps` guard hunk and the build
+  failed on a duplicate static key.
+- **`2059` rebased** from `io_req_add_to_cache()` to `io_free_batch_req()`.
+- **`0010` skips**: the 1208 base reworked the gfx12.1 trap handler
+  (`b2266b5ca3bf`); the patch targets GC 12.1 and its gfx12 hunk is inert.
+- **`1356`–`1358` adopted** (devcoredump/reset, preview only).
+- **`9311` own fix**: bound the UserQ eviction and destroy fence waits.
+- **`9312` own fixup**: adapt the new trap error path to PRT's
+  `vm->delayed_freed`.
+- **`9066` adapted** to queue the destroy worker on `system_dfl_wq`; the
+  kernel's deprecated-workqueue warning is gone.
+- **Built-in CMDLINE**: `amd_pstate=active` pinned before `epp_boost=1`.
+
+### Series state
+
+**188 listed.** The corrected dry-run-first audit and the build report the 24
+documented skips (`0010`, `1081`, `1095`, `1096`, `1141`, `1192`, `1194`,
+`1237`, `1317`, `1320`, `1354`, `1355`, `2044`, `2068`, `2069`, `2079`,
+`2309`, `2313`, `2314`, `2315`, `2317`, `2318`, `2426`, `2427`). The package
+built and installed as `2026.12.08-1-sleepy-next`; `.BTF`/`.BTF_ids` are
+present in the installed vmlinux.

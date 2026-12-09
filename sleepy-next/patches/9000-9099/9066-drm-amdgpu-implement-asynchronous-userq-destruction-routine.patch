@@ -48,7 +48,7 @@ index f398986a61a5..9fe20cb9af58 100644
 +	struct amdgpu_usermode_queue *queue =
 +		container_of(kref, struct amdgpu_usermode_queue, refcount);
 +
-+	WARN_ON_ONCE(!queue_work(system_unbound_wq, &queue->destroy_work));
++	WARN_ON_ONCE(!queue_work(system_dfl_wq, &queue->destroy_work));
 +}
 +
  struct amdgpu_usermode_queue *amdgpu_userq_get(struct amdgpu_userq_mgr *uq_mgr, u32 qid)

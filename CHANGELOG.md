@@ -18,6 +18,29 @@ Two earlier artifacts are summarised at the end under
 `wannabe-7.3` preview tree. Both were removed from the working tree, and their
 full entries remain in git history.
 
+## [2026.12.08-1-sleepy-next]: 2026-12-08
+
+Interim preview on `next-20261208` (tag object `acdfbd9e79e3`, peeled commit
+`9506959bd8b3`; base 7.4.0-rc6), built because `next-20261209` was not
+published when a bootable kernel was needed. 188 patches are listed; 24 are
+the documented no-fuzz skips. `.BTF`/`.BTF_ids` are present in the installed
+vmlinux.
+
+### Changed
+
+- **Base bump:** `1198` and `9237` are absorbed by the base and removed from
+  the preview series (`retained/` keeps the files); `2102` CAST and `2059`
+  io_uring are rebased for the 1208 API, and `0010` joins the documented
+  skip set because the base reworked the gfx12.1 trap handler.
+- **UserQ wedge:** `9311` bounds the eviction and destroy `last_fence` waits
+  with the engine hang timeout and the existing
+  `amdgpu_userq_fence_driver_force_completion()` helper; `9066` moves the
+  destroy worker to `system_dfl_wq`. The 2026-12-09 `libdiscord`/`steam.exe`
+  D-state wedge is the target.
+- **New carries:** `1356`–`1358` devcoredump/reset fixes (preview only);
+  `9312` adapts the 1208 trap error path to PRT's `vm->delayed_freed`.
+- **amd-pstate:** `amd_pstate=active` is pinned ahead of `epp_boost=1`.
+
 ## [2026.12.04-1-sleepy-next]: 2026-12-04
 
 Base bump to `next-20261204` (tag object `43e43ba26bd6`, peeled commit

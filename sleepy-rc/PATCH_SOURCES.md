@@ -13933,3 +13933,106 @@ upstream.
 - CAST v0.3.0 and NAP v0.6.6 remain the newest; no update.
 - Phoronix: the AMDGPU PF SR-IOV host-driver series, Zen 6 VMScape and Radeon
   Software 26.17 are out of scope; nothing new applies.
+
+## Sweep 2026-12-09 — all sources, work items, 7.5 staging; UserQ wedge `9311`
+
+### Sources queried
+
+| Source | Refreshed to | Notes |
+|---|---|---|
+| `torvalds` | `b83b037f934e`, 2026-12-08 | 7.4 development tip |
+| `linux-next` | `next-20261208` | `next-20261209` was not published during the sweep; the bump waits for it |
+| `drm-next` | `500905638f35`, 2026-12-09 | Rust DRM merge only since 12-08 |
+| `agd5f-linux` | `amd-staging-drm-next`, 2026-12-08 | AMD 7.5 staging content |
+| `drm-misc` | `d2764084563d`, 2026-12-09 | |
+| `linux-pm` | `292ac9b693fa`, 2026-12-06 | `Linux 7.4-rc6` |
+| `akpm-mm`, `tip` | `36727e33dc6a` (12-07), `55db4eee52f2` (12-09) | |
+| lore mirrors | 2026-12-09 | No new on-target postings after 12-09 |
+| drm/amd work items | 65 updated since 12-03; 10 since 12-09 | Comments read for every on-target thread |
+| CachyOS / sirlucjan | `7.3/fixes` `25b5fab390b7` (12-01); patches repo `60397cf2` (12-07) | prjc rebase and hardened only; sirlucjan has no new commits |
+| salkim | `salkim-7.3` `d2849fce9d` (12-03); `salkim-7.4` `9e0fa315`; `linux-salkim` `866773d` | New selftest only; kernel fixes inspected are already in the base |
+| CAST / NAP | `c2aed94` v0.3.0; `5092cfd` v0.6.6 | No update |
+| Phoronix | 2026-12-09 | 7.4-rc6, no target carries |
+
+### Version sweep
+
+453 carried subjects were matched against every lore mirror from 2026-12-04.
+
+| Patch / series | Revision | Disposition |
+|---|---|---|
+| kbuild build-speedup (`2309`–`2320`) | v3 → **v7** (`20261204-build-speedup-v7-0-19a89034d8d1@kernel.org`, 12-04) | Deferred. The cover requires a v7.4-rc1 base plus objtool v5; `next-20261208` already absorbs `2309`, `2313`–`2315` and `2317`, and the rc stays on v3 for its 7.3 base. |
+| CAKE (`2052`–`2055`) | v15 → **v16** (`QDISC-BA27.v16.r0.20261205113823@mojatatu.com`, 12-05) | Deferred. 1/4–2/4 are unchanged; 3/4–4/4 add the multiq/mq/mqprio skip, netem/taprio and split-admission changes. They do not apply to `next-20261208` even with v15 reversed (`pkt_sched.h`, `sch_generic.h`, `sch_api.c`). Keep v15. |
+| `0010` gfx12 trap handler | v1 → **v2** 1–2/2 (Lancelot Six, 12-08) | Not adopted. The series targets GC 12.1 and its gfx12 hunk is a documented no-op; the base's `b2266b5ca3bf` reworked the gfx12.1 handler, so `0010` skips on the preview. |
+| `1198` / `9237` | absorbed | `1198`'s ISM cursor veto is in `next-20261208`; `9237`'s WPTR offset is the drm-next `preserve userqueue WPTR BO relative offset` commit. Both are removed from the preview series (files under `sleepy-next/retained/`); the rc keeps them. |
+| `2059` io_uring | rebased | Base renamed `io_req_add_to_cache()` to `io_free_batch_req()`; the one-line schedule point now uses the new context. |
+| `2102` CAST v0.3.0 | rebased | Three hunks ported to the 1208 API: `mm_inline.h` include order (`page_idle.h`), `mm/filemap.c` already includes `mm_inline.h`, and `mm/shmem.c` uses `swap_entry_synchronous()`. Clean dry-run. |
+
+### New candidates
+
+| Candidate | Source | Verdict |
+|---|---|---|
+| devcoredump/reset 1–3 (`1356`–`1358`) | Matt Turner, amd-gfx 12-02, Acked-by Pierre-Eric Pelloux-Prayer 12-09 | **Adopted, preview only.** `1356` fixes the PRT/null-BO IB read; `1358` skips the legacy-queue MES unmap during reset (about 2.1 s per queue). `1356` does not apply to v7.3. |
+| `drm/amdkfd: keep queue storage until MES has retired the queue` 0/8 | Armas Spann, 12-04 | Watch. All eight patches apply cleanly to the series tree, but it is v1 with no maintainer review; it covers KFD queue lifetime, not the AMDGPU userq destroy path. |
+| `drm/amdgpu: drain AMDGPU_CS when KFD drops a userptr mapping` | Yongqiang Sun, 12-07 | Defer. 587 lines across the VM/CS/KFD layers; it does not apply to the PRT hybrid. |
+| `drm/amdgpu: Fix stale page-table entries when VM is not ready` | Gang Ba, 12-07 | Defer. Sashiko found 10 issues including two Critical (`-EBUSY` breaks SIGKILL teardown; clear_freed deadlocks on a stopped VM). It does not apply to the PRT hybrid. |
+| `gpu/buddy: clear only the dirty parts of mixed blocks` | Arunpravin, 12-09 | Defer. A new feature, not a fix; Sashiko found six issues including two High. |
+| KFD events v4, MQD flags v4, SDMA fw version v4 | 12-05–12-09 | Watch. The MQD/firmware pair is Reviewed-by Felix but targets GFX11/GFX9.4.2 and diagnostics; the event-lifetime fix is Cc stable and Suggested-by Felix. |
+| `drm/amdgpu: Unreserve the GART BO before freeing it on bind failure` | Suyuan Wang, 12-09 | Reject. The path runs only when the GART table is in system memory (`real_vram_size == 0`), i.e. APUs. |
+| S3 abort reset on soc15 dGPUs | 12-08 | Watch; no s2idle failure reproduced here. |
+
+### Work items
+
+- **`#5294`** (RDNA4 OCuLink GFXOFF ring hangs): the 12-09 hang-20 dump still ends with `gfx_0.0.0 timeout` → `Ring reset failed` → `MES(0) failed to respond to msg=REMOVE_QUEUE` → MODE1. This is the ring-reset path, not the Discord userq wedge.
+- **`#6255`** (gfx1201 user-mode SDMA read pointer) and **`#6267`** (gfx1201 HQD slots / MES REMOVE_QUEUE) are new, on-target, and have no comments or patches.
+- **`#6253`** (DCN401 ISM IRQ latency) has no fix; **`#6239`** (VRAM-full `-ENOMEM`) and **`#6178`** (resume SMU no response) remain watch items.
+- **`#6243`/`#6232`** (RDNA4 HDMI VRR lost with a v1/v2 AMD VSDB): CachyOS's current `69c40b90` + `e7b9f96d` pair is the same HF-VSDB guard our `1163`/`1164` carry; no change.
+- **`#5949`** (Navi 48 HDMI audio): the 12-09 run reports 0 DMA errors in all six runs with `EnableAudioStutterWA` and the default `ppfeaturemask`; the patch is still only a login-gated attachment, so it is not adoptable.
+- **`#5975`** (sync_file leak): the 7.3.8 `TLB invalidation fence handling v4` fix is our rc `1332`; the preview's PRT path differs. **`#5100`** is an eGPU/MES report with no fix. **`#6269`** is expected GTT/VRAM behavior per AMD.
+- **`#6107`** (Strix Halo MES reset) has an agd5f `gfx11: disable gfx pipe1` attachment; off-target.
+
+### Upstream reverts
+
+- **TBA/TMA**: the revert series reached v3 on 12-07. The preview base contains the reverted commit and `1354` skips; no maintainer blessing yet. Watch.
+- **TTM pool beneficial orders**: the revert and the APU order-9 direct-reclaim report do not touch this dGPU path. The `amd_drm_ioctl`, RSMU and guest-TRN reverts are off-target.
+- No carried patch was reverted upstream.
+
+### UserQ wedge and `9311`
+
+The 2026-12-09 boot of `2026.12.04-1-sleepy-next` reproduced the `libdiscord`/`steam.exe` wedge: the destroyed user queue leaves `amdgpu_userq_destroy_worker` on the deprecated `system_unbound_wq`, six tasks sit in `dma_fence_default_wait`, and drm_sched logs `Trying to push to a killed entity` at each new Vulkan client. All hardware rings are idle.
+
+The close path deadlocks in two places. `amdgpu_userq_wait_for_signal()` runs in the eviction suspend worker, which holds `userq_mutex`; it waits without a timeout for every mapped queue's `last_fence`, so `amdgpu_evf_mgr_shutdown()` and `amdgpu_evf_mgr_flush_suspend()` block the DRM file release before any destroy worker is queued. `amdgpu_userq_wait_for_last_fence()` repeats the unbounded wait in the destroy path. Userspace advances the fence; a process that exits or is killed first never signals it. The killed-entity message is Tvrtko Ursulin's 2026-11-09 stopped-entity safety check, a symptom; the orphaned drm_sched job behind it is the upstream root.
+
+`9311` (preview only) bounds both wait sites: it waits the engine's normal hang timeout, then forces completion through `amdgpu_userq_fence_driver_force_completion()` — the same helper the hang-detect worker uses — and waits 500 ms. A failed MES unmap still schedules `reset_work`. `amdgpu.user_queue=0` remains the fallback mitigation; it was not applied.
+
+### 7.5 staging and Phoronix
+
+The 7.5 DRM pull so far contains the Rust DRM and msm pulls. AMD's `amd-staging-drm-next` adds `wait for queued user submissions at suspend`, the KFD event-lifetime fix, VM update refactors, `tlb_seq` dma_fence_chain v4, and gfx12.1-only remove-all-process-queues support. None is adoptable on this base: the remove-all helper checks IP 12.1, and `tlb_seq` must not be stacked on PRT.
+
+Phoronix for 12-04–12-09: 7.4-rc6, the Lee Jones AI-found security series (NAND/Bluetooth/EDAC/media/USB, no AMDGPU), the AMD APU-sysfs file, and LLVM Zen 4 scheduling-model fixes (LLVM, not the kernel). Nothing target-specific.
+
+### Series state
+
+- **rc:** unchanged at **400/400** on `v7.3.0-33`.
+- **Preview:** built and installed as **2026.12.08-1** on `next-20261208`
+  (188 listed, 24 documented skips, `.BTF`/`.BTF_ids` present). The
+  `next-20261209` bump remains pending its publication.
+
+### Deep work-item pass 2026-12-09 — wedge history
+
+`#4513` (`Trying to push to a killed entity`) and `#4678` (workers stuck in
+`dma_fence_default_wait`) are the historical form of this symptom. Their fixes
+are already in the base tree: `aa5fc4362fac` (`drm/amdgpu: fix task hang from
+failed job submission during process kill`, 2025-08-11), `9e8b3201c730`
+(`drm/sched: avoid killing parent entity on child SIGKILL`) and
+`10c382ec6c6d` (`drm/amdkfd: Don't clear PT after process killed`). The
+2026-12-09 userq wedge is a new path — the unbounded `last_fence` waits in the
+eviction and destroy paths — and is fixed by the preview `9311`, not by another
+copy of the 2025 fixes.
+
+`#5910` closed on 2026-12-09: its missing-TLB-flush-fence fix is in 7.3.8 and
+is the rc's `1332`; the preview's PRT fence path differs. `#6199` (GFX userq
+idle power) points at MES `a6571045cf06`; the compute half is fixed, the
+GFX-queue half has no patch. `#6255`, `#6267` and `#6253` still have no
+comments or patches, and every GitLab attachment remains login-gated
+(anonymous uploads return 404). The new 12-08/12-09 issues (`#6273`–`#6276`,
+`#6256`, `#6274`) are off-target APUs, Navi 10/33 or display-only.

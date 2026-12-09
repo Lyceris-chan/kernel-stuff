@@ -589,11 +589,12 @@ index 000000000000..8d67ab638edb
 diff --git a/include/linux/mm_inline.h b/include/linux/mm_inline.h
 --- a/include/linux/mm_inline.h
 +++ b/include/linux/mm_inline.h
-@@ -9,6 +9,7 @@
+@@ -9,7 +9,8 @@
  #include <linux/string.h>
  #include <linux/userfaultfd_k.h>
  #include <linux/leafops.h>
 +#include <linux/lru_cast.h>
+ #include <linux/page_idle.h>
  
  /**
   * folio_is_file_lru - Should the folio be on a file LRU or anon LRU?
@@ -1015,15 +1016,14 @@ diff --git a/mm/filemap.c b/mm/filemap.c
 index d303b82e37ea..e9715cb00b2a 100644
 --- a/mm/filemap.c
 +++ b/mm/filemap.c
-@@ -21,6 +21,8 @@
+@@ -21,6 +21,7 @@
  #include <linux/gfp.h>
  #include <linux/mm.h>
  #include <linux/swap.h>
-+#include <linux/mm_inline.h>
+ #include <linux/mm_inline.h>
 +#include <linux/lru_cast.h>
  #include <linux/leafops.h>
  #include <linux/syscalls.h>
- #include <linux/mman.h>
 @@ -2591,7 +2593,7 @@ static bool filemap_range_uptodate(struct address_space *mapping,
  	return mapping->a_ops->is_partially_uptodate(folio, pos, count);
  }
@@ -10771,15 +10771,15 @@ index 04d47186f3a4..a9ad4d2c4394 100644
  #include <linux/mempolicy.h>
  #include <linux/namei.h>
  #include <linux/ctype.h>
-@@ -2578,6 +2579,9 @@ static int shmem_swapin_folio(struct inode *inode, pgoff_t index,
+@@ -2619,5 +2619,8 @@ static int shmem_swapin_folio(struct inode *inode, pgoff_t index,
  	/* Look it up and read it in.. */
  	folio = swap_cache_get_folio(swap);
  	if (!folio) {
 +		/* CAST: a swap-in for a fault, begun with its read, ended by __do_fault() */
 +		if (fault_type)
 +			lru_cast_wait_swapin(swap.val);
- 		if (data_race(si->flags & SWP_SYNCHRONOUS_IO)) {
- 			/* Direct swapin skipping swap cache & readahead */
+ 		if (swap_entry_synchronous(si, swap)) {
+ 			/* Skip readahead: synchronous device or zswap */
  			folio = shmem_swap_alloc_folio(inode, vmf, index,
 diff --git a/mm/swap.h b/mm/swap.h
 index d488a69c2809..376cb58c67ab 100644

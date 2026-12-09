@@ -133,8 +133,9 @@ inert-under-config rules live in [`references/triage.md`](references/triage.md).
 
 Assign the next unused number in the matching `patch-audit` range (never reuse a
 vacated gap). Record adopted and rejected candidates (**with rejection reasons**)
-in `sleepy-rc/PATCH_SOURCES.md` **before** adding to `PKGBUILD`, then run
-`updpkgsums`.
+in the target package ledger — `sleepy-rc/PATCH_SOURCES.md` for the boot
+default, `sleepy-next/PATCH_SOURCES.md` for preview deltas — **before** adding
+to that package's `PKGBUILD`, then run `updpkgsums`.
 
 ## Reporting
 

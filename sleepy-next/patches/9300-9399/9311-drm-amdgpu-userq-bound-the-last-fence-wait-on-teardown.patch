@@ -1,0 +1,79 @@
+From: Sleepy <sleepy@localhost>
+Date: Tue, 9 Dec 2026 00:00:00 +0000
+Subject: drm/amdgpu/userq: bound the fence waits on teardown and eviction
+
+amdgpu_userq_wait_for_signal() waits for every mapped queue's last_fence
+during eviction, and amdgpu_userq_wait_for_last_fence() waits for it again on
+queue destroy. Both calls use dma_fence_wait() with no timeout, but userspace
+advances the fence. When the submitting task exits or is killed before it
+signals, the eviction suspend worker blocks while holding userq_mutex, so
+amdgpu_evf_mgr_shutdown() and amdgpu_evf_mgr_flush_suspend() never return and
+the DRM file release hangs before any destroy worker is queued. The destroy
+path has the same unbounded wait. The result is an unkillable D-state process
+and several waiters in dma_fence_default_wait while every hardware ring is
+idle.
+
+Wait for the engine's normal hang timeout instead. If the fence still has not
+signalled, force completion through the existing
+amdgpu_userq_fence_driver_force_completion() helper, which records -ECANCELED
+and advances the write pointer, then give the waiter a short time to observe
+the signal. The MES unmap that follows already schedules GPU recovery when it
+fails. The orphaned drm_sched job behind a killed entity is an upstream
+scheduler issue; this change only guarantees that teardown cannot wedge the
+close path forever.
+
+Signed-off-by: Sleepy <sleepy@localhost>
+Assisted-by: Claude <noreply@anthropic.com>
+
+diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_userq.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_userq.c
+--- a/drivers/gpu/drm/amd/amdgpu/amdgpu_userq.c
++++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_userq.c
+@@ -553,14 +553,36 @@
+ 	return 0;
+ }
+ 
+-static void amdgpu_userq_wait_for_last_fence(struct amdgpu_usermode_queue *queue)
++static void amdgpu_userq_wait_for_fence(struct amdgpu_usermode_queue *queue,
++					struct dma_fence *f)
+ {
+-	struct dma_fence *f = queue->last_fence;
++	unsigned long timeout;
+ 
+ 	if (!f)
+ 		return;
+ 
+-	dma_fence_wait(f, false);
++	/*
++	 * Userspace advances this fence. If the submitting task exits or is
++	 * killed before it does, an unbounded wait in the destroy or eviction
++	 * path would block the DRM file release forever.
++	 */
++	timeout = amdgpu_userq_hang_timeout(queue);
++	if (dma_fence_wait_timeout(f, false, timeout) > 0 ||
++	    dma_fence_is_signaled(f))
++		return;
++
++	drm_warn(adev_to_drm(queue->userq_mgr->adev),
++		 "userq %d: fence did not signal; forcing completion\n",
++		 queue->doorbell_index);
++	amdgpu_userq_fence_driver_force_completion(queue);
++	dma_fence_wait_timeout(f, false, msecs_to_jiffies(500));
++}
++
++static void amdgpu_userq_wait_for_last_fence(struct amdgpu_usermode_queue *queue)
++{
++	struct dma_fence *f = queue->last_fence;
++
++	amdgpu_userq_wait_for_fence(queue, f);
+ }
+ 
+ static void amdgpu_userq_detach_doorbell(struct amdgpu_usermode_queue *queue)
+@@ -1718,7 +1740,7 @@
+ 		if (queue->state != AMDGPU_USERQ_STATE_MAPPED)
+ 			continue;
+ 
+-		dma_fence_wait(f, false);
++		amdgpu_userq_wait_for_fence(queue, f);
+ 	}
+ }
+ 

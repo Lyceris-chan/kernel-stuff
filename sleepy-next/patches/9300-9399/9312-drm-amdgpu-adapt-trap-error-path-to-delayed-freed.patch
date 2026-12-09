@@ -1,0 +1,28 @@
+From: Sleepy <sleepy@localhost>
+Date: Tue, 9 Dec 2026 00:00:00 +0000
+Subject: drm/amdgpu: adapt the trap error path to vm->delayed_freed
+
+next-20261208 added an amdgpu_trap_alloc() error path that walks
+vm->freed. The PRT explicit-sync series (0901) renames that list to
+vm->delayed_freed in struct amdgpu_vm and moves the per-update freed list
+into the update context, so the new base hunk no longer compiles. Point the
+error path at the PRT list; the mappings are still freed with
+amdgpu_vm_free_mapping().
+
+This is a local fixup for the preview series only.
+
+Signed-off-by: Sleepy <sleepy@localhost>
+Assisted-by: Claude <noreply@anthropic.com>
+
+diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c
+--- a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c
++++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c
+@@ -3158,7 +3158,7 @@
+ error_free_trap:
+ 	amdgpu_bo_reserve(root_bo, true);
+
+-	list_for_each_entry_safe(mapping, tmp, &vm->freed, list) {
++	list_for_each_entry_safe(mapping, tmp, &vm->delayed_freed, list) {
+ 		list_del(&mapping->list);
+ 		amdgpu_vm_free_mapping(adev, vm, mapping, NULL);
+ 	}

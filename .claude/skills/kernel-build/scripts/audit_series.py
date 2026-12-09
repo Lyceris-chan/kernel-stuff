@@ -107,17 +107,29 @@ def audit(worktree: Path, patches: list[Path], quiet: bool = False) -> list[tupl
     """Apply each patch in order; return the failures as (patch, reason) pairs."""
     failures: list[tuple[Path, str]] = []
     for index, patch in enumerate(patches, start=1):
-        with patch.open("rb") as handle:
-            result = subprocess.run(
-                ["patch", "-Np1", "--forward"],
-                stdin=handle,
-                cwd=worktree,
-                capture_output=True,
-                text=True,
-            )
-        output = result.stdout + result.stderr
+        content = patch.read_bytes()
+        # Mirror prepare(): dry-run first, and skip the patch entirely when the
+        # dry-run fails, so rejected hunks cannot dirty the tree for the
+        # patches that follow.
+        result = subprocess.run(
+            ["patch", "-p1", "--forward", "-F2", "--dry-run"],
+            input=content,
+            cwd=worktree,
+            capture_output=True,
+        )
+        output = (result.stdout + result.stderr).decode("utf-8", "replace")
         marker = next((m for m in FAILURE_MARKERS if m in output), None)
         failed = result.returncode != 0 or marker is not None
+        if not failed:
+            result = subprocess.run(
+                ["patch", "-p1", "--forward", "-F2"],
+                input=content,
+                cwd=worktree,
+                capture_output=True,
+            )
+            output = (result.stdout + result.stderr).decode("utf-8", "replace")
+            marker = next((m for m in FAILURE_MARKERS if m in output), None)
+            failed = result.returncode != 0 or marker is not None
         if failed:
             reason = marker or f"patch exited {result.returncode}"
             rejected = [ln.strip() for ln in output.splitlines() if "FAILED at" in ln]

@@ -43,7 +43,10 @@ if [ -z "$root" ]; then
   root=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
 fi
 verify="$root/.claude/skills/kernel-verify/scripts/verify.py"
-[ -f "$verify" ] || exit 0
+if [ ! -f "$verify" ]; then
+  echo "kernel-verify script missing: $verify" >&2
+  exit 2
+fi
 
 results=$(cd "$root" && python3 "$verify" --tier fast --json 2>&1)
 status=$?

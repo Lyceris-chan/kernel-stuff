@@ -1,0 +1,42 @@
+From: Matt Turner <mattst88@gmail.com>
+Date: Wed, 02 Dec 2026 17:34:11 -0500
+Subject: [PATCH 2/3] drm/amdgpu: clear stale JPEG and VCN1 IP dump pointers
+Message-ID: <20261202-amdgpu-devcoredump-fixes-v1-2-59f622a29769@gmail.com>
+
+amdgpu_jpeg_reg_dump_fini() and vcn_v1_0_sw_fini() free the IP dump
+buffer but leave adev->jpeg.ip_dump and adev->vcn.ip_dump set. Clear
+them, as amdgpu_vcn_reg_dump_fini() already does for the other VCN
+versions, so that anything looking at them after teardown sees NULL
+rather than a freed buffer.
+
+Suggested-by: Jatin Kataria <jkataria@netflix.com>
+Signed-off-by: Matt Turner <mattst88@gmail.com>
+---
+ drivers/gpu/drm/amd/amdgpu/amdgpu_jpeg.c | 1 +
+ drivers/gpu/drm/amd/amdgpu/vcn_v1_0.c    | 1 +
+ 2 files changed, 2 insertions(+)
+
+diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_jpeg.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_jpeg.c
+index ec3833c79a01..9f31cb445aa5 100644
+--- a/drivers/gpu/drm/amd/amdgpu/amdgpu_jpeg.c
++++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_jpeg.c
+@@ -501,6 +501,7 @@ int amdgpu_jpeg_reg_dump_init(struct amdgpu_device *adev,
+ static void amdgpu_jpeg_reg_dump_fini(struct amdgpu_device *adev)
+ {
+ 	kfree(adev->jpeg.ip_dump);
++	adev->jpeg.ip_dump = NULL;
+ 	adev->jpeg.reg_list = NULL;
+ 	adev->jpeg.reg_count = 0;
+ }
+diff --git a/drivers/gpu/drm/amd/amdgpu/vcn_v1_0.c b/drivers/gpu/drm/amd/amdgpu/vcn_v1_0.c
+index 897310d04f83..ee30cf1503ed 100644
+--- a/drivers/gpu/drm/amd/amdgpu/vcn_v1_0.c
++++ b/drivers/gpu/drm/amd/amdgpu/vcn_v1_0.c
+@@ -233,6 +233,7 @@ static int vcn_v1_0_sw_fini(struct amdgpu_ip_block *ip_block)
+ 	amdgpu_vcn_sw_fini(adev, 0);
+ 
+ 	kfree(adev->vcn.ip_dump);
++	adev->vcn.ip_dump = NULL;
+ 
+ 	return 0;
+ }

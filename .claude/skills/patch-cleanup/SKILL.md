@@ -54,7 +54,10 @@ Remove scratch files and build outputs (never delete `disable_configs.py`,
 
 ```bash
 rm -rf src pkg tmp_build usr
-rm -f *.log *.pkg.tar.zst *.tar.gz
+rm -f *.log *.pkg.tar.zst
+# Keep source archives referenced by source=() (for example next-*.tar.gz,
+# linux-*.tar.*, llvm-*.tar.xz); remove them only after confirming they are not
+# a current source entry.
 find . -maxdepth 1 -type f \( -name "*.rej" -o -name "*.orig" \) -delete
 ls *_helper.sh extract_*.py sweep_notes.sh 2>/dev/null   # confirm before rm -f
 ```
