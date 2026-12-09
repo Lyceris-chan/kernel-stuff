@@ -22,7 +22,7 @@ each source.
 | Mainline torvalds | `repos/torvalds` | `git.kernel.org/.../torvalds/linux.git` |
 | linux-next | `repos/linux-next` | `https://git.kernel.org/pub/scm/linux/kernel/git/next/linux-next.git` (`next-YYYYMMDD` tags) |
 | drm-next | `repos/drm-next` | `https://gitlab.freedesktop.org/drm/kernel.git` (`drm-next`); HTTP 503 fallback via `repos/linux-next` |
-| amd-staging | `repos/agd5f-linux`, `repos/amd-staging-drm-next` | `https://gitlab.freedesktop.org/drm/amd.git` (`amd-staging-drm-next`); ~130 branches |
+| amd-staging | `repos/agd5f-linux` | `https://gitlab.freedesktop.org/agd5f/linux.git` (branch `amd-staging-drm-next`); ~130 branches. No separate `repos/amd-staging-drm-next` clone exists |
 | drm-misc | `repos/drm-misc` | TTM / dmemcg / dmabuf |
 | linux-pm | `repos/linux-pm` | `https://git.kernel.org/pub/scm/linux/kernel/git/rafael/linux-pm.git` |
 | tip | `repos/tip` | x86 / core / locking |
@@ -34,7 +34,9 @@ each source.
 | sirlucjan | `repos/sirlucjan-kernel-patches` | `https://github.com/sirlucjan/kernel-patches.git` (`<major>.<minor>-rc/`) |
 | `lru_cast` & `nap` | `repos/lru_cast`, `repos/firelzrd-nap` | `https://github.com/firelzrd/nap` (`2200-*`) |
 | Salkim | `repos/kernel-salkim`, `repos/kernel-salkim-74`, `repos/linux-salkim` | preview UserQ/VM |
-| XanMod & linux-tkg | `repos/xanmod`, `repos/xanmod-linux`, `repos/linux-tkg` | third-party (`origin/<branch>`; skip `-hardened`) |
+| XanMod & linux-tkg | `repos/linux-tkg` | third-party (`origin/<branch>`; skip `-hardened`). `repos/xanmod/` is extracted patch files, **not** a git clone — `git -C` there walks up to the sleepy repo; there is no `repos/xanmod-linux` |
+| pixelcluster | `repos/pixelcluster-kernel` | `https://gitlab.freedesktop.org/pixelcluster/kernel.git` (VRAM work; scan `origin/*`) |
+| ML mboxes | `repos/mailing-lists/` | extracted `amd-gfx` mboxes (plain dir, not a clone) |
 
 Phoronix is a signal, not a source — trace every claim to the actual commit or
 series. Check non-tip branches in `akpm-mm` (`mm-everything`) and `agd5f-linux`.
@@ -49,8 +51,8 @@ git ls-remote --tags https://git.kernel.org/pub/scm/linux/kernel/git/next/linux-
   | awk -F/ '{print $NF}' | rg -v '\^\{\}' | sort -V | tail -1
 git -C repos/linux-next tag -l 'next-*' | sort -V | tail -1
 
-# Fetch core trees in parallel:
-for r in torvalds linux-next drm-next agd5f-linux amd-staging-drm-next drm-misc \
+# Fetch core trees in parallel (only dirs that exist as clones):
+for r in torvalds linux-next drm-next agd5f-linux drm-misc \
          linux-pm akpm-mm tip; do
   git -C "repos/$r" fetch --all --prune --quiet &
 done

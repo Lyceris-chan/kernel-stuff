@@ -27,25 +27,22 @@ in `source=()`; `cdn.kernel.org` lags behind new RC tags.
 
 Update `_major`, `_minor`, `_rcver`, `pkgver`, `pkgrel`, `_srctag` (`_srcname`
 derives from `${_srctag}`), and the tarball URL in `source=()` to match the
-verified tag. Leave everything else untouched first.
+verified tag. For a final release `_rcver` is empty and `_srctag=linux-X.Y`
+(e.g. current `linux-7.3`). Leave everything else untouched first.
 
 ## 3. Rebase every patch
 
 Create a clean detached worktree at the target tag (`v<X.Y-rcN>` or `v<X.Y>`)
-and test every patch in order with **both** `git apply --check` and GNU `patch`:
+and test every patch in order per `patch-audit` steps 2–4 (symbol presence,
+both forward checks, duplicate check):
 
 ```bash
 git -C repos/linux-next worktree add --detach "$PWD/repos/_ref" <tag>
-git -C repos/_ref apply --check "$PWD/sleepy-rc/patches/<range>/<patch>.patch"
-(cd repos/_ref && patch -p1 --forward --dry-run) < "$PWD/sleepy-rc/patches/<range>/<patch>.patch"
 ```
 
-- Reverse-apply (`apply --check -R`) is only a hint: confirm recent hits in `git log`
-  before dropping; on older commits check symbols (`rg`) and `base + 1` counts.
 - Context drift → regenerate from source (`patch-audit`).
 - `01xx` conflicts → refresh via `patch-cachy-branches` (keep an existing squash
-  only if it applies cleanly AND its `origin/<branch>` `-sep` diff is unchanged —
-  never compare against a stale local `master`).
+  only if it applies cleanly AND its upstream `-sep` diff is unchanged).
 
 Run `python3 .claude/skills/kernel-build/scripts/audit_series.py` before
 building. Report every dropped or regenerated patch with reasons (Google doc

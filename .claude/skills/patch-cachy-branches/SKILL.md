@@ -12,7 +12,7 @@ Read `sleepy-rc/patches/0101-0113/` and `PATCH_SOURCES.md` for the live carried 
 
 | Kind | Branches | Source | Refresh method |
 |---|---|---|---|
-| Branch squashes | `bbr3`, `kbuild`, `cpu-isa` | sirlucjan `-sep` directories | re-squash (below) |
+| Branch squashes | `bbr3`, `kbuild`, `cpu-isa` | sirlucjan dirs (below; `-sep` only where present) | re-squash (below) |
 | Curated singles | `CONFIG_CACHY` hooks, AMD ACPI bus-master check | CachyOS/linux fork | re-apply or hand-regenerate |
 
 `0104` (sched/core: keep `finish_task_switch()` inline) is a single patch from
@@ -26,25 +26,38 @@ before re-adopting any of them.
 
 ## Source
 
-`repos/sirlucjan-kernel-patches/<line>/` holds `-sep` and `-all` dirs. Pick the
-highest versioned dir (`ls -d <dir>-v* | sort -V | tail -1`) or the single `-sep`
-dir. Clones in `repos/` are shallow and user-managed — re-clone or `git fetch`
-before treating a missing dir as withdrawn. (NAP tracks `repos/firelzrd-nap`,
-not sirlucjan or BORE.)
+`repos/sirlucjan-kernel-patches/<line>/` holds `-sep` and `-all` dirs. For
+`7.3-rc` (verify with `ls` before use — names drift per line):
+
+| Squash | Dir in `7.3-rc/` |
+|---|---|
+| `0101` bbr3 | `bbr3-cachyos-patches-sep/` (2 files) |
+| `0102` kbuild | `kbuild-cachyos-patches/` (no `-sep` dir) |
+| `0103` cpu-isa | `cpu-isa-patches/` (no `-sep` dir) |
+
+Pick the highest versioned dir (`ls -d <dir>-v* | sort -V | tail -1`) where
+versioned. Clones in `repos/` are shallow and user-managed — re-clone or
+`git fetch` before treating a missing dir as withdrawn. (NAP tracks
+`repos/firelzrd-nap`, not sirlucjan or BORE.)
 
 ## Squash procedure
 
 Generate squashes against the **actual series state** (base + all preceding
 patches), never a clean rc — earlier patches touch shared files like `drm_edid.c`:
 
+Run from the repository root; `<tree>` is the series-applied scratch tree (see
+`patch-sweep` Step 5). If that tree carries the whole series as uncommitted
+changes, commit the baseline first (`git -C <tree> add -A && git -C <tree>
+commit -m baseline`), so the `git diff` below contains only the branch delta:
+
 ```bash
-BASE="repos/sirlucjan-kernel-patches/<line>"
-for f in "$BASE"/<branch>-patches*-sep/00*.patch; do
-  patch -p1 --forward < "$f" || echo "FAILED: $f"
+BASE="$PWD/repos/sirlucjan-kernel-patches/7.3-rc"
+for f in "$BASE"/<branch-dir>/*.patch; do
+  patch -d <tree> -p1 --forward < "$f" || echo "FAILED: $f"
 done
-find . -name '*.orig' -delete
-find . -name '*.rej' -delete
-git diff --binary > /path/to/01NN-cachy-<branch>.patch
+find <tree> -name '*.orig' -delete
+find <tree> -name '*.rej' -delete
+git -C <tree> diff --binary > "$PWD/sleepy-rc/patches/0101-0113/01NN-cachy-<branch>.patch"
 ```
 
 Build the baseline with `patch -p1 --forward` (`0003`/`0004` overlap fails

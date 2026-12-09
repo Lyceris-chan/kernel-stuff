@@ -48,7 +48,7 @@ KEY='navi48|gfx12|dcn4|dcn401|smu14|smu_v14|psp14|sdma_v7|vcn_v5|amdgpu|amdkfd|
 amd_pstate|amd-pstate|cppc|r8169|nvme|phison|zswap|lru_cast|cast|nap|zstd|
 sched_ext|scx|bbr3|bfq|mq-deadline|io_uring|x86/mm|x86/pat|x86/bugs|mce'
 
-for r in torvalds linux-next drm-next agd5f-linux amd-staging-drm-next drm-misc \
+for r in torvalds linux-next drm-next agd5f-linux drm-misc \
          linux-pm akpm-mm tip; do
   git -C "repos/$r" log --all --since="$SINCE" --no-merges \
       --format='%ad %h %s' --date=short -E --grep="$KEY" 2>/dev/null | head -30

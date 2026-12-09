@@ -49,7 +49,7 @@ python3 .claude/skills/kernel-build/scripts/audit_series.py --pkg sleepy-next
 ```
 
 Exits `0` clean, `1` failed/skipped, `2` environment error. Flags: `--pkg`,
-`--pkgbuild`, `--tag`, `--worktree`, `--keep`, `--quiet`.
+`--pkgbuild`, `--repo`, `--tag`, `--worktree`, `--keep`, `--quiet`.
 
 - Default runs delete the scratch worktree on exit — pass `--keep --worktree
   repos/<name>` to inspect it, and always assert the directory exists before
@@ -82,7 +82,7 @@ Exits `0` clean, `1` failed/skipped, `2` environment error. Flags: `--pkg`,
    scripts/config -d DEBUG_INFO_DWARF_TOOLCHAIN_DEFAULT -e DEBUG_INFO_DWARF5
    ```
 3. **LLVM path vs boolean**: set `LLVM=1` (never a path) and prepend LLVM `bin/` to `$PATH`.
-4. **Missing pahole**: `sudo pacman -S pahole` (package: `dwarves`).
+4. **Missing pahole**: `sudo pacman -S pahole`.
 
 ### 3. Linker failures
 - `ld.mold` error → force back to `ld.lld`.
@@ -90,8 +90,11 @@ Exits `0` clean, `1` failed/skipped, `2` environment error. Flags: `--pkg`,
 
 ## Post-build verification
 
+Run from the extracted tree (`src/<_srcname>`, `_srcname` from the PKGBUILD):
+
 ```bash
-scripts/config -g <OPT>          # check built .config against PKGBUILD requirements
+cd sleepy-rc/src/<_srcname>      # e.g. linux-7.3; next: next-YYYYMMDD
+scripts/config --state <OPT>     # n/y/m/undef; compare against PKGBUILD prepare()
 file vmlinux | rg BTF            # confirm BTF is present
 ```
 

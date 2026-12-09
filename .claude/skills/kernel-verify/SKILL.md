@@ -58,7 +58,9 @@ floods false positives. Use kernel tooling:
 
 ```bash
 cd sleepy-rc && rm -rf src pkg && makepkg -o
-python3 .claude/skills/kernel-verify/scripts/verify.py --tier deep --tree sleepy-rc/src/linux-<version>
+python3 .claude/skills/kernel-verify/scripts/verify.py --tier deep --tree sleepy-rc/src/linux-7.3
+# <_srcname> comes from the PKGBUILD (linux-7.3 for rc, next-YYYYMMDD for preview).
 ```
 
-Run `--tier all` before a release; the pre-commit hook (`commit-gate.sh`) runs `fast` automatically.
+Run `--tier all` before a release; the commit gate (`.claude/settings.json`
+PreToolUse hook → `commit-gate.sh`) runs `fast` automatically.

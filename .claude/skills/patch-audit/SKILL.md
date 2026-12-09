@@ -44,8 +44,8 @@ GitLab REST/GraphQL access (never scrape `lore.kernel.org` web UI), see
    split files like `amdgpu_dm_connector.c` / `amdgpu_dm_freesync.c`) mean the
    patch targets staging/newer code — DROP and defer; do not backport a
    prerequisite series during a bump. If context depends on an earlier carried
-   backport (e.g., `9008` after `9007`, `1127`→`1128`→`1129`), number it **after**
-   that dependency and test sequentially.
+   backport (e.g., `1152` after `1151`), number it **after** that dependency
+   and test sequentially.
 3. **Forward apply check** — must pass **both** (capture real exit status,
    never through `| head`):
    ```bash
@@ -80,14 +80,14 @@ GitLab REST/GraphQL access (never scrape `lore.kernel.org` web UI), see
    | `24xx` | Core scheduler, non-CachyOS (`sched_ext`; BORE retired) |
    | `25xx` | x86 / arch core |
    | `26xx` | Time / timers — reserved |
-   | `27xx` | zswap request stack — `sleepy-next/` preview only |
+   | `27xx` | zswap request stack — `sleepy-next/` preview only (absorbed by current snapshot; dir empty) |
    | `28xx` | Memory management follow-ups (swap, memcontrol, truncation) — opened when `21xx` filled |
    | `29xx` | VFS / core filesystem (initramfs pinning, fs_struct) |
    | `30xx` | Platform, USB and hwmon (PROM21 chipset temperature) |
    | `90xx` | agd5f staging + userq lifecycle backports |
    | `91xx` | Retry-fault handling v4 (agd5f staging) |
    | `92xx` | salkim userq lifecycle series — `sleepy-next/` preview only (VA-batch block replaced by `09xx` PRT) |
-   | `93xx` | Local fixups to carried series (e.g. PRT v2 fixups) — `sleepy-next/` preview only, applied last |
+   | `93xx` | Local fixups to carried series (PRT v2 fixups preview-only; `9320`/`9321` UserQ wedge fix carried in both packages), applied last |
    ```bash
    cp <source.patch> patches/<range>/NNNN-short-description.patch
    ```
@@ -112,8 +112,9 @@ means already in base (inert no-op → drop); `FAILED` means rebase or drop.
 ### Dead carries (the blind spot)
 
 If an upstream absorption leaves anchor lines intact, `git apply` inserts a
-**second copy** (e.g., `9007` re-inserted `DB_RING_CONTROL`) and the audit still
-prints `ok`. Automated reverse-apply, presence, count, and sliding-window checks
+**second copy** (historical case: removed `9007` re-inserted `DB_RING_CONTROL`)
+and the audit still prints `ok`. Automated reverse-apply, presence, count, and
+sliding-window checks
 all gave false results — verify by counting the patch's distinctive symbol with
 `rg -n <symbol> <tree>` against the base (`base + 1` expected; `base + 2` = duplicate).
 
@@ -122,13 +123,14 @@ all gave false results — verify by counting the patch's distinctive symbol wit
 
 ## Replacing / upgrading an existing patch
 
-Run from the target package directory (`sleepy-rc/` or `sleepy-next/`):
+Run from the target package directory (`sleepy-rc/` or `sleepy-next/`).
+`repos/_ref` must exist per *Reference tree* above:
 
 ```bash
 cp ~/Downloads/<new-revision>.patch patches/<range>/NNNN-short-description.patch
 updpkgsums
 git -C ../repos/_ref apply --check "$PWD/patches/<range>/NNNN-short-description.patch"
-python3 ../.claude/skills/kernel-build/scripts/audit_series.py --pkg sleepy-rc
+python3 ../.claude/skills/kernel-build/scripts/audit_series.py   # add --pkg sleepy-next for preview
 rm -rf src && makepkg -o
 ```
 

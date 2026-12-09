@@ -66,7 +66,7 @@ recorded", i.e. the drop table above was last proven against 7.2-rc.
 Two conflicts had to be handled inside the squash:
 
 - **`0151` duplicates `0055`** — when
-  `0055-drm-edid-parse-HDMI-2.1-gaming-ALLM-VRR-caps-from-HF-VSDB.patch` is in
+  `0055-drm-edid-add-HDMI-VRR-capability-struct-without-the-parse.patch` is in
   the series, the branch's `drm-edid-Parse-more-info-from-HDMI-Forum-vsdb`
   patch adds identical content. Exclude `0151` from the squash input. Check with
   `git apply --check -R <0151 patch>`: if the reverse check passes, it is

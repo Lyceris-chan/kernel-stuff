@@ -56,14 +56,9 @@ Empty `delta` → resend with no semantic change; ignore. Non-empty → Filter 3
 
 ## Filter 3: written against a different base
 
-Test both directions against the **series-applied** tree (never a plain source
-copy without `.git`, or `git -C` walks up to the enclosing repo):
-
-```bash
-[ -d repos/_audit ] || python3 .claude/skills/kernel-build/scripts/audit_series.py --keep --worktree repos/_audit
-patch -d repos/_audit -R -p1 --batch --forward -F2 --dry-run < cand.patch
-patch -d repos/_audit -p1 --batch --forward -F2 --dry-run < cand.patch
-```
+Test both directions against the **series-applied** tree per `patch-sweep`
+Step 5 (never a plain source copy without `.git`, or `git -C` walks up to the
+enclosing repo):
 
 | Result | Meaning |
 |---|---|

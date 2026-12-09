@@ -30,8 +30,10 @@ or writing commit messages:
   for preview deltas) **before** committing: file name, author, subject, source
   URL or commit hash, revisions (for example, `0004 ... **v4** (YYYY-MM-DD): ...`),
   and sweep verdicts ("already in `<base>`", "duplicate of existing", "deferred").
-- Update `README.md` and `GUIDE.md` counts, versions, hardware behavior, and
-  compact range tables in both packages — read those files directly instead of
+- Update `sleepy-rc/docs/README.md`, `sleepy-next/docs/README.md`,
+  `sleepy-rc/docs/GUIDE.md`, `sleepy-next/docs/GUIDE.md`, and root `README.md`
+  counts, versions, hardware behavior, and compact range tables — read those
+  files directly instead of
   copying numbers from memory. Re-derive patch counts independently for **each**
   package: count `patches/**/*.patch` files and the `source=()` entries, and do
   not copy a previous total or the other package's count. A `PKGBUILD` also

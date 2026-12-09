@@ -1,6 +1,18 @@
 {
-  "comment": "Explicit, reviewed pre-existing defects. The verifier reports these as KNOWN (not PASS); any failure not listed here still FAILs. Remove an entry when the patch is re-exported/repaired. Baselined 2026-12-02 by the audit run; evidence in sleepy-audit reports 01/04/AGY-final.",
+  "comment": "Explicit, reviewed pre-existing defects. The verifier reports these as KNOWN (not PASS); any failure not listed here still FAILs. Remove an entry when the patch is re-exported/repaired. Baselined 2026-12-02 by the audit run (reports 01/04). Cumulative-apply entries were re-confirmed against next-20261209 on 2026-12-09 (31-document skip set); re-confirm again at each snapshot bump.",
   "entries": [
+    {
+      "package": "sleepy-rc",
+      "check": "patch headers",
+      "patch": 1138,
+      "reason": "Date: missing; original August mail is not in the local lore mirrors; restore from the recorded Message-ID before removing this entry"
+    },
+    {
+      "package": "sleepy-rc",
+      "check": "patch headers",
+      "patch": 1165,
+      "reason": "Date: missing; original August mail is not in the local lore mirrors; restore from the recorded Message-ID before removing this entry"
+    },
     {
       "package": "sleepy-rc",
       "check": "patch syntax (git apply)",
@@ -33,6 +45,192 @@
     },
     {
       "package": "sleepy-next",
+      "check": "cumulative apply",
+      "patch": 10,
+      "reason": "documented preview skip (baselined on next-20261201; base absorbed or inert); see sleepy-next/PATCH_SOURCES.md; any unexpected non-apply still fails"
+    },
+    {
+      "package": "sleepy-next",
+      "check": "cumulative apply",
+      "patch": 1081,
+      "reason": "documented preview skip (base absorbed or inert; re-confirmed on next-20261209); see sleepy-next/PATCH_SOURCES.md; any unexpected non-apply still fails"
+    },
+    {
+      "package": "sleepy-next",
+      "check": "cumulative apply",
+      "patch": 1095,
+      "reason": "documented preview skip (base absorbed or inert; re-confirmed on next-20261209); see sleepy-next/PATCH_SOURCES.md; any unexpected non-apply still fails"
+    },
+    {
+      "package": "sleepy-next",
+      "check": "cumulative apply",
+      "patch": 1096,
+      "reason": "documented preview skip (base absorbed or inert; re-confirmed on next-20261209); see sleepy-next/PATCH_SOURCES.md; any unexpected non-apply still fails"
+    },
+    {
+      "package": "sleepy-next",
+      "check": "cumulative apply",
+      "patch": 1141,
+      "reason": "documented preview skip (baselined on next-20261201; base absorbed or inert); see sleepy-next/PATCH_SOURCES.md; any unexpected non-apply still fails"
+    },
+    {
+      "package": "sleepy-next",
+      "check": "cumulative apply",
+      "patch": 1192,
+      "reason": "documented preview skip (baselined on next-20261201; base absorbed or inert); see sleepy-next/PATCH_SOURCES.md; any unexpected non-apply still fails"
+    },
+    {
+      "package": "sleepy-next",
+      "check": "cumulative apply",
+      "patch": 1194,
+      "reason": "documented preview skip (baselined on next-20261201; base absorbed or inert); see sleepy-next/PATCH_SOURCES.md; any unexpected non-apply still fails"
+    },
+    {
+      "package": "sleepy-next",
+      "check": "cumulative apply",
+      "patch": 1234,
+      "reason": "documented preview skip (absorbed by next-20261209; commit e1737a75a580); see sleepy-next/PATCH_SOURCES.md; any unexpected non-apply still fails"
+    },
+    {
+      "package": "sleepy-next",
+      "check": "cumulative apply",
+      "patch": 1235,
+      "reason": "documented preview skip (absorbed by next-20261209; commit d2047ad9b525); see sleepy-next/PATCH_SOURCES.md; any unexpected non-apply still fails"
+    },
+    {
+      "package": "sleepy-next",
+      "check": "cumulative apply",
+      "patch": 1237,
+      "reason": "documented preview skip (baselined on next-20261201; base absorbed or inert); see sleepy-next/PATCH_SOURCES.md; any unexpected non-apply still fails"
+    },
+    {
+      "package": "sleepy-next",
+      "check": "cumulative apply",
+      "patch": 1239,
+      "reason": "documented preview skip (absorbed by next-20261209; commit 23773e67dc3a); see sleepy-next/PATCH_SOURCES.md; any unexpected non-apply still fails"
+    },
+    {
+      "package": "sleepy-next",
+      "check": "cumulative apply",
+      "patch": 1240,
+      "reason": "documented preview skip (absorbed by next-20261209; commit 75671705cd2b); see sleepy-next/PATCH_SOURCES.md; any unexpected non-apply still fails"
+    },
+    {
+      "package": "sleepy-next",
+      "check": "cumulative apply",
+      "patch": 1241,
+      "reason": "documented preview skip (absorbed by next-20261209; commit 93126e87a44a); see sleepy-next/PATCH_SOURCES.md; any unexpected non-apply still fails"
+    },
+    {
+      "package": "sleepy-next",
+      "check": "cumulative apply",
+      "patch": 1242,
+      "reason": "documented preview skip (absorbed by next-20261209; commit 8d9adede822e); see sleepy-next/PATCH_SOURCES.md; any unexpected non-apply still fails"
+    },
+    {
+      "package": "sleepy-next",
+      "check": "cumulative apply",
+      "patch": 1243,
+      "reason": "documented preview skip (absorbed by next-20261209; commit 3d136ec37493); see sleepy-next/PATCH_SOURCES.md; any unexpected non-apply still fails"
+    },
+    {
+      "package": "sleepy-next",
+      "check": "cumulative apply",
+      "patch": 1317,
+      "reason": "documented preview skip (baselined on next-20261201; base absorbed or inert); see sleepy-next/PATCH_SOURCES.md; any unexpected non-apply still fails"
+    },
+    {
+      "package": "sleepy-next",
+      "check": "cumulative apply",
+      "patch": 1320,
+      "reason": "documented preview skip (baselined on next-20261201; base absorbed or inert); see sleepy-next/PATCH_SOURCES.md; any unexpected non-apply still fails"
+    },
+    {
+      "package": "sleepy-next",
+      "check": "cumulative apply",
+      "patch": 1354,
+      "reason": "documented preview skip (baselined on next-20261201; base absorbed or inert); see sleepy-next/PATCH_SOURCES.md; any unexpected non-apply still fails"
+    },
+    {
+      "package": "sleepy-next",
+      "check": "cumulative apply",
+      "patch": 1355,
+      "reason": "documented preview skip (baselined on next-20261201; base absorbed or inert); see sleepy-next/PATCH_SOURCES.md; any unexpected non-apply still fails"
+    },
+    {
+      "package": "sleepy-next",
+      "check": "cumulative apply",
+      "patch": 2044,
+      "reason": "documented preview skip (baselined on next-20261201; base absorbed or inert); see sleepy-next/PATCH_SOURCES.md; any unexpected non-apply still fails"
+    },
+    {
+      "package": "sleepy-next",
+      "check": "cumulative apply",
+      "patch": 2068,
+      "reason": "documented preview skip (baselined on next-20261201; base absorbed or inert); see sleepy-next/PATCH_SOURCES.md; any unexpected non-apply still fails"
+    },
+    {
+      "package": "sleepy-next",
+      "check": "cumulative apply",
+      "patch": 2069,
+      "reason": "documented preview skip (baselined on next-20261201; base absorbed or inert); see sleepy-next/PATCH_SOURCES.md; any unexpected non-apply still fails"
+    },
+    {
+      "package": "sleepy-next",
+      "check": "cumulative apply",
+      "patch": 2079,
+      "reason": "documented preview skip (base absorbed or inert; re-confirmed on next-20261209); see sleepy-next/PATCH_SOURCES.md; any unexpected non-apply still fails"
+    },
+    {
+      "package": "sleepy-next",
+      "check": "cumulative apply",
+      "patch": 2309,
+      "reason": "documented preview skip (baselined on next-20261201; base absorbed or inert); see sleepy-next/PATCH_SOURCES.md; any unexpected non-apply still fails"
+    },
+    {
+      "package": "sleepy-next",
+      "check": "cumulative apply",
+      "patch": 2313,
+      "reason": "documented preview skip (baselined on next-20261201; base absorbed or inert); see sleepy-next/PATCH_SOURCES.md; any unexpected non-apply still fails"
+    },
+    {
+      "package": "sleepy-next",
+      "check": "cumulative apply",
+      "patch": 2314,
+      "reason": "documented preview skip (baselined on next-20261201; base absorbed or inert); see sleepy-next/PATCH_SOURCES.md; any unexpected non-apply still fails"
+    },
+    {
+      "package": "sleepy-next",
+      "check": "cumulative apply",
+      "patch": 2315,
+      "reason": "documented preview skip (baselined on next-20261201; base absorbed or inert); see sleepy-next/PATCH_SOURCES.md; any unexpected non-apply still fails"
+    },
+    {
+      "package": "sleepy-next",
+      "check": "cumulative apply",
+      "patch": 2317,
+      "reason": "documented preview skip (baselined on next-20261201; base absorbed or inert); see sleepy-next/PATCH_SOURCES.md; any unexpected non-apply still fails"
+    },
+    {
+      "package": "sleepy-next",
+      "check": "cumulative apply",
+      "patch": 2318,
+      "reason": "documented preview skip (base absorbed or inert; re-confirmed on next-20261209); see sleepy-next/PATCH_SOURCES.md; any unexpected non-apply still fails"
+    },
+    {
+      "package": "sleepy-next",
+      "check": "cumulative apply",
+      "patch": 2426,
+      "reason": "documented preview skip (baselined on next-20261201; base absorbed or inert); see sleepy-next/PATCH_SOURCES.md; any unexpected non-apply still fails"
+    },
+    {
+      "package": "sleepy-next",
+      "check": "cumulative apply",
+      "patch": 2427,
+      "reason": "documented preview skip (baselined on next-20261201; base absorbed or inert); see sleepy-next/PATCH_SOURCES.md; any unexpected non-apply still fails"
+    },
+    {
+      "package": "sleepy-next",
       "check": "patch syntax (git apply)",
       "patch": 1189,
       "reason": "same truncated final hunk as sleepy-rc; applies with GNU patch; re-export pending"
@@ -48,132 +246,6 @@
       "check": "patch syntax (git apply)",
       "patch": 2320,
       "reason": "same truncated final hunk as sleepy-rc; applies with GNU patch; re-export pending"
-    },
-    {
-      "package": "sleepy-rc",
-      "check": "patch headers",
-      "patch": 1138,
-      "reason": "Date: missing; original August mail is not in the local lore mirrors; restore from the recorded Message-ID before removing this entry"
-    },
-    {
-      "package": "sleepy-rc",
-      "check": "patch headers",
-      "patch": 1165,
-      "reason": "Date: missing; original August mail is not in the local lore mirrors; restore from the recorded Message-ID before removing this entry"
-    },
-    {
-      "package": "sleepy-next",
-      "check": "cumulative apply",
-      "patch": 10,
-      "reason": "documented preview skip on next-20261201 (base absorbed or inert); see sleepy-next/PATCH_SOURCES.md; any unexpected non-apply still fails"
-    },
-    {
-      "package": "sleepy-next",
-      "check": "cumulative apply",
-      "patch": 1141,
-      "reason": "documented preview skip on next-20261201 (base absorbed or inert); see sleepy-next/PATCH_SOURCES.md; any unexpected non-apply still fails"
-    },
-    {
-      "package": "sleepy-next",
-      "check": "cumulative apply",
-      "patch": 1192,
-      "reason": "documented preview skip on next-20261201 (base absorbed or inert); see sleepy-next/PATCH_SOURCES.md; any unexpected non-apply still fails"
-    },
-    {
-      "package": "sleepy-next",
-      "check": "cumulative apply",
-      "patch": 1194,
-      "reason": "documented preview skip on next-20261201 (base absorbed or inert); see sleepy-next/PATCH_SOURCES.md; any unexpected non-apply still fails"
-    },
-    {
-      "package": "sleepy-next",
-      "check": "cumulative apply",
-      "patch": 1237,
-      "reason": "documented preview skip on next-20261201 (base absorbed or inert); see sleepy-next/PATCH_SOURCES.md; any unexpected non-apply still fails"
-    },
-    {
-      "package": "sleepy-next",
-      "check": "cumulative apply",
-      "patch": 1317,
-      "reason": "documented preview skip on next-20261201 (base absorbed or inert); see sleepy-next/PATCH_SOURCES.md; any unexpected non-apply still fails"
-    },
-    {
-      "package": "sleepy-next",
-      "check": "cumulative apply",
-      "patch": 1320,
-      "reason": "documented preview skip on next-20261201 (base absorbed or inert); see sleepy-next/PATCH_SOURCES.md; any unexpected non-apply still fails"
-    },
-    {
-      "package": "sleepy-next",
-      "check": "cumulative apply",
-      "patch": 1354,
-      "reason": "documented preview skip on next-20261201 (base absorbed or inert); see sleepy-next/PATCH_SOURCES.md; any unexpected non-apply still fails"
-    },
-    {
-      "package": "sleepy-next",
-      "check": "cumulative apply",
-      "patch": 1355,
-      "reason": "documented preview skip on next-20261201 (base absorbed or inert); see sleepy-next/PATCH_SOURCES.md; any unexpected non-apply still fails"
-    },
-    {
-      "package": "sleepy-next",
-      "check": "cumulative apply",
-      "patch": 2044,
-      "reason": "documented preview skip on next-20261201 (base absorbed or inert); see sleepy-next/PATCH_SOURCES.md; any unexpected non-apply still fails"
-    },
-    {
-      "package": "sleepy-next",
-      "check": "cumulative apply",
-      "patch": 2068,
-      "reason": "documented preview skip on next-20261201 (base absorbed or inert); see sleepy-next/PATCH_SOURCES.md; any unexpected non-apply still fails"
-    },
-    {
-      "package": "sleepy-next",
-      "check": "cumulative apply",
-      "patch": 2069,
-      "reason": "documented preview skip on next-20261201 (base absorbed or inert); see sleepy-next/PATCH_SOURCES.md; any unexpected non-apply still fails"
-    },
-    {
-      "package": "sleepy-next",
-      "check": "cumulative apply",
-      "patch": 2309,
-      "reason": "documented preview skip on next-20261201 (base absorbed or inert); see sleepy-next/PATCH_SOURCES.md; any unexpected non-apply still fails"
-    },
-    {
-      "package": "sleepy-next",
-      "check": "cumulative apply",
-      "patch": 2313,
-      "reason": "documented preview skip on next-20261201 (base absorbed or inert); see sleepy-next/PATCH_SOURCES.md; any unexpected non-apply still fails"
-    },
-    {
-      "package": "sleepy-next",
-      "check": "cumulative apply",
-      "patch": 2314,
-      "reason": "documented preview skip on next-20261201 (base absorbed or inert); see sleepy-next/PATCH_SOURCES.md; any unexpected non-apply still fails"
-    },
-    {
-      "package": "sleepy-next",
-      "check": "cumulative apply",
-      "patch": 2315,
-      "reason": "documented preview skip on next-20261201 (base absorbed or inert); see sleepy-next/PATCH_SOURCES.md; any unexpected non-apply still fails"
-    },
-    {
-      "package": "sleepy-next",
-      "check": "cumulative apply",
-      "patch": 2317,
-      "reason": "documented preview skip on next-20261201 (base absorbed or inert); see sleepy-next/PATCH_SOURCES.md; any unexpected non-apply still fails"
-    },
-    {
-      "package": "sleepy-next",
-      "check": "cumulative apply",
-      "patch": 2426,
-      "reason": "documented preview skip on next-20261201 (base absorbed or inert); see sleepy-next/PATCH_SOURCES.md; any unexpected non-apply still fails"
-    },
-    {
-      "package": "sleepy-next",
-      "check": "cumulative apply",
-      "patch": 2427,
-      "reason": "documented preview skip on next-20261201 (base absorbed or inert); see sleepy-next/PATCH_SOURCES.md; any unexpected non-apply still fails"
     }
   ]
 }

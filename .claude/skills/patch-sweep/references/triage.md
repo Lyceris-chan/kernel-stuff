@@ -82,15 +82,9 @@ upstream readiness.
 
 ## Apply checking
 
-Always run both:
-
-```bash
-git -C <tree> apply --check "$cand"
-patch -d <tree> -p1 --forward -F2 --dry-run < "$cand"
-```
-
-Read the full output, not just `$?`: `Skipping patch` / `Reversed …` is an
-inert no-op, and a missing `<tree>` makes `patch` print `Can't change to
+Follow `patch-audit` steps 3–4 (both `git apply --check` and GNU `patch`;
+read full output — `Skipping patch` / `Reversed …` is an inert no-op).
+Triage-specific traps: a missing `<tree>` makes `patch` print `Can't change to
 directory` and exit `0` — assert `<tree>` exists first. If a patch touches a
 file absent from the base, strip that file's hunks + stats line and record it in
 `PATCH_SOURCES.md`.
