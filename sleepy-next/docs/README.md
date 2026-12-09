@@ -144,7 +144,7 @@ snapshot's `mm/gup.c`.
 | Range | Category |
 |---|---|
 | `0001–0049` | Handmade local (SMU14, DCN401, GFX12) |
-| `0050–0099` | Upstream EDID/display ML patches |
+| `0050–0099` | Upstream EDID/display ML patches (rc only) |
 | `0101–0113` | CachyOS squashes |
 | `1000–1099` | GPU core (GFX12, GMC, SDMA, PSP, TTM, TLB) |
 | `1100–1199` | AMD Display (DCN4, colorops) |
@@ -157,12 +157,12 @@ snapshot's `mm/gup.c`.
 | `2400–2499` | Core scheduler (non-CachyOS) |
 | `2500–2599` | x86 / arch core |
 | `2600–2699` | Time / timers |
-| `2700–2799` | zswap request stack (preview only) |
+| `2700–2799` | zswap request stack (absorbed by this snapshot; dir empty) |
 | `2800–2899` | Memory / swap follow-ups |
 | `2900–2999` | VFS / core filesystem |
 | `9000–9099` | agd5f staging + userq lifecycle backports |
 | `9200–9299` | salkim UserQ lifecycle series (preview only) |
-| `9300–9399` | Local fixups to carried series (preview only) |
+| `9300–9399` | Local fixups (`9320`/`9321` UserQ wedge fix, also in `sleepy-rc`) |
 
 ## Documentation
 

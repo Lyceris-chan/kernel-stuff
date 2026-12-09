@@ -150,6 +150,8 @@ fix lands.
 | `2900–2999` | VFS / core filesystem |
 | `3000–3099` | Platform / USB / hwmon (PROM21 chipset temperature) |
 | `9000–9099` | agd5f staging + userq lifecycle backports |
+| `9100–9199` | Retry-fault handling v4 (agd5f staging) |
+| `9300–9399` | Local fixups (`9320`/`9321` UserQ wedge fix, also in `sleepy-next`) |
 
 ## Documentation
 

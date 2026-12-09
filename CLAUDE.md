@@ -19,7 +19,7 @@ base-absorbed skips live in `sleepy-next/PATCH_SOURCES.md`.
 **Never copy values from a `PKGBUILD` or ledger — read them directly.**
 Versions, patch counts, `_jobs`, config symbols, and branch revisions live in
 `sleepy-rc/PKGBUILD`, `sleepy-next/PKGBUILD`, `PATCH_SOURCES.md`, and
-`docs/README.md`.
+`sleepy-rc/docs/README.md` / `sleepy-next/docs/README.md`.
 
 ## Target hardware
 

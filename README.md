@@ -10,7 +10,7 @@ the preview applies a port of the same patch to the linux-next base.
 | Directory | Package | Base |
 |---|---|---|
 | [`sleepy-rc/`](sleepy-rc/) | `linux-sleepy-rc` | mainline **`v7.3`** |
-| [`sleepy-next/`](sleepy-next/) | `linux-sleepy-next` | linux-next snapshot **`next-20261127`** |
+| [`sleepy-next/`](sleepy-next/) | `linux-sleepy-next` | linux-next snapshot **`next-20261209`** |
 
 They are deliberately installable **side by side**: each sets its own
 `_pkgsuffix`, which drives both `pkgbase` and the kernel release, so the module
@@ -71,7 +71,8 @@ Until 2026-09-12 the repository also carried a 7.2 `linux-sleepy` package at the
 root, alongside `sleepy-next/`. It was dropped in favour of the single 7.3
 package; its `PKGBUILD`, `patches/`, `config`, `disable_configs.py` and
 `net-tune/` remain in git history. The `net-tune` service it used to own is now
-shipped by both 7.3 packages.
+shipped by `sleepy-rc` only; `sleepy-next` builds its config but does not
+install it (`_ship_net_tune=no`).
 
 On 2026-10-11 the single `sleepy-next/` package was split: that directory became
 `sleepy-rc/` (same series, same patch numbers, renamed package) and `sleepy-next/`
