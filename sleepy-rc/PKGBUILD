@@ -662,6 +662,8 @@ source=(
   "patches/9100-9199/9110-drm-amdgpu-ih7.0-Enable-retry-CAM-on-Navi-4-dGPUs.patch"
   "patches/3000-3099/3000-usb-xhci-pci-add-amd-600-series-to-xhci-pci-prom21.patch"
   "patches/3000-3099/3001-usb-pci-quirks-always-assert-xHCI-OS-ownership.patch"
+  "patches/9300-9399/9320-drm-amdgpu-userq-skip-restore-after-entity-kill.patch"
+  "patches/9300-9399/9321-drm-sched-complete-jobs-pushed-to-a-killed-entity.patch"
 )
 
 # makepkg 7.1.0 resolves local sources by basename in the PKGBUILD directory
@@ -1700,6 +1702,8 @@ b2sums=('5624c5acd3f6bb4bb83a5c4b99e95a413b7f941607d3a5a6eea6747bf93e8f74c01e89b
         '5a986874cf6e64a32b084a25147132d21d32dce0378f91f63e8a918e91bd0e18423e96ef3dc6fb319c3ae0663f6326edcebe8b9a1e08d7d318295ddda21ac4bb'
         '334fc42a82212dbfb0ff37865a7ccbf4df09164c252b9c7493ba0ee0d58aaa9a0aa89e012c50be8b4671e01dceab45175634617e15032182590989adad35a7ab'
         '3a5f75c872c8e4af63befa0c102884b2f1ca2181b546ee5f92aa69354deae5d43349986d440cd0cd85ee6a87f091ac6217e3270e1cb257ddffd2d475eaf0fc4a'
+        '20b8b8bcccb2e93682a4e49a92214eec90b45fe91f30ce64a561746c9a3a06b601e4a73f3476f61618482791bc95ba61b6e6e1daae7d2387b5095053ad0de635'
+        'e90c99d1cc57f43b0f5902c83c24e9e044f9004c1b837abfc07f34e76566dc7ef77393e9be4fd540a99045be0d2adb674deaa01fdf6583fc090d7cf1947b5a25'
         '9b95b584d6a85f5617bee5ce989018501ac631d3abe64e8380cfe9c37bc537ffb9e4ee87324a749179ca2ec5141fd3d2e18e9f76eb1c838697a79e2a76d46997')
 
 if [ "$_use_kernel_org_llvm" = "yes" ]; then

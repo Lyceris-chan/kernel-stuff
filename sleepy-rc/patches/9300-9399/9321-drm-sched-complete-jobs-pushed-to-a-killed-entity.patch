@@ -1,0 +1,35 @@
+From: Sleepy <sleepy@localhost>
+Date: Wed, 9 Dec 2026 20:30:00 +0000
+Subject: drm/sched: complete jobs pushed to a killed entity
+
+Signed-off-by: Sleepy <sleepy@localhost>
+Assisted-by: Claude <noreply@anthropic.com>
+
+diff --git a/drivers/gpu/drm/scheduler/sched_entity.c b/drivers/gpu/drm/scheduler/sched_entity.c
+--- a/drivers/gpu/drm/scheduler/sched_entity.c
++++ b/drivers/gpu/drm/scheduler/sched_entity.c
+@@ -657,6 +657,24 @@
+
+ 	spin_lock(&entity->lock);
+
++	/*
++	 * The entity may have been killed after the job was armed but before it
++	 * could be queued.  drm_sched_entity_kill() already removed the entity
++	 * from the run queue and drained its queue, so queueing this job would
++	 * strand it (and its unsignalled fence) until drm_sched_entity_fini().
++	 * Drivers may wait for that fence earlier -- amdgpu_vm_fini() waits on
++	 * the VM update fence -- which would deadlock.  Complete it as killed.
++	 */
++	if (entity->stopped) {
++		struct drm_sched_fence *s_fence = sched_job->s_fence;
++
++		spin_unlock(&entity->lock);
++		dma_fence_get(&s_fence->finished);
++		INIT_WORK(&sched_job->work, drm_sched_entity_kill_jobs_work);
++		schedule_work(&sched_job->work);
++		return;
++	}
++
+ 	first = spsc_queue_push(&entity->job_queue, &sched_job->queue_node);
+
+ 	/* first job wakes up scheduler */

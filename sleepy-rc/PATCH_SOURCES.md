@@ -14012,7 +14012,8 @@ Phoronix for 12-04–12-09: 7.4-rc6, the Lee Jones AI-found security series (NAN
 
 ### Series state
 
-- **rc:** unchanged at **400/400** on `v7.3.0-33`.
+- **rc:** **402/402** on `v7.3.0-33` — the `9320`/`9321` UserQ port below
+  (the installed `7.3.0-33` predates it).
 - **Preview:** built and installed as **2026.12.08-1** on `next-20261208`
   (188 listed, 24 documented skips, `.BTF`/`.BTF_ids` present). The
   `next-20261209` bump remains pending its publication.
@@ -14036,3 +14037,26 @@ GFX-queue half has no patch. `#6255`, `#6267` and `#6253` still have no
 comments or patches, and every GitLab attachment remains login-gated
 (anonymous uploads return 404). The new 12-08/12-09 issues (`#6273`–`#6276`,
 `#6256`, `#6274`) are off-target APUs, Navi 10/33 or display-only.
+
+### Rc port of the UserQ wedge fix — `9320`/`9321`
+
+The preview's `9320`/`9321` pair was ported after confirming the rc series has
+the same restore path: `amdgpu_userq_vm_validate_and_restore_queue()` and the
+`amdgpu_userq_restore_worker()` eviction-fence gate are present (`9081`,
+`1066`), and `drm_sched_entity_push_job()` carries the same `entity->stopped`
+check. Both patches were regenerated against the cumulative v7.3 series tree,
+so they apply with zero fuzz (`patch -p1 -F2` and `git apply --check`):
+
+- `9320` skips `amdgpu_userq_vm_validate_and_restore_queue()` and the
+  `amdgpu_userq_restore_worker()` restore when `vm->immediate`/`vm->delayed`
+  are stopped, so teardown cannot queue page-table updates behind killed
+  entities.
+- `9321` completes a job pushed to a stopped entity through the existing
+  `drm_sched_entity_kill_jobs_work` path instead of stranding the job and its
+  fence until entity fini.
+
+Both are AI-assisted own patches, authored `Sleepy <sleepy@localhost>` with a
+matching `Signed-off-by:` and the `Assisted-by:` trailer. Dry-run verified
+against the full rc series (402 patches). The installed `7.3.0-33` predates
+them; the rc CMDLINE does not set `amdgpu.user_queue=1`, so user queues stay
+off there unless explicitly enabled.

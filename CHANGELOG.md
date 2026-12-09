@@ -43,6 +43,9 @@ vmlinux.
   stopped; `9321` completes jobs pushed to a killed `drm_sched_entity`
   through the existing kill-jobs work. The same-version package was rebuilt;
   a fresh RADV `vkcube` SIGKILL leaves no D-state or unsignalled fences.
+- **Rc port:** `9320`/`9321` also joined the `linux-sleepy-rc` series
+  (402/402 on v7.3), regenerated for the 7.3 entity context; the installed
+  `7.3.0-33` predates them, and the rc CMDLINE does not enable user queues.
 - **New carries:** `1356`–`1358` devcoredump/reset fixes (preview only);
   `9312` adapts the 1208 trap error path to PRT's `vm->delayed_freed`.
 - **amd-pstate:** `amd_pstate=active` is pinned ahead of `epp_boost=1`.
