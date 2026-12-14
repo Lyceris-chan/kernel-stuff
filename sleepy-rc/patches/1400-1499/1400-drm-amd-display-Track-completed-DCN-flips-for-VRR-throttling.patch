@@ -1,0 +1,96 @@
+From bfcb28527eff36a1a9c3a28e49e7e59dafd6a2ac Mon Sep 17 00:00:00 2001
+From: Erhan Bilgili <erhan.bilgili@gmail.com>
+Date: Fri, 11 Dec 2026 13:29:56 +0100
+Subject: [PATCH] drm/amd/display: Track completed DCN flips for VRR
+ throttling.
+
+DCN stopped recording last_flip_vblank when flip completion moved to
+VUPDATE_NO_LOCK. Save the hardware vblank counter on both completion
+paths so a second synchronized flip waits for the current blank to end.
+
+Fixes: 8382cd234981 ("drm/amd/display: consolidate DCN vblank/flip handling onto vupdate_no_lock")
+---
+ .../gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c    |  6 +-----
+ .../drm/amd/display/amdgpu_dm/amdgpu_dm_crtc.c   | 16 ++++++++++++++++
+ .../drm/amd/display/amdgpu_dm/amdgpu_dm_crtc.h   |  1 +
+ .../drm/amd/display/amdgpu_dm/amdgpu_dm_irq.c    |  8 ++------
+ 4 files changed, 20 insertions(+), 11 deletions(-)
+
+diff --git a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c
+index 9a8075084f..ba5f48a4aa 100644
+--- a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c
++++ b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c
+@@ -4373,11 +4373,7 @@ static void amdgpu_dm_commit_planes(struct drm_atomic_commit *state,
+ 		    acrtc_attach->pflip_status == AMDGPU_FLIP_SUBMITTED &&
+ 		    acrtc_attach->event) {
+ 			drm_crtc_accurate_vblank_count(&acrtc_attach->base);
+-			drm_crtc_send_vblank_event(&acrtc_attach->base,
+-						   acrtc_attach->event);
+-			acrtc_attach->event = NULL;
+-			drm_crtc_vblank_put(&acrtc_attach->base);
+-			acrtc_attach->pflip_status = AMDGPU_FLIP_NONE;
++			amdgpu_dm_crtc_complete_flip(acrtc_attach);
+ 		}
+ 		spin_unlock_irqrestore(&pcrtc->dev->event_lock, flags);
+ 	}
+diff --git a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_crtc.c b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_crtc.c
+index 9a001ec746..263ec94d5a 100644
+--- a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_crtc.c
++++ b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_crtc.c
+@@ -41,6 +41,22 @@
+ #define HPD_DETECTION_PERIOD_uS 2000000
+ #define HPD_DETECTION_TIME_uS 100000
+ 
++void amdgpu_dm_crtc_complete_flip(struct amdgpu_crtc *acrtc)
++{
++	struct drm_crtc *crtc = &acrtc->base;
++
++	lockdep_assert_held(&crtc->dev->event_lock);
++
++	/* VRR throttling compares against the hardware vblank counter. */
++	if (acrtc->dm_irq_params.active_planes)
++		acrtc->dm_irq_params.last_flip_vblank = amdgpu_get_vblank_counter_kms(crtc);
++
++	drm_crtc_send_vblank_event(crtc, acrtc->event);
++	acrtc->event = NULL;
++	drm_crtc_vblank_put(crtc);
++	acrtc->pflip_status = AMDGPU_FLIP_NONE;
++}
++
+ void amdgpu_dm_crtc_handle_vblank(struct amdgpu_crtc *acrtc)
+ {
+ 	struct drm_crtc *crtc = &acrtc->base;
+diff --git a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_crtc.h b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_crtc.h
+index 93c6d0d8d7..ba15f8b2fd 100644
+--- a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_crtc.h
++++ b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_crtc.h
+@@ -32,6 +32,7 @@ void amdgpu_dm_crtc_set_static_screen_optimze(
+ 	struct dc_stream_state *stream,
+ 	bool sso_enable, bool allow_sr_entry);
+ 
++void amdgpu_dm_crtc_complete_flip(struct amdgpu_crtc *acrtc);
+ void amdgpu_dm_crtc_handle_vblank(struct amdgpu_crtc *acrtc);
+ 
+ bool amdgpu_dm_crtc_modeset_required(struct drm_crtc_state *crtc_state,
+diff --git a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_irq.c b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_irq.c
+index 978fe19f6e..4ca2e5e964 100644
+--- a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_irq.c
++++ b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_irq.c
+@@ -2074,12 +2074,8 @@ static void dm_crtc_high_irq_handler(struct amdgpu_device *adev,
+ 	if (is_dcn && acrtc->pflip_status == AMDGPU_FLIP_SUBMITTED &&
+ 	    acrtc->event) {
+ 
+-		if (!dc_get_flip_pending_on_otg(adev->dm.dc, acrtc->otg_inst)) {
+-			drm_crtc_send_vblank_event(&acrtc->base, acrtc->event);
+-			acrtc->event = NULL;
+-			drm_crtc_vblank_put(&acrtc->base);
+-			acrtc->pflip_status = AMDGPU_FLIP_NONE;
+-		}
++		if (!dc_get_flip_pending_on_otg(adev->dm.dc, acrtc->otg_inst))
++			amdgpu_dm_crtc_complete_flip(acrtc);
+ 		/*
+ 		 * If the flip is still pending, leave it armed and
+ 		 * retry on the next vupdate.
+-- 
+2.56.1
+

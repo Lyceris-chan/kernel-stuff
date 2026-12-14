@@ -1,0 +1,80 @@
+From: "Vallem, Praneeth" <Praneeth.Vallem@amd.com>
+Date: Sun, 13 Dec 2026 17:40:07 +0000
+Subject: [PATCH v4 2/5] drm/amdkfd: reject devices without a VM in the map and unmap ioctls
+Message-ID: <1a4a0f57b9c49eef64c689004520c100151a70bc.1797143530.git.praneeth.vallem@amd.com>
+
+A process has a process-device for every GPU it can see, but that
+device's drm_priv stays NULL until the process calls
+AMDKFD_IOC_ACQUIRE_VM on it. kfd_ioctl_map_memory_to_gpu() and
+kfd_ioctl_unmap_memory_from_gpu() only check that each device ID
+resolves, and then use drm_priv:
+
+- the unmap loop passes it to amdgpu_amdkfd_gpuvm_unmap_memory_from_gpu()
+  without binding the device, so nothing checks for a VM;
+- the map loop binds the device, and kfd_bind_process_to_device()
+  returns -ENODEV without a VM, but only for the entries at or after
+  n_success;
+- the flush loop after each of them runs over every entry, including
+  those below n_success: MAP calls kfd_flush_tlb() and UNMAP calls
+  kfd_flush_tlb() and amdgpu_amdkfd_gpuvm_dmaunmap_mem(), which
+  dereference drm_priv_to_vm(drm_priv).
+
+Any process that can open /dev/kfd and a render node can oops the
+kernel this way. A reproducer that allocates a buffer on one GPU and
+passes the ID of a second GPU, on which it never acquired a VM, gives
+for UNMAP with n_success = 0:
+
+  BUG: kernel NULL pointer dereference, address: 0000000000000088
+  RIP: 0010:amdgpu_amdkfd_gpuvm_unmap_memory_from_gpu+0x1a/0x170 [amdgpu]
+
+and for MAP with n_devices = n_success = 1:
+
+  BUG: kernel NULL pointer dereference, address: 0000000000000088
+  RIP: 0010:kfd_ioctl_map_memory_to_gpu+0x286/0x370 [amdgpu]
+
+Fail both calls with -ENODEV when a device in the array has no VM, in
+the first pass that already looks up every ID, so that no device is
+mapped or unmapped and n_success is left as passed in. MAP already
+returned -ENODEV for such a device at or after n_success, but only after
+mapping the devices before it, so both ioctls now report it the same way
+wherever it is in the array.
+
+Fixes: 5ec7e02854b3 ("drm/amdkfd: Add ioctls for GPUVM memory management")
+Fixes: bffa91dadf59 ("drm/amdkfd: start using tlb_seq from the VM subsystem")
+Co-developed-by: Sai Ankith Averineni <SaiAnkith.Averineni@amd.com>
+Signed-off-by: Sai Ankith Averineni <SaiAnkith.Averineni@amd.com>
+Signed-off-by: Praneeth Vallem <praneeth.vallem@amd.com>
+---
+ drivers/gpu/drm/amd/amdkfd/kfd_chardev.c | 12 +++++++++---
+ 1 file changed, 9 insertions(+), 3 deletions(-)
+
+diff --git a/drivers/gpu/drm/amd/amdkfd/kfd_chardev.c b/drivers/gpu/drm/amd/amdkfd/kfd_chardev.c
+index 34126b50eca4..2adbc827268b 100644
+--- a/drivers/gpu/drm/amd/amdkfd/kfd_chardev.c
++++ b/drivers/gpu/drm/amd/amdkfd/kfd_chardev.c
+@@ -1333,9 +1333,10 @@ static int kfd_ioctl_free_memory_of_gpu(struct file *filep,
+ }
+ 
+ /*
+- * Check every device ID in the array before the map/unmap loop changes any
+- * device: a call that fails part-way would skip the sync and TLB flush for
+- * the devices already done, and the flush loop walks the whole array.
++ * Check every device in the array, and that it has a VM, before the
++ * map/unmap loop changes any device: a call that fails part-way would skip
++ * the sync and TLB flush for the devices already done, and the flush loops
++ * walk the whole array and use the VM of every device.
+  */
+ static int kfd_check_devices(struct kfd_process *p, const u32 *devices_arr,
+ 			     u32 n_devices)
+@@ -1350,6 +1351,11 @@ static int kfd_check_devices(struct kfd_process *p, const u32 *devices_arr,
+ 				 devices_arr[i]);
+ 			return -EINVAL;
+ 		}
++		if (!pdd->drm_priv) {
++			pr_debug("GPU 0x%x has no VM acquired\n",
++				 devices_arr[i]);
++			return -ENODEV;
++		}
+ 	}
+ 
+ 	return 0;

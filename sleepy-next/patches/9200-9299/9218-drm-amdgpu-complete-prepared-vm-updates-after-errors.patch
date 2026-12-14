@@ -5,24 +5,14 @@ Subject: [PATCH] drm/amdgpu: Complete prepared VM updates after errors.
 
 (cherry picked from commit dd9dc655b9275eaccfbc6dc41fc19f4dcaa8af6b)
 ---
- drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c    | 23 ++++++++++++++---------
- drivers/gpu/drm/amd/amdgpu/amdgpu_vm_pt.c | 16 +++++++++-------
- 2 files changed, 23 insertions(+), 16 deletions(-)
+ drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c    |    7 +++++--
+ drivers/gpu/drm/amd/amdgpu/amdgpu_vm_pt.c |   26 +++++++++++++-------------
+ 2 files changed, 18 insertions(+), 15 deletions(-)
 
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c
-index e1016155b3df..8d41beace8bc 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm.c
-@@ -1106,7 +1106,7 @@ int amdgpu_vm_update_pdes(struct amdgpu_device *adev,
- 	struct amdgpu_vm_update_params params;
- 	struct amdgpu_vm_bo_base *entry, *tmp;
- 	bool flush_tlb_needed = false;
--	int r, idx;
-+	int r, ret, idx;
- 
- 	amdgpu_vm_assert_locked(vm);
- 
-@@ -1132,15 +1132,17 @@ int amdgpu_vm_update_pdes(struct amdgpu_device *adev,
+@@ -1202,7 +1202,7 @@ int amdgpu_vm_update_pdes(struct amdgpu_
  
  		r = amdgpu_vm_pde_update(&params, entry);
  		if (r)
@@ -30,30 +20,17 @@ index e1016155b3df..8d41beace8bc 100644
 +			break;
  	}
  
--	r = vm->update_funcs->commit(&params, &vm->last_update);
--	if (r)
--		goto error;
-+	ret = vm->update_funcs->commit(&params, &vm->last_update);
-+	if (!r)
-+		r = ret;
- 
- 	if (flush_tlb_needed)
- 		atomic64_inc(&vm->tlb_seq);
+ 	vm->update_funcs->commit(&params, &vm->last_update);
+@@ -1211,6 +1211,8 @@ int amdgpu_vm_update_pdes(struct amdgpu_
+ 		amdgpu_vm_tlb_flush(&params, chain, vm->last_update);
+ 		chain = NULL;
+ 	}
 +	if (r)
 +		goto error;
  
  	list_for_each_entry_safe(entry, tmp, &vm->kernel.needs_update,
  				 vm_status)
-@@ -1242,7 +1244,7 @@ int amdgpu_vm_update_range(struct amdgpu_device *adev, struct amdgpu_vm *vm,
- 	struct amdgpu_vm_tlb_seq_struct *tlb_cb;
- 	struct amdgpu_vm_update_params params;
- 	struct amdgpu_res_cursor cursor;
--	int r, idx;
-+	int r, ret, idx;
- 
- 	if (!drm_dev_enter(adev_to_drm(adev), &idx))
- 		return -ENODEV;
-@@ -1342,14 +1344,17 @@ int amdgpu_vm_update_range(struct amdgpu_device *adev, struct amdgpu_vm *vm,
+@@ -1361,12 +1363,13 @@ int amdgpu_vm_update_range(struct amdgpu
  		tmp = start + num_entries;
  		r = amdgpu_vm_ptes_update(&params, start, tmp, addr, flags);
  		if (r)
@@ -64,70 +41,62 @@ index e1016155b3df..8d41beace8bc 100644
  		start = tmp;
  	}
  
--	r = vm->update_funcs->commit(&params, fence);
--	if (r)
 +	/* Publish any queued prefix, including when a later range failed. */
-+	ret = vm->update_funcs->commit(&params, fence);
-+	if (!r)
-+		r = ret;
-+	if (ret)
- 		goto error_free;
+ 	vm->update_funcs->commit(&params, fence);
  
  	if (params.needs_flush) {
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm_pt.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm_pt.c
-index c4c739404084..9bd24bd3302f 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm_pt.c
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm_pt.c
-@@ -396,7 +396,7 @@ int amdgpu_vm_pt_clear(struct amdgpu_device *adev, struct amdgpu_vm *vm,
- 	struct amdgpu_bo *bo = &vmbo->bo;
- 	unsigned int entries;
- 	uint64_t value = 0, flags = 0;
--	int r, idx;
-+	int r, ret, idx;
-
- 	/* Figure out our place in the hierarchy */
- 	if (ancestor->parent) {
-@@ -432,11 +432,11 @@ int amdgpu_vm_pt_clear(struct amdgpu_device *adev, struct amdgpu_vm *vm,
-
+@@ -428,8 +428,6 @@ int amdgpu_vm_pt_clear(struct amdgpu_dev
  	amdgpu_vm_pt_clear_flags(adev, vm, level, &value, &flags);
  	r = vm->update_funcs->update(&params, vmbo, 0, 0, entries, value,
  				     flags);
 -	if (r)
 -		goto exit;
-
--	r = vm->update_funcs->commit(&params, &vm->last_update);
-+	ret = vm->update_funcs->commit(&params, &vm->last_update);
-+	if (!r)
-+		r = ret;
+ 
+ 	vm->update_funcs->commit(&params, &vm->last_update);
  exit:
- 	drm_dev_exit(idx);
- 	return r;
-@@ -709,7 +709,7 @@ static void amdgpu_vm_pte_update_noretry_flags(struct amdgpu_device *adev,
+@@ -705,12 +703,12 @@ static void amdgpu_vm_pte_update_noretry
   *
   * Make sure to set the right flags for the PTEs at the desired level.
   */
 -static void amdgpu_vm_pte_update_flags(struct amdgpu_vm_update_params *params,
+-				       struct amdgpu_bo_vm *pt,
+-				       unsigned int level,
+-				       uint64_t pe, uint64_t addr,
+-				       unsigned int count, uint32_t incr,
+-				       uint64_t flags)
 +static int amdgpu_vm_pte_update_flags(struct amdgpu_vm_update_params *params,
- 				       struct amdgpu_bo_vm *pt,
- 				       unsigned int level,
- 				       uint64_t pe, uint64_t addr,
-@@ -737,7 +737,7 @@ static void amdgpu_vm_pte_update_flags(struct amdgpu_vm_update_params *params,
++				      struct amdgpu_bo_vm *pt,
++				      unsigned int level,
++				      uint64_t pe, uint64_t addr,
++				      unsigned int count, uint32_t incr,
++				      uint64_t flags)
+ {
+ 	struct amdgpu_device *adev = params->adev;
+ 
+@@ -733,8 +731,8 @@ static void amdgpu_vm_pte_update_flags(s
  	if (level == AMDGPU_VM_PTB)
  		amdgpu_vm_pte_update_noretry_flags(adev, &flags);
  
 -	params->vm->update_funcs->update(params, pt, pe, addr, count, incr,
+-					 flags);
 +	return params->vm->update_funcs->update(params, pt, pe, addr, count, incr,
- 					 flags);
++						flags);
  }
  
-@@ -921,9 +921,11 @@ int amdgpu_vm_ptes_update(struct amdgpu_vm_update_params *params,
+ /**
+@@ -917,9 +915,11 @@ int amdgpu_vm_ptes_update(struct amdgpu_
  			trace_amdgpu_vm_update_ptes(params, frag_start, upd_end,
  						    min(nptes, 32u), dst, incr,
  						    upd_flags);
 -			amdgpu_vm_pte_update_flags(params, to_amdgpu_bo_vm(pt),
+-						   cursor.level, pe_start, dst,
+-						   nptes, incr, upd_flags);
 +			r = amdgpu_vm_pte_update_flags(params, to_amdgpu_bo_vm(pt),
- 						   cursor.level, pe_start, dst,
- 						   nptes, incr, upd_flags);
++							cursor.level, pe_start, dst,
++							nptes, incr, upd_flags);
 +			if (r)
 +				return r;
  

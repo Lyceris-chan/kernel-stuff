@@ -1,7 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Jamal Hadi Salim <jhs@mojatatu.com>
-Date: Mon, 30 Nov 2026 13:38:23 -0500
-Subject: [PATCH net-next v15 2/4] net/sched: cake: use a dedicated split-GSO list iterator
+Date: Sun, 13 Dec 2026 07:00:51 -0500
+Subject: [PATCH net-next v18 2/4] net/sched: cake: use a dedicated split-GSO list iterator
+Message-ID: <QDISC-BA27.v18.r0.20261213053114-2@mojatatu.com>
 
 skb_list_walk_safe(segs, segs, nskb) reuses the list head as the walk
 cursor, so segs no longer names the segment list once the walk finishes.
@@ -16,7 +17,7 @@ Signed-off-by: Jamal Hadi Salim <jhs@mojatatu.com>
  1 file changed, 11 insertions(+), 11 deletions(-)
 
 diff --git a/net/sched/sch_cake.c b/net/sched/sch_cake.c
-index 2480ee4b9575..2bc0dac9123a 100644
+index 2eed13ece6c8..43b82c2b21ed 100644
 --- a/net/sched/sch_cake.c
 +++ b/net/sched/sch_cake.c
 @@ -1816,7 +1816,7 @@ static s32 cake_enqueue(struct sk_buff *skb, struct Qdisc *sch,
@@ -58,6 +59,3 @@ index 2480ee4b9575..2bc0dac9123a 100644
  			WRITE_ONCE(b->packets, b->packets + 1);
  		}
  
--- 
-2.43.0
-

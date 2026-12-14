@@ -1,0 +1,104 @@
+From: "Vallem, Praneeth" <Praneeth.Vallem@amd.com>
+Date: Sun, 13 Dec 2026 17:40:07 +0000
+Subject: [PATCH v4 1/5] drm/amdkfd: check every device ID in the map and unmap ioctls
+Message-ID: <3e91744e1f50683bd8ad0ea152ee33d4d24a1921.1797143530.git.praneeth.vallem@amd.com>
+
+kfd_ioctl_map_memory_to_gpu() and kfd_ioctl_unmap_memory_from_gpu() take
+an array of device IDs and an n_success count, so that a call that was
+interrupted after some of the devices can be restarted. The map/unmap
+loop starts at n_success and is the only place that checks the IDs, but
+the TLB flush loop after it walks the whole array and expects every ID
+to resolve. With n_success == n_devices the first loop does nothing, an
+unknown ID in the array reaches WARN_ON_ONCE(!peer_pdd) in the flush
+loop, and the ioctl returns 0. Any process that can open /dev/kfd and a
+render node can do this, and with panic_on_warn=1 it takes the machine
+down. A reproducer that calls MAP with a valid buffer handle,
+n_devices = n_success = 2 and an unknown device ID gives, on a
+downstream kernel:
+
+  WARNING: drivers/gpu/drm/amd/amdgpu/../amdkfd/kfd_chardev.c:1420
+           at kfd_ioctl_map_memory_to_gpu+0x347/0x350 [amdgpu]
+  RIP: 0010:kfd_ioctl_map_memory_to_gpu+0x347/0x350 [amdgpu]
+  Call Trace:
+   kfd_ioctl+0x473/0x4c0 [amdgpu]
+   __x64_sys_ioctl+0x91/0xe0
+   do_syscall_64+0xf9/0x540
+   entry_SYSCALL_64_after_hwframe+0x77/0x7f
+
+UNMAP hits the same WARN in kfd_ioctl_unmap_memory_from_gpu().
+
+Look up every ID in a first pass, before the map/unmap loop changes
+anything, and fail the call with -EINVAL if one does not resolve.
+
+Before, an unknown ID at or after n_success failed the call after the
+devices before it had been mapped or unmapped, without the sync and TLB
+flush for them, and an unknown ID below n_success went unnoticed: for
+example [unknown, gpu0] with n_success = 1 mapped gpu0, warned and
+returned 0. Now no device is mapped or unmapped and n_success is left as
+passed in.
+
+Fixes: 5ec7e02854b3 ("drm/amdkfd: Add ioctls for GPUVM memory management")
+Fixes: 626803d1f217 ("Revert "Revert "drm/amdkfd: Add memory sync before TLB flush on unmap""")
+Co-developed-by: Sai Ankith Averineni <SaiAnkith.Averineni@amd.com>
+Signed-off-by: Sai Ankith Averineni <SaiAnkith.Averineni@amd.com>
+Signed-off-by: Praneeth Vallem <praneeth.vallem@amd.com>
+---
+ drivers/gpu/drm/amd/amdkfd/kfd_chardev.c | 31 ++++++++++++++++++++++++
+ 1 file changed, 31 insertions(+)
+
+diff --git a/drivers/gpu/drm/amd/amdkfd/kfd_chardev.c b/drivers/gpu/drm/amd/amdkfd/kfd_chardev.c
+index 2d4d05b601dd..34126b50eca4 100644
+--- a/drivers/gpu/drm/amd/amdkfd/kfd_chardev.c
++++ b/drivers/gpu/drm/amd/amdkfd/kfd_chardev.c
+@@ -1332,6 +1332,29 @@ static int kfd_ioctl_free_memory_of_gpu(struct file *filep,
+ 	return ret;
+ }
+ 
++/*
++ * Check every device ID in the array before the map/unmap loop changes any
++ * device: a call that fails part-way would skip the sync and TLB flush for
++ * the devices already done, and the flush loop walks the whole array.
++ */
++static int kfd_check_devices(struct kfd_process *p, const u32 *devices_arr,
++			     u32 n_devices)
++{
++	struct kfd_process_device *pdd;
++	u32 i;
++
++	for (i = 0; i < n_devices; i++) {
++		pdd = kfd_process_device_data_by_id(p, devices_arr[i]);
++		if (!pdd) {
++			pr_debug("Getting device by id failed for 0x%x\n",
++				 devices_arr[i]);
++			return -EINVAL;
++		}
++	}
++
++	return 0;
++}
++
+ static int kfd_ioctl_map_memory_to_gpu(struct file *filep,
+ 					struct kfd_process *p, void *data)
+ {
+@@ -1379,6 +1402,10 @@ static int kfd_ioctl_map_memory_to_gpu(struct file *filep,
+ 		goto get_mem_obj_from_handle_failed;
+ 	}
+ 
++	err = kfd_check_devices(p, devices_arr, args->n_devices);
++	if (err)
++		goto get_mem_obj_from_handle_failed;
++
+ 	for (i = args->n_success; i < args->n_devices; i++) {
+ 		peer_pdd = kfd_process_device_data_by_id(p, devices_arr[i]);
+ 		if (!peer_pdd) {
+@@ -1481,6 +1508,10 @@ static int kfd_ioctl_unmap_memory_from_gpu(struct file *filep,
+ 		goto get_mem_obj_from_handle_failed;
+ 	}
+ 
++	err = kfd_check_devices(p, devices_arr, args->n_devices);
++	if (err)
++		goto get_mem_obj_from_handle_failed;
++
+ 	for (i = args->n_success; i < args->n_devices; i++) {
+ 		peer_pdd = kfd_process_device_data_by_id(p, devices_arr[i]);
+ 		if (!peer_pdd) {

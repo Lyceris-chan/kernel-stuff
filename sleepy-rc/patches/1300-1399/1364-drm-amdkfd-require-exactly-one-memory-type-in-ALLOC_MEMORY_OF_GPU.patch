@@ -1,0 +1,71 @@
+From: "Vallem, Praneeth" <Praneeth.Vallem@amd.com>
+Date: Sun, 13 Dec 2026 17:40:08 +0000
+Subject: [PATCH v4 5/5] drm/amdkfd: require exactly one memory type in ALLOC_MEMORY_OF_GPU
+Message-ID: <75934b7bdaedec2075aa70ce7fda7c96878c847b.1797143530.git.praneeth.vallem@amd.com>
+
+AMDKFD_IOC_ALLOC_MEMORY_OF_GPU takes the memory type as one of the VRAM,
+GTT, USERPTR, DOORBELL and MMIO_REMAP flags, but nothing checks that
+only one is set, and the code that handles the BO tests them in
+different orders:
+
+- amdgpu_amdkfd_gpuvm_alloc_memory_of_gpu() picks the domain from VRAM,
+  then GTT, then USERPTR, DOORBELL or MMIO_REMAP, and pins the BO at
+  alloc if DOORBELL or MMIO_REMAP is set and USERPTR is not;
+- amdgpu_amdkfd_reserve_mem_limit() checks GTT before VRAM;
+- free unpins every BO with DOORBELL or MMIO_REMAP set;
+- kfd_ioctl_alloc_memory_of_gpu() takes the doorbell path for DOORBELL,
+  returns the MMIO mmap offset if MMIO_REMAP is set too, and replaces
+  the user address with the doorbell or MMIO bus address for either.
+
+So a combination makes them disagree, for example:
+
+- VRAM | GTT allocates a VRAM BO that is charged to the GTT limit
+  (unless the GPU prefers GTT for VRAM allocations);
+- USERPTR | DOORBELL or USERPTR | MMIO_REMAP, with user memory mapped at
+  the doorbell or MMIO bus address, creates an unpinned userptr BO that
+  free then unpins, which warns in ttm_bo_unpin();
+- DOORBELL | MMIO_REMAP returns a doorbell BO with the MMIO mmap offset;
+- VRAM or GTT together with DOORBELL or MMIO_REMAP creates a pinned
+  ordinary BO that is still handled as a doorbell or MMIO BO. Mapped on
+  its own GPU, a VRAM | MMIO_REMAP BO (on a GPU that does not prefer
+  GTT) takes the dma-buf path of kfd_mem_attach(), where the import
+  returns the BO itself and kfd_mem_attach_dmabuf() sets
+  AMDGPU_GEM_CREATE_PREEMPTIBLE on it;
+- USERPTR together with VRAM or GTT leaves the USERPTR flag on an
+  ordinary BO.
+
+Any process that can open /dev/kfd and a render node can do this.
+
+libhsakmt and the kernel's own allocations (the IB and CWSR buffers)
+always pass exactly one of these flags, and CRIU restore passes the
+flags of the checkpointed BO, which has exactly one. Return -EINVAL
+unless exactly one is set.
+
+Fixes: 5ec7e02854b3 ("drm/amdkfd: Add ioctls for GPUVM memory management")
+Signed-off-by: Praneeth Vallem <praneeth.vallem@amd.com>
+---
+ drivers/gpu/drm/amd/amdgpu/amdgpu_amdkfd_gpuvm.c | 11 +++++++++++
+ 1 file changed, 11 insertions(+)
+
+diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_amdkfd_gpuvm.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_amdkfd_gpuvm.c
+index 143f30a4c38d..d6941d6f1552 100644
+--- a/drivers/gpu/drm/amd/amdgpu/amdgpu_amdkfd_gpuvm.c
++++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_amdkfd_gpuvm.c
+@@ -1753,6 +1753,17 @@ int amdgpu_amdkfd_gpuvm_alloc_memory_of_gpu(
+ 	u64 alloc_flags;
+ 	int ret;
+ 
++	/* The domain and BO type below, the memory limit, the free path and
++	 * the ALLOC ioctl each test these flags in their own order, so a BO
++	 * must have exactly one.
++	 */
++	if (hweight32(flags & (KFD_IOC_ALLOC_MEM_FLAGS_VRAM |
++			       KFD_IOC_ALLOC_MEM_FLAGS_GTT |
++			       KFD_IOC_ALLOC_MEM_FLAGS_USERPTR |
++			       KFD_IOC_ALLOC_MEM_FLAGS_DOORBELL |
++			       KFD_IOC_ALLOC_MEM_FLAGS_MMIO_REMAP)) != 1)
++		return -EINVAL;
++
+ 	/*
+ 	 * Check on which domain to allocate BO
+ 	 */

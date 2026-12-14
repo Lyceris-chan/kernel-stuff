@@ -3,7 +3,7 @@
 Provenance for every patch in `source=()` of `sleepy-rc/PKGBUILD`.
 
 - **Base:** Linux `v7.3`
-- **Series:** 400 patches
+- **Series:** 418 patches
 - **Companion documents:** `../CHANGELOG.md` records what changed in each
   release. `../LESSONS.md` records the traps. The authoritative range-to-source
   table is in the `patch-audit` skill.
@@ -22,10 +22,11 @@ are supplied by the generator instead, so every row below has a source.
 | `0050–0099` | EDID and display mailing-list patches | 5 |
 | `0101–0113` | CachyOS branch squashes | 6 |
 | `1000–1099` | GPU core (GFX12, GMC, SDMA, PSP, TTM, TLB) | 30 |
-| `1300–1399` | GPU core follow-ups (KFD SMI/VM, CS validation) | 51 |
+| `1300–1399` | GPU core follow-ups (KFD SMI/VM/ioctl validation, CS validation) | 58 |
+| `1400–1499` | AMD display follow-ups (VRR, color LUT, HDMI RGB range) | 3 |
 | `1100–1199` | AMD display (DCN4, colorops) | 46 |
-| `1200–1299` | AMD power management (amd-pstate, CPPC) | 37 |
-| `2000–2099` | Block, I/O, buffers and network (bfq, mq-deadline, zram, io_uring, r8169) | 60 |
+| `1200–1299` | AMD power management (amd-pstate, CPPC) | 40 |
+| `2000–2099` | Block, I/O, buffers and network (bfq, mq-deadline, zram, io_uring, r8169) | 65 |
 | `2100–2199` | Memory management and swap (zstd, LRU-MARIE, gup, zswap) | 50 |
 | `2200–2299` | CPU idle (NAP governor) | 1 |
 | `2300–2399` | Build system and kbuild | 21 |
@@ -37,8 +38,9 @@ are supplied by the generator instead, so every row below has a source.
 | `3000–3099` | Platform, USB and hwmon (PROM21 chipset temperature) | 2 |
 | `9000–9099` | agd5f staging + userq lifecycle backports | 39 |
 | `9100–9199` | Retry-fault handling v4 (agd5f staging) | 11 |
+| `9300–9399` | Local fixups (`9320`/`9321` UserQ wedge fix) | 2 |
 
-**Total: 398** patch files, all listed in `PKGBUILD`'s `source=()`.
+**Total: 418** patch files, all listed in `PKGBUILD`'s `source=()`.
 
 **`0900–0999` is preview-only (10 patches).** Natalie Vock's PRT
 explicit-sync series is carried in `sleepy-next/` after the base/0113 block and
@@ -240,7 +242,7 @@ renumbered to `1165` in the rc3-9 cycle (2026-09-15).
 | `2167` | mm, swap: add sysfs per-device size limit for xswap | Baoquan He | 2026-09-16 | `xswap-patches-v2-sep/0013` |
 | `2168` | mm, swap: shrink xswap to the ceiling when it drops | Baoquan He | 2026-09-16 | `xswap-patches-v2-sep/0014` |
 | `2170` | mm: distinguish large folio swap allocation failures | Xueyuan Chen | 2026-08-30 | `20260830042920.2280454-3-xueyuan.chen21@gmail.com` |
-| `2200` | 6.12-nap-v0.6.6 | Masahito S | 2026-11-01 | `5092cfd` |
+| `2200` | 6.12.74-nap-v0.7.1 | Masahito S | 2026-12-10 | `0a1d43d` |
 | `2303.patch` | kallsyms: index symbols by token to speed up table compression | "Lorenzo Stoakes (ARM)" <ljs@kernel.org> | 2026-09-14 | `20260914-build-speedup-v2-2-39817ec5db23@kernel.org` |
 | `2304.patch` | kallsyms: output binary data to speed output and kallsyms assembly | "Lorenzo Stoakes (ARM)" <ljs@kernel.org> | 2026-09-14 | `20260914-build-speedup-v2-3-39817ec5db23@kernel.org` |
 | `2305.patch` | kbuild: do not sort nm output where the order is irrelevant | "Lorenzo Stoakes (ARM)" <ljs@kernel.org> | 2026-09-14 | `20260914-build-speedup-v2-4-39817ec5db23@kernel.org` |
@@ -654,12 +656,13 @@ compressor we do not build.
 
 ### CPU idle (2200–2299)
 
-`2200` is the NAP governor, firelzrd's `6.12-nap-v0.6.6`
-(`patches/testing/0001-6.12-nap-v0.6.6.patch`, commit `5092cfd`, 2026-11-01).
-The carried file is byte-identical to the author's. sirlucjan's `7.3-rc/` tree
-has no `nap-patches` directory, so the documented source path is stale; NAP
-survives only under their `7.0/` and `6.19/` trees. The patch itself is
-unaffected.
+`2200` is the NAP governor, firelzrd's `6.12.74-nap-v0.7.1`
+(`patches/testing/0001-6.12.74-nap-v0.7.1.patch`, commit `0a1d43d`,
+2026-12-10). The rc carried file is byte-identical to the author's; the
+preview copy is ported to the 7.4 `dev->latency_req` API (see *Sweep
+2026-12-14* below). sirlucjan's `7.3-rc/` tree has no `nap-patches` directory,
+so the documented source path is stale; NAP survives only under their `7.0/`
+and `6.19/` trees. The patch itself is unaffected.
 
 ### kbuild (2300–2399)
 
@@ -14060,3 +14063,262 @@ matching `Signed-off-by:` and the `Assisted-by:` trailer. Dry-run verified
 against the full rc series (402 patches). The installed `7.3.0-33` predates
 them; the rc CMDLINE does not set `amdgpu.user_queue=1`, so user queues stay
 off there unless explicitly enabled.
+
+
+## Sweep 2026-12-14 — NAP v0.7.1, EnableAudioStutterWA, io_uring 7.3-stable, display fixes
+
+Full multi-source sweep plus the `next-20261211` preview bump (the latest
+published snapshot; `next-20261214` was not out at sweep completion). The tree,
+mailing-list, work-item, CachyOS, salkim, CAST and NAP passes are recorded in
+the Sweep summary below; preview-specific deltas are in
+`sleepy-next/PATCH_SOURCES.md`; this section records what entered the series.
+
+### Added — `1246` EnableAudioStutterWA (SMU 14.0.2/14.0.3)
+
+| Patch | Source | Change |
+|---|---|---|
+| `1246` | Kenneth Feng `<kenneth.feng@amd.com>`, `[PATCH] drm/amd/pm: send EnableAudioStutterWA on smu 13.0.0/13.0.7/14.0.2/14.0.3`, `<20261210124559.3554698-1-kenneth.feng@amd.com>`, 2026-12-10 | Sends `SMU_MSG_EnableAudioStutterWA` with param 1 from `post_init()` after SMU bring-up, so PMFW applies its audio FIFO-underrun workaround when the memory clock enters low-power states. Closes work item `#5949`; `Acked-by: Alex Deucher <alexander.deucher@amd.com>`. |
+
+The ML posting resolves `#5949` (Navi 48 HDMI audio FIFO underruns): the
+previous attachment-only patch was login-gated, and the author's posting is
+the same workaround with `post_init` callbacks for SMU 13.0.0, 13.0.7 and
+14.0.2/14.0.3. Only the target-hardware hunks are carried: `smu_types.h`
+and `smu_v14_0_2_ppt.c`. The `smu_v13_0_0`/`smu_v13_0_7` hunks are off-target
+and were stripped (also removing the Sashiko medium note about 13.0.10 and
+displayless SKUs from this series). The `smu_types.h` hunk context was
+regenerated for `v7.3` (which lacks the 7.4 `SetNpmLimit` /
+`PrepareNodeForUnload` entries); the added macro entry is unchanged. Both
+`patch -p1 -F2` and `git apply --check` pass on the clean base and the
+cumulative series. The preview copy keeps the original 7.4 context.
+
+### Added — `1400` VRR flip completion tracking
+
+| Patch | Source | Change |
+|---|---|---|
+| `1400` | Erhan Bilgili `<erhan.bilgili@gmail.com>`, salkim `bfcb28527eff36a1a9c3a28e49e7e59dafd6a2ac` (2026-12-11; `origin/salkim-7.3` and `1e3ddeee6871` on `salkim-7.4`) | Adds `amdgpu_dm_crtc_complete_flip()` and records `last_flip_vblank` on both DCN flip-completion paths, so the VRR throttle waits for the current blank to end. |
+
+Fixes `8382cd234981` ("drm/amd/display: consolidate DCN vblank/flip handling
+onto vupdate_no_lock"), which is in v7.3 (seven months old). The salkim commit
+has no `Signed-off-by`; provenance rests on the public branch hash, like the
+`9200`–`9243` carries. Applies to both bases and both series trees; carried in
+both packages.
+
+### Added — `1401` LUT conversion optimization (rc only)
+
+| Patch | Source | Change |
+|---|---|---|
+| `1401` | Alan Liu `<haoping.liu@amd.com>`, upstream commit `4ad0aaf8f75e041da68702370efd94549160fb8c` (in `linux-next`/`drm-next` since 2026-12-01), work item `#4358` | Replaces `dc_fixpt_from_fraction(v, 0xFFFFFFFF)` per LUT entry with the bit-exact closed form `v + (v >= 2^31)`, cutting `__drm_lut32_to_dc_gamma()` time by >99% on plane recreation. |
+
+`next-20261211` (the latest published snapshot) already contains the upstream
+commit, so only `sleepy-rc` carries it. Applies cleanly to the rc series. The
+preview base has the equivalent upstream commit and needs no entry.
+
+### Added — `2080`–`2083` io_uring 7.3-stable fixes (rc only)
+
+Jens Axboe's 2026-12-13 `[PATCH 7.3.y 0/4] io_uring fixes for 7.3-stable`
+series (`<20261213220354.2621924-1-axboe@kernel.dk>`), four upstream commits
+already in the 7.4-rc7/linux-next base:
+
+| Patch | Upstream commit | Change |
+|---|---|---|
+| `2080` | `bdaa32b0ed9d` | `io_uring/bpf-ops: only let the registering link unregister` |
+| `2081` | `9ba31d002f5f` | `io_uring/sqpoll: report an RCU Tasks quiescent state from the SQPOLL loop` |
+| `2082` | `493c20769696` | `io_uring/net: recheck buffer exhaustion after bundled receives` |
+| `2083` | `b24e8943f901` | `io_uring/rsrc: don't coalesce folios that don't fit in a bvec` |
+
+All four apply cleanly to `v7.3` and the full rc series (zero fuzz). They are
+strict backports of upstream fixes from the 7.4-rc7 merge (`7.3.y` queue,
+based on v7.3.8; the context also exists in v7.3). Preview base has all four;
+only the rc lists them.
+
+### Updated — `2200` NAP v0.6.6 → v0.7.1 (both packages)
+
+| Patch | Change |
+|---|---|
+| `2200` | firelzrd/nap `0a1d43d` / `patches/testing/0001-6.12.74-nap-v0.7.1.patch`, 2026-12-10 (v0.7.0 same day, superseded by v0.7.1) renamed to `2200-6.12.74-nap-v0.7.1.patch`. |
+
+v0.7 is a redesign (renewal-hazard predictor with online correction, plans
+including promotion/prewake, learned exit latencies, scalar/SSE2/AVX2/AVX-512
+kernels, sysfs power profile/tables) and adds 12,208 lines including the
+in-tree README and docs. The rc copy is byte-identical to the author's patch.
+The preview copy keeps the v0.6.6 7.4-rc3 API port: the `nap_latency_req`
+define is replaced by a comment and `nap_latency_req(dev->cpu)` reads
+`dev->latency_req` (both in `nap.c`), because `cpuidle_governor_latency_req()`
+moved to private `cpuidle.h` / `cpuidle_device` in 7.4-rc3. NAP remains
+selected in the built-in CMDLINE via `cpuidle.governor=nap`; the cachymod
+rating-18 opt-in patch is not needed and not carried.
+
+### Sweep summary
+
+- **Trees:** `torvalds` moved to v7.4-rc7 (`0c2bc7e77f8a`, 2026-12-13);
+  `linux-next` `next-20261211` adds the io_uring fixes and many amd-gpu fixes
+  from the 7.4-rc7 merge; `akpm-mm` `mm-everything` is `06d5d02207fc`
+  (2026-12-14, MGLRU/hugetlb/sparse-vmemmap/swap churn — nothing adoptable,
+  lru_cast is active). `drm-next`/`agd5f-linux`/`drm-misc`/`linux-pm`/`tip`
+  have no adoptable new on-target commit beyond the base merges. `pixelcluster-kernel`
+  unchanged.
+- **Version sweep:** the only higher-version postings since the 12-01 pass
+  are `1356`/`1358` v2 (2026-12-10, preview), CAKE `2052`–`2055` v18
+  (2026-12-13, preview; 2052/2053 content-identical, 2054/2055 substantively
+  reworked and 2055's subject renamed to "resolve the flow only after the
+  split is admitted"), and the new `EnableAudioStutterWA` posting. The older
+  60 hits are unchanged from the 12-01 triage (content-identical or
+  deferred/absorbed).
+- **Reverts:** no carried patch was reverted upstream. The 12-07 TBA/TMA
+  revert series and TTM-pool revert do not match carried work; `1354` is
+  already in the skip set. `#6294`'s proposed `amdgpu_ctx_get_entity()` patch
+  (`f94eaefe1`, 2026-12-13) was NAK'd by Christian König as intentional
+  behaviour ("an error on a previous submission bubbles up... clear tear
+  down"); rejected.
+- **Work items:** 49 opened issues updated since 2026-12-09. `#5949` is fixed
+  by `1246`; `#6294` NAK; `#4358` supplied the LUT commit we now carry in rc;
+  `#6285` asks whether its Krackan speaker noise is `EnableAudioStutterWA`
+  (off-target APU). The rest are off-target APUs/Navi 10/23/31/33 or have no
+  patch; the `RDNA4 OCuLink` `#5294`, `R9700 USB4` `#5909` and
+  `gfx1201 ring reset` `#6279` issues remain without fixes.
+- **Newer ML candidates rejected or deferred:** `f94eaefe1` (NAK above),
+  `105d09116` VM PTE error propagation (Sashiko Critical/High), `8c3c27653`
+  force-complete fences v3 (Sashiko High), `46343ad04` clear dirty ranges
+  (depends on gpu_buddy dirty-range API; Sashiko), `3d8e693a5` KFD clear freed
+  mappings (Christian König review comments; v3 pending), `1d58106d4` KFD
+  process ref (doesn't apply to our bases), `66d59b2c7` locked fence iterator
+  (unreviewed SVM perf, watch), `d8acffe6c` cancel bad page works (SR-IOV/virt
+  only, off-target), `r8169` RTL8127A/RTL8125D/RTL8168h patches (wrong NIC;
+  ours is RTL8125B), and the amd-pstate v4 hybrid CAS series (non-hybrid Zen 4).
+- **salkim:** both branches were force-pushed/rebased on 2026-12-14;
+  `salkim-7.3` is now on 7.3.9, `salkim-7.4` on 7.4-rc7. New custom commits
+  since the carried tips: `bfcb28527e`/`1e3ddeee6871` (adopted as `1400`) and
+  `86b253d2cd`/`33a40e94a96b` "Count VM updates that complete out of order"
+  (depends on salkim's `completed_bind_seq` batch stack, not carried;
+  rejected). `dcea3bc2f6` HDMI FRL training pattern remains watch-only (FRL
+  off in rc). `fbcdc471a5a7` "fix incorrect vm flags to map bo" is an
+  upstream 2025 cherry-pick already in both bases. The deferred/rejected KFD
+  SVM, PRT-lifetime, VA-batch, selftest and legacy-priority sets are
+  unchanged from the 12-02 decisions. `linux-salkim` packaging moved to
+  7.4rc6-2 / 7.3.8-3 (no code change).
+- **CAST / NAP:** CAST `lru_cast` is unchanged at v0.3.0 (`c2aed94`,
+  2026-11-24). NAP moved to v0.7.1 (`0a1d43d`, 2026-12-10), adopted above.
+- **CachyOS / tkg / cachymod:** `sirlucjan-kernel-patches` unchanged since
+  2026-10-20 (no newer bbr3/kbuild/cpu-isa squashes). `cachyos-linux` branch
+  tips unchanged since 2026-12-01 (`7.3/fixes` `25b5fab390b7`, `7.4/fixes`
+  `6290fed026c1`); new tags only wrap existing branches. New CachyOS commits
+  are the RDSEED32 warning-string fix (off-target znver5 warning only),
+  `sched/fair` / `finish_task_switch` (already `0104`; `fair.c` inert under
+  scx_cake), SMU 11.0.x resume messaging (SMU 11, off-target), NVIDIA/aufs/
+  hardened patchsets, and BORE tweaks (BORE disabled). `cachymod` adds the
+  NAP opt-in rating change (not needed with explicit CMDLINE). `linux-tkg`
+  updates `0009-prjc.patch` to r1 and vDSO install; off-target. No new
+  target patch adopted.
+- **Phoronix:** Linux 7.4-rc7 release (Torvalds' LLM-noise remark) and its
+  scheduler pull (SIS_UTIL small-LLC scan depth, PELT delayed wakeup, core-wide
+  `zero_vruntime_fi`, 32-bit `accumulate_sum` overflow): the PELT/EEVDF
+  `sched/fair` fixes are inert under `scx_cake` full-switch (the preview base
+  has them; not backported to rc) and the overflow is 32-bit-only. Also 7.5
+  NANA `waitid_batch()` RFC (generic syscall batching, not in the trees), 7.5
+  DRBD revival, experimental ReFS write support, RADV RT optimization, Intel
+  coretemp maintainers and FastFlowLM; no adoptable target patch signal beyond
+  what the trees already show.
+
+
+### Added late in the pass — `1359` ring backup pointer, `2084` NVMe physical block size
+
+| Patch | Source | Change |
+|---|---|---|
+| `1359` | Yinjie Yao `<yinjie.yao@amd.com>`, `[PATCH] drm/amdgpu: clear ring backup pointer on init failure`, 2026-12-11, Fixes `77cc0da39c7c` | Sets `ring->ring_backup = NULL` after `kvfree()` on the ring-create failure path so a later `amdgpu_ring_fini()` cannot double-free. Carried in both packages; applies cleanly to both bases and cumulative series. |
+| `2084` | Li Youhong `<liyouhong@kylinos.cn>`, upstream commit `23d20e47c809` (in `linux-next` 1210+; `Reviewed-by: Christoph Hellwig`, `Signed-off-by: Keith Busch`; Fixes `81adb8633491`, depends on `1da67b5b1754`) | Rounds the NPWG/AWUPF-derived `physical_block_size` down to a power of two and adds the overflow guard, since `blk_validate_limits()` rejects non-power-of-two values. `sleepy-rc` only: the preview base already contains the commit. |
+
+### Added — `1402` HDMI RGB range default only for HDMI signals (rc only)
+
+| Patch | Source | Change |
+|---|---|---|
+| `1402` | Adrian Betschart `<adrian.betschart@cinemaone.ch>`, upstream `6fd6e7516206` (drm-next `39f37a234641`), 7.3.y stable cherry-pick `e67af5e2d908` (`Cc: stable # 7.3`; `Fixes: d23f735d0eac`, Closes drm/amd `#6052`, Reviewed-by Wayne Lin) | Adds `enum signal_type signal` to `rgb_output_is_limited_range()`/`amdgpu_dm_get_output_color_space()` and requires `dc_is_hdmi_signal(signal)` before the limited-range default. Fixes grey blacks on a native-DP monitor whose EDID carries an HDMI VSDB (work items `#6134`/`#6150` family); the v7.3 base has the original `d23f735d0eac` behavior (the related `1155`-`1157` were dropped as merged upstream in rc3). Applies clean to the rc series tree (`patch -F2 --dry-run` with offsets only and `git apply --check` both clean); preview base `next-20261211` already has the upstream fix. |
+
+Found by the extra-thorough Muse Ember 1.1 work-item/salkim/CachyOS pass
+(`_ember-audit/muse-2026-12-14/report.md`) after the morning sweep, after
+work item `#6134` confirmed the fix chain on Arch 7.3.8. Rc only.
+
+### Added late — `1360`–`1365` KFD ioctl validation series and exit race (both packages)
+
+Found in the second lore pass after the morning sweep; both series apply
+cleanly to the rc and preview series trees (1365 is ported to the v7.3
+`create_process()` layout for rc; the preview uses the original 7.4 posting).
+
+| Patch | Source | Change |
+|---|---|---|
+| `1360` | Praneeth Vallem `[PATCH v4 1/5] drm/amdkfd: check every device ID in the map and unmap ioctls` (2026-12-13) | Adds `kfd_check_devices()` and validates every device ID in `kfd_ioctl_map_memory_to_gpu()`/`unmap_memory_from_gpu()` before any device is touched, so a bad later ID cannot leave earlier devices updated without sync/flush. |
+| `1361` | Praneeth Vallem `[PATCH v4 2/5] drm/amdkfd: reject devices without a VM in the map and unmap ioctls` | Extends `kfd_check_devices()` to reject a device with no VM acquired (`-ENODEV`) before the map/unmap loop. Depends on `1360`. |
+| `1362` | Praneeth Vallem `[PATCH v4 3/5] drm/amdkfd: reject AQL_QUEUE_MEM for DOORBELL and MMIO_REMAP BOs` | Refuses `AQL_QUEUE_MEM` on doorbell/MMIO-remap BOs, whose SG table would exceed the BO size after the AQL halving. |
+| `1363` | Praneeth Vallem `[PATCH v4 4/5] drm/amdkfd: reject the render fd of another GPU in ACQUIRE_VM` | Checks `drm_file->minor->dev` against `dev->adev`'s DRM device in `kfd_process_device_init_vm()`, rejecting cross-GPU render fds. |
+| `1364` | Praneeth Vallem `[PATCH v4 5/5] drm/amdkfd: require exactly one memory type in ALLOC_MEMORY_OF_GPU` | Uses `hweight32()` to require exactly one of VRAM/GTT/USERPTR/DOORBELL/MMIO_REMAP, fixing inconsistent domain/accounting/mmap-offset selection. |
+| `1365` | Chris Mason `<mason@kernel.org>`, `[PATCH] drm/amdkfd: fix exit races in kfd_create_process()` (2026-12-14, Message-ID `<20261210034638.14864-1-mason@kernel.org>`, `Reviewed-by: Felix Kuehling`) | Reads the task mm once via `get_task_mm()` and takes the lead-thread reference under RCU with `pid_alive()`, avoiding UAF/oops when a debugged process exits during `KFD_IOC_DBG_TRAP_ENABLE`. The rc copy is ported to v7.3's deferred `get_task_struct()`/cleanup layout; the preview copy is the original 7.4 posting. |
+
+Also evaluated in that late pass and not adopted: HPD-pulse debounce series
+(Zoltán Böszörményi; Sashiko High/Medium findings and quirk for specific
+Samsung/TCL TVs), KFD eviction fence on TTM move v2 (Sashiko 11 findings
+including four Critical), KFD doorbell-control-bit restore (GFX9/10/11 only;
+GFX12 already correct), UCLK S3/min-UCLK patches (Navi 21/DCN 3 only),
+UserQ status-query UAPI (new feature, watch), NVE v6 (future hardware),
+new SDMA v2 series (patch 5 already carried as preview `1094`; patch 1 is
+no-op hardware-default hardening), and KFD argument-check leftover peer PDD
+checks (Sashiko Low, harmless dead checks).
+
+**Revert / drop audit (user-approved drop pass):** scanned every `Revert`
+subject since 2026-11-01 in `torvalds`, `linux-next`, `drm-next`,
+`agd5f-linux`, `linux-pm` and `tip` against the 418 carried patch subjects.
+No carried patch is reverted upstream. The 2026-11-09 CWSR-infrastructure
+revert (`47df73aa49d1`) is already absent from the preview base, so preview
+`1355` skips there while the `v7.3` rc still contains CWSR and applies
+`1355` cleanly. The `amdgpu_drm_ioctl`, RLC SPM reemit, A+A VF/SRAT and RSMU
+reverts are not carried. Preview `1357` (author dropped from v2/v3 because
+"Alex applied it") was re-checked against `next-20261211` and
+`origin/amd-staging-drm-next`: neither has the `ip_dump = NULL` stores, so
+it stays carried at v1 with all approval to drop available.
+
+### Extra-thorough Muse Ember 1.1 pass — work items, salkim, CachyOS
+
+- **Work items (63 updated since 2026-12-09, 52 open / 11 closed):**
+  `#6134` (RX 7600 HDMI limited-RGB regression) confirmed stable cherry-pick
+  `e67af5e2d908` -> added as `1402` above; `#5949` fixed by `1246`; `#4358`
+  fixed by `1401`; `#5910` closed as fixed by 7.3.8 TLB fence v4 (our `1332`).
+  Watch with no adoptable artifact: `#6246` SMU 14.0.2 PPT cap truncation
+  (`((limit * 100) / msg_limit - 100)` in `smu_v14_0_2_set_ppt_limit()`; no
+  upstream patch or commit, formula is reporter-tested only), `#6254` Zen 4 +
+  9070 XT data-fabric sync flood (`0x08000800`; GFXCLK lock workaround, no
+  patch), `#5934` DCN 4.0.1 FRL/DSC 4K165 link failure (new opposite-direction
+  DSC datapoint, no patch), `#6296` TTM bulk-move NULL deref (no patch),
+  `#6222` VRR 48 Hz minimum rounding (no patch), `#5294`/`#5909`/`#6279`/`#6178`
+  unchanged without fixes. `#6294` attachment still login-gated (404) and
+  NAK'd by Christian König. All other updates are off-target chips/
+  laptop-BIOS/eGPU reports.
+- **Salkim (all four remote heads):** no new kernel commits since the morning
+  sweep: `salkim-7.3` `bfcb28527e` (`1400` already carried), `salkim-7.4`
+  `fbcdc471a5a7` (upstream cherry-pick already in bases), `amdgpu-7.3`
+  `c065b67ddaf7` (ancestor base of the salkim stack; no unique commits beyond
+  upstream staging already in the preview train), `master`
+  `7be4bc52fd9e` (stale Oct 21 mirror). Packaging `linux-salkim`
+  `9b43f5daf682` bumps versions and refreshes `local-0018-amdgpu-preserve-dp-vrr-range-extension.patch`
+  offsets; that standing Salkim VRR-range policy is deferred (not a new fix;
+  no monitor symptom here).
+- **CachyOS family:** `cachyos-linux` `7.3/fixes` moved to `b5c53f722660`
+  (reverts the SMU 11.0.x resume fix — off-target, we never carried it);
+  `7.4/fixes` `f11db7bf4f49` contains already-carried kbuild/modpost
+  (`2309`-`2315`), `0104`, and off-target/inert rest; `7.3/cachy`
+  `97a8b1974b07` ftrace module-enable binary search is clean on rc but
+  `CONFIG_FTRACE` is unset in both configs so it is inert — deferred (preview
+  base already has upstream `976c208caaf2`); new `7.4/sched` branch is
+  fair/numa code inert under `scx_cake`. `cachyos-kernel-patches` only adds a
+  BORE rename fix (BORE disabled); `sirlucjan-kernel-patches` unchanged since
+  2026-10-20; `cachymod` fair/SMU11/BORE changes off-target; `linux-tkg` BORE/
+  prjc/glitched changes off-target; bbr3/kbuild/cpu-isa squashes unchanged
+  (no regeneration needed).
+
+Further new ML postings triaged and not adopted: `e92f0d582` GFX12
+perfcount flag fix (Sashiko High: enum values are not bitmasks, so the
+bitwise test enables perfcount for `DISABLE` and `IS_GWS`; watch v2),
+`437c52729` HIQ MQD error check (Sashiko Medium on partial load; watch),
+`3798796a7` CRIU SVM range walk (watch), `sched_ext` kick-loss 4-patch
+series `a4b0c7a0d5f5`/`15f8adbd1782`/`c9bdb2ae94b6`/`cf6d1acaf080` (Sashiko
+Medium ABA under SCHED_CORE and uncapped `SCX_DSP_RETRY`; watch), and the
+Navi-21-only UCLK S3 patches (wrong chip family). The `r8169` runtime-PM
+pair (`4b1a661697a3`, `b297340771f7`) is already in the preview base and
+depends on the 7.4 phylink conversion absent from v7.3.

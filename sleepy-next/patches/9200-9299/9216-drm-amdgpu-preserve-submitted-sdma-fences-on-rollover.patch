@@ -6,31 +6,29 @@ Subject: [PATCH] drm/amdgpu: Preserve submitted SDMA fences on rollover
 
 (cherry picked from commit 4eab3be7bfd8c5f3ec216dd3c5a0d48d4cfeb47c)
 ---
- .../gpu/drm/amd/amdgpu/amdgpu_vm_internal.h   |  5 ++
- drivers/gpu/drm/amd/amdgpu/amdgpu_vm_sdma.c   | 60 ++++++++++++-------
- 2 files changed, 45 insertions(+), 20 deletions(-)
+ drivers/gpu/drm/amd/amdgpu/amdgpu_vm_internal.h |    5 ++
+ drivers/gpu/drm/amd/amdgpu/amdgpu_vm_sdma.c     |   53 ++++++++++++++++-------
+ 2 files changed, 42 insertions(+), 16 deletions(-)
 
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm_internal.h b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm_internal.h
-index 8ebb0b033291..020ec306407e 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm_internal.h
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm_internal.h
-@@ -77,6 +77,11 @@ struct amdgpu_vm_update_params {
- 	 */
+@@ -78,6 +78,11 @@ struct amdgpu_vm_update_params {
  	struct amdgpu_job *job;
  
-+	/**
+ 	/**
 +	 * @last_fence: completion of the last SDMA job submitted by this update
 +	 */
 +	struct dma_fence *last_fence;
 +
- 	/**
- 	 * @num_dw_left: number of dw left for the IB
++	/**
+ 	 * @k_job_id: original job identifier for every submission in this context
  	 */
+ 	u64 k_job_id;
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm_sdma.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm_sdma.c
-index d3a5e8487419..d255e3285591 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_vm_sdma.c
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_vm_sdma.c
-@@ -91,30 +91,32 @@ static int amdgpu_vm_sdma_prepare(struct amdgpu_vm_update_params *p,
+@@ -90,32 +90,37 @@ static int amdgpu_vm_sdma_prepare(struct
  	if (r) {
  		p->num_dw_left = 0;
  		amdgpu_job_free(p->job);
@@ -46,11 +44,9 @@ index d3a5e8487419..d255e3285591 100644
   * @p: see amdgpu_vm_update_params definition
 - * @fence: resulting fence
 - *
-- * Returns:
-- * Negativ errno, 0 for success.
   */
--static int amdgpu_vm_sdma_commit(struct amdgpu_vm_update_params *p,
--				 struct dma_fence **fence)
+-static void amdgpu_vm_sdma_commit(struct amdgpu_vm_update_params *p,
+-				  struct dma_fence **fence)
 +static void amdgpu_vm_sdma_submit(struct amdgpu_vm_update_params *p)
  {
 -	struct amdgpu_ib *ib = p->job->ibs;
@@ -74,16 +70,13 @@ index d3a5e8487419..d255e3285591 100644
 +	}
  	amdgpu_ring_pad_ib(ring, ib);
  
- 	if (p->needs_flush)
-@@ -122,6 +124,7 @@ static int amdgpu_vm_sdma_commit(struct amdgpu_vm_update_params *p,
- 
  	WARN_ON(ib->length_dw > p->num_dw_left);
  	f = amdgpu_job_submit(p->job);
 +	p->job = NULL;
  
  	if (p->unlocked) {
  		struct dma_fence *tmp = dma_fence_get(f);
-@@ -133,16 +136,35 @@ static int amdgpu_vm_sdma_commit(struct amdgpu_vm_update_params *p,
+@@ -127,16 +132,32 @@ static void amdgpu_vm_sdma_commit(struct
  				   DMA_RESV_USAGE_BOOKKEEP);
  	}
  
@@ -97,12 +90,9 @@ index d3a5e8487419..d255e3285591 100644
 + *
 + * @p: see amdgpu_vm_update_params definition
 + * @fence: resulting fence, including work submitted before an update failed
-+ *
-+ * Returns:
-+ * 0 for success.
 + */
-+static int amdgpu_vm_sdma_commit(struct amdgpu_vm_update_params *p,
-+				 struct dma_fence **fence)
++static void amdgpu_vm_sdma_commit(struct amdgpu_vm_update_params *p,
++				  struct dma_fence **fence)
 +{
 +	amdgpu_vm_sdma_submit(p);
 +
@@ -120,19 +110,17 @@ index d3a5e8487419..d255e3285591 100644
 -	dma_fence_put(f);
 +	dma_fence_put(p->last_fence);
 +	p->last_fence = NULL;
- 	return 0;
  }
  
-@@ -246,10 +268,8 @@ static int amdgpu_vm_sdma_update(struct amdgpu_vm_update_params *p,
+ /**
+@@ -239,8 +260,8 @@ static int amdgpu_vm_sdma_update(struct
  		ndw -= p->job->ibs->length_dw;
  
  		if (ndw < 32) {
--			r = amdgpu_vm_sdma_commit(p, NULL);
--			if (r)
--				return r;
+-			amdgpu_vm_sdma_commit(p, NULL);
 -
 +			/* Submit before allocating another buffer from the shared pool. */
 +			amdgpu_vm_sdma_submit(p);
- 			r = amdgpu_vm_sdma_alloc_job(p, count,
- 						     AMDGPU_KERNEL_JOB_ID_VM_UPDATE);
+ 			r = amdgpu_vm_sdma_alloc_job(p, count);
  			if (r)
+ 				return r;

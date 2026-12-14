@@ -8,7 +8,7 @@ maintenance rules.
 
 | Setting | Value |
 |---|---|
-| Compiler | Clang 23.1.5 (kernel.org ClangBuiltLinux `llvm-23.1.5-x86_64.tar.xz`, auto-downloaded) |
+| Compiler | Clang 23.1.7 (kernel.org ClangBuiltLinux `llvm-23.1.7-x86_64.tar.xz`, auto-downloaded) |
 | Linker | `ld.lld` |
 | LTO | ThinLTO (`CONFIG_LTO_CLANG_THIN=y`) |
 | Optimization | `-O3` + `-march=znver4` |
@@ -59,12 +59,12 @@ requirements, and verification.
 
 ## Reclaim policy: lru_cast (CAST)
 
-The rc package carries **lru_cast 0.2.5** (`2102`) as its page-replacement
+The rc package carries **lru_cast 0.3.0** (`2102`) as its page-replacement
 policy. It is on at boot. Both packages carry it; the preview applies a port
 of the same patch to the linux-next base.
 
 ```bash
-cat /sys/kernel/mm/lru_cast/version      # 0.2.5
+cat /sys/kernel/mm/lru_cast/version      # 0.3.0
 cat /sys/kernel/mm/lru_cast/enabled      # 1
 cat /sys/kernel/mm/lru_cast/estimate     # anon share, measured swappiness, costs
 ```

@@ -1,5 +1,5 @@
 {
-  "comment": "Explicit, reviewed pre-existing defects. The verifier reports these as KNOWN (not PASS); any failure not listed here still FAILs. Remove an entry when the patch is re-exported/repaired. Baselined 2026-12-02 by the audit run (reports 01/04). Cumulative-apply entries were re-confirmed against next-20261209 on 2026-12-09 (31-document skip set); re-confirm again at each snapshot bump.",
+  "comment": "Explicit, reviewed pre-existing defects. The verifier reports these as KNOWN (not PASS); any failure not listed here still FAILs. Remove an entry when the patch is re-exported/repaired. Baselined 2026-12-02 by the audit run (reports 01/04). Cumulative-apply entries were re-confirmed against next-20261209 on 2026-12-09 (31-document skip set), with 1316 added after next-20261211 absorbed 4f29c96e9f07; the 32-entry set re-confirmed against next-20261211 on 2026-12-14; re-confirm again at each snapshot bump.",
   "entries": [
     {
       "package": "sleepy-rc",
@@ -132,6 +132,12 @@
       "check": "cumulative apply",
       "patch": 1243,
       "reason": "documented preview skip (absorbed by next-20261209; commit 3d136ec37493); see sleepy-next/PATCH_SOURCES.md; any unexpected non-apply still fails"
+    },
+    {
+      "package": "sleepy-next",
+      "check": "cumulative apply",
+      "patch": 1316,
+      "reason": "documented preview skip (absorbed by next-20261211; upstream 4f29c96e9f07); see sleepy-next/PATCH_SOURCES.md; any unexpected non-apply still fails"
     },
     {
       "package": "sleepy-next",

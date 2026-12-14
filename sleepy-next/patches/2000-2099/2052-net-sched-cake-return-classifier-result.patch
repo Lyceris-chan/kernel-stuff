@@ -1,7 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Jamal Hadi Salim <jhs@mojatatu.com>
-Date: Mon, 30 Nov 2026 13:38:22 -0500
-Subject: [PATCH net-next v15 1/4] net/sched: cake: return the classifier result to the caller
+Date: Sun, 13 Dec 2026 07:00:50 -0500
+Subject: [PATCH net-next v18 1/4] net/sched: cake: return the classifier result to the caller
+Message-ID: <QDISC-BA27.v18.r0.20261213053114-1@mojatatu.com>
 
 Preparation:
 cake runs an optional external classifier from its enqueue path and then
@@ -20,7 +21,7 @@ Signed-off-by: Jamal Hadi Salim <jhs@mojatatu.com>
  1 file changed, 23 insertions(+), 13 deletions(-)
 
 diff --git a/net/sched/sch_cake.c b/net/sched/sch_cake.c
-index f97134522727..2480ee4b9575 100644
+index af8d82005396..2eed13ece6c8 100644
 --- a/net/sched/sch_cake.c
 +++ b/net/sched/sch_cake.c
 @@ -1717,18 +1717,25 @@ static struct cake_tin_data *cake_select_tin(struct Qdisc *sch,
@@ -104,6 +105,3 @@ index f97134522727..2480ee4b9575 100644
  	tin = (u32)(b - q->tins);
  	idx--;
  	flow = &b->flows[idx];
--- 
-2.43.0
-

@@ -1,0 +1,160 @@
+From: Chris Mason <mason@kernel.org>
+Date: Mon, 14 Dec 2026 09:40:09 -0500
+Subject: [PATCH] drm/amdkfd: fix exit races in kfd_create_process()
+Message-ID: <20261210034638.14864-1-mason@kernel.org>
+
+KFD_IOC_DBG_TRAP_ENABLE causes a use-after-free or an oops if the
+debugged process exits at the same time.
+
+create_process() takes a reference on the debugged thread's group
+leader. But nothing keeps the leader once that thread has been reaped,
+so it may already have been freed. kfd_create_process() also reads the
+thread's mm several times, although an exiting thread sets it to NULL.
+
+The fix used here is to read the leader and the mm only once, and to
+take a reference before they can go away.
+
+Fixes: 0ab2d7532b05 ("drm/amdkfd: prepare per-process debug enable and disable")
+Reviewed-by: Felix Kuehling <felix.kuehling@amd.com>
+Signed-off-by: Chris Mason <mason@kernel.org>
+---
+This is an AI generated fix, on top of v7.4-rc6.  It isn't
+tested on hardware.
+
+It's from this series, and Alexei only took the bpf patches:
+https://lore.kernel.org/all/20261208195337.14861-1-mason@kernel.org/
+
+ drivers/gpu/drm/amd/amdkfd/kfd_chardev.c |  2 +-
+ drivers/gpu/drm/amd/amdkfd/kfd_priv.h    |  3 ++-
+ drivers/gpu/drm/amd/amdkfd/kfd_process.c | 36 ++++++++++++++++++++++----------
+ 3 files changed, 28 insertions(+), 13 deletions(-)
+
+diff --git a/drivers/gpu/drm/amd/amdkfd/kfd_chardev.c b/drivers/gpu/drm/amd/amdkfd/kfd_chardev.c
+index 344da6c0e96a..0a2b087a3a20 100644
+--- a/drivers/gpu/drm/amd/amdkfd/kfd_chardev.c
++++ b/drivers/gpu/drm/amd/amdkfd/kfd_chardev.c
+@@ -3347,7 +3347,7 @@ static int kfd_ioctl_create_process(struct file *filep, struct kfd_process *p, v
+ 		return -EINVAL;
+ 	}
+ 
+-	process = create_process(current, false);
++	process = create_process(current, current->mm, false);
+ 	if (IS_ERR(process)) {
+ 		mutex_unlock(&kfd_processes_mutex);
+ 		return PTR_ERR(process);
+diff --git a/drivers/gpu/drm/amd/amdkfd/kfd_priv.h b/drivers/gpu/drm/amd/amdkfd/kfd_priv.h
+index 435bf2692968..6e412b979b33 100644
+--- a/drivers/gpu/drm/amd/amdkfd/kfd_priv.h
++++ b/drivers/gpu/drm/amd/amdkfd/kfd_priv.h
+@@ -1105,7 +1105,8 @@ struct amdkfd_ioctl_desc {
+ };
+ bool kfd_dev_is_large_bar(struct kfd_node *dev);
+ 
+-struct kfd_process *create_process(const struct task_struct *thread, bool primary);
++struct kfd_process *create_process(const struct task_struct *thread,
++				   struct mm_struct *mm, bool primary);
+ int kfd_process_create_wq(void);
+ void kfd_process_destroy_wq(void);
+ void kfd_cleanup_processes(void);
+diff --git a/drivers/gpu/drm/amd/amdkfd/kfd_process.c b/drivers/gpu/drm/amd/amdkfd/kfd_process.c
+index 0a7c1900da95..bf9be5782c1b 100644
+--- a/drivers/gpu/drm/amd/amdkfd/kfd_process.c
++++ b/drivers/gpu/drm/amd/amdkfd/kfd_process.c
+@@ -66,8 +66,6 @@ static struct workqueue_struct *kfd_process_wq;
+  */
+ static struct workqueue_struct *kfd_restore_wq;
+ 
+-static struct kfd_process *find_process(const struct task_struct *thread,
+-					bool ref);
+ static void kfd_process_ref_release(struct kref *ref);
+ 
+ static void evict_process_worker(struct work_struct *work);
+@@ -963,9 +961,11 @@ static void kfd_process_free_id(struct kfd_process *process)
+ struct kfd_process *kfd_create_process(struct task_struct *thread)
+ {
+ 	struct kfd_process *process;
++	struct mm_struct *mm;
+ 	int ret;
+ 
+-	if (!(thread->mm && mmget_not_zero(thread->mm)))
++	mm = get_task_mm(thread);
++	if (!mm)
+ 		return ERR_PTR(-EINVAL);
+ 
+ 	/* If the process just called exec(3), it is possible that the
+@@ -996,13 +996,13 @@ struct kfd_process *kfd_create_process(struct task_struct *thread)
+ 	}
+ 
+ 	/* A prior open of /dev/kfd could have already created the process.
+-	 * find_process will increase process kref in this case
++	 * kfd_lookup_process_by_mm will increase process kref in this case
+ 	 */
+-	process = find_process(thread, true);
++	process = kfd_lookup_process_by_mm(mm);
+ 	if (process) {
+ 		pr_debug("Process already found\n");
+ 	} else {
+-		process = create_process(thread, true);
++		process = create_process(thread, mm, true);
+ 		if (IS_ERR(process))
+ 			goto out;
+ 
+@@ -1022,7 +1022,7 @@ struct kfd_process *kfd_create_process(struct task_struct *thread)
+ 	}
+ out:
+ 	mutex_unlock(&kfd_processes_mutex);
+-	mmput(thread->mm);
++	mmput(mm);
+ 
+ 	return process;
+ }
+@@ -1658,7 +1658,8 @@ void kfd_process_set_trap_debug_flag(struct qcm_process_device *qpd,
+  * On return the kfd_process is fully operational and will be freed when the
+  * mm is released
+  */
+-struct kfd_process *create_process(const struct task_struct *thread, bool primary)
++struct kfd_process *create_process(const struct task_struct *thread,
++				   struct mm_struct *mm, bool primary)
+ {
+ 	struct kfd_process *process;
+ 	struct mmu_notifier *mn;
+@@ -1670,8 +1671,20 @@ struct kfd_process *create_process(const struct task_struct *thread, bool primar
+ 
+ 	kref_init(&process->ref);
+ 	mutex_init(&process->mutex);
+-	process->mm = thread->mm;
+-	process->lead_thread = thread->group_leader;
++	process->mm = mm;
++	/*
++	 * Take the reference on the lead thread before the process can be
++	 * released through kfd_process_wq_release(), which drops it again.
++	 * A process that's being debugged can exit meanwhile.
++	 */
++	rcu_read_lock();
++	if (pid_alive(thread))
++		process->lead_thread = get_task_struct(READ_ONCE(thread->group_leader));
++	rcu_read_unlock();
++	if (!process->lead_thread) {
++		err = -ESRCH;
++		goto err_lead_thread;
++	}
+ 	process->n_pdds = 0;
+ 	process->queues_paused = false;
+ 
+@@ -1737,7 +1750,6 @@ struct kfd_process *create_process(const struct task_struct *thread, bool primar
+ 	}
+ 
+ 	kfd_unref_process(process);
+-	get_task_struct(process->lead_thread);
+ 
+ 	INIT_WORK(&process->debug_event_workarea, debug_event_write_work_handler);
+ 
+@@ -1756,6 +1768,8 @@ struct kfd_process *create_process(const struct task_struct *thread, bool primar
+ err_process_pqm_init:
+ 	kfd_event_free_process(process);
+ err_event_init:
++	put_task_struct(process->lead_thread);
++err_lead_thread:
+ 	mutex_destroy(&process->mutex);
+ 	kfree(process);
+ err_alloc_process:

@@ -2,12 +2,12 @@
 
 `linux-sleepy-next` is a custom Arch Linux kernel for one machine: an AMD
 Ryzen 7 7700 (Zen 4) desktop with a Radeon RX 9070 XT (Navi 48 / RDNA 4). It is
-built from a **linux-next snapshot (`next-20261209`)** plus a sanitized
-[CachyOS](https://github.com/CachyOS/linux-cachyos) patchset, in a 190-patch
+built from a **linux-next snapshot (`next-20261211`)** plus a sanitized
+[CachyOS](https://github.com/CachyOS/linux-cachyos) patchset, in a 200-patch
 series. It is not a general-purpose kernel.
 
-**Base version:** `2026.12.09-1` · **Artifact:**
-`linux-sleepy-next-2026.12.09-1-x86_64.pkg.tar.zst`
+**Base version:** `2026.12.11-1` · **Artifact:**
+`linux-sleepy-next-2026.12.11-1-x86_64.pkg.tar.zst`
 
 The release is named for the **snapshot date**, not the mainline release the
 snapshot was cut from — linux-next is a daily tree, and its base release goes
@@ -30,7 +30,7 @@ initramfs build.
 ## Highlights
 
 - **Clang ThinLTO `-O3 -march=znver4`** via the kernel.org ClangBuiltLinux
-  pre-built LLVM 23.1.5.
+  pre-built LLVM 23.1.7.
 - **lru_cast 0.3.0 (CAST)** page eviction — Masahito Suzuki's successor to
   LRU-MARIE, carried as `2102`. The same patch is applied here as a port to
   this base (the 7.4 API adapters are recorded in `../PATCH_SOURCES.md`).
@@ -63,9 +63,10 @@ initramfs build.
   behind the pool keeps anonymous pages reclaimable. zram's writeback never
   runs on its own, and `backing_dev` rejects a file outright.
   `swap-stack/` carries the userspace side. It replaced an xswap device on
-  2026-09-22 (series removed, 15 patches). The preview also carries `2700`,
-  the v4 bypass of swap readahead for zswap: zswap is synchronous like zram,
-  so readahead only fills the pool with pages the fault will not wait for.
+  2026-09-22 (series removed, 15 patches). The preview base already carries
+  the zswap bypass of swap readahead (`2700`, absorbed): zswap is synchronous
+  like zram, so readahead would only fill the pool with pages the fault will
+  not wait for.
 - **CAST ranking is active; the anon/file split is held file-first.**
   `vm.swappiness` stays **1**, which CAST treats as a promise: reclaim file
   down to the clean-file floor (10% of memory), then anon. That is the
@@ -133,7 +134,7 @@ preview: it exists to exercise the snapshot's display code with IPS enabled.
 
 ## Patch series
 
-190 patch entries in `source=()`, one file per entry. `PATCH_SOURCES.md` is the authoritative per-patch ledger.
+200 patch entries in `source=()`, one file per entry. `PATCH_SOURCES.md` is the authoritative per-patch ledger.
 On a linux-next snapshot a large fraction are skipped rather than failed, since
 the snapshot already carries much of what the series adds — a skip is only safe
 for a self-contained patch, so interdependent groups are excluded outright
@@ -149,7 +150,8 @@ snapshot's `mm/gup.c`.
 | `1000–1099` | GPU core (GFX12, GMC, SDMA, PSP, TTM, TLB) |
 | `1100–1199` | AMD Display (DCN4, colorops) |
 | `1200–1299` | AMD PM (amd-pstate, ACPI CPPC) |
-| `1300–1399` | GPU core follow-ups (KFD SMI/VM, CS validation) |
+| `1300–1399` | GPU core follow-ups (KFD SMI/VM/ioctl validation, CS validation) |
+| `1400–1499` | AMD display follow-ups (VRR, color LUT) |
 | `2000–2099` | Block / I/O (bfq, mq-deadline, zram, io_uring) |
 | `2100–2199` | Memory and swap (zstd, lru_cast, gup, zswap) |
 | `2200–2299` | CPU idle (NAP) |

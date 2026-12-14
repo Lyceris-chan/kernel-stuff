@@ -1,0 +1,59 @@
+From: "Vallem, Praneeth" <Praneeth.Vallem@amd.com>
+Date: Sun, 13 Dec 2026 17:40:08 +0000
+Subject: [PATCH v4 3/5] drm/amdkfd: reject AQL_QUEUE_MEM for DOORBELL and MMIO_REMAP BOs
+Message-ID: <ca9457b0771f4bef09f0428f260617f314140a79.1797143530.git.praneeth.vallem@amd.com>
+
+amdgpu_amdkfd_gpuvm_alloc_memory_of_gpu() builds the SG table of a
+DOORBELL or MMIO_REMAP BO from the full requested size, then halves the
+size for AQL_QUEUE_MEM before it creates the BO. With DOORBELL |
+AQL_QUEUE_MEM and the two-page doorbell slice, the BO has one page and
+its SG table two. Pinning it at alloc makes
+drm_prime_sg_to_dma_addr_array() find more SG pages than the BO's DMA
+address array holds: it fills the array, warns and returns an error
+that the bind ignores. The ioctl still returns 0, with a BO that covers
+only half of the process doorbells. Any process that can open /dev/kfd
+and a render node can do this, and with panic_on_warn=1 it takes the
+machine down. A reproducer that allocates DOORBELL | AQL_QUEUE_MEM
+with the doorbell slice size gives:
+
+  WARNING: drivers/gpu/drm/drm_prime.c:1089 at drm_prime_sg_to_dma_addr_array+0x84/0xc0
+  RIP: 0010:drm_prime_sg_to_dma_addr_array+0x84/0xc0
+  Call Trace:
+   amdgpu_bo_move+0x213/0x840 [amdgpu]
+   ttm_bo_handle_move_mem+0xb6/0x160
+   ttm_bo_validate+0xde/0x190
+   amdgpu_bo_pin+0x13c/0x250 [amdgpu]
+   amdgpu_amdkfd_gpuvm_pin_bo+0x78/0x1c0 [amdgpu]
+   amdgpu_amdkfd_gpuvm_alloc_memory_of_gpu+0x69e/0xa30 [amdgpu]
+   kfd_ioctl_alloc_memory_of_gpu+0x314/0x530 [amdgpu]
+
+AQL queue memory is ordinary memory mapped twice, which does not apply
+to doorbells or MMIO, and user space never sets AQL_QUEUE_MEM on these
+BOs. Reject the combination with -EINVAL, next to the existing size
+check for the SG table.
+
+Fixes: b408a548846f ("drm/amdkfd: Add support for doorbell BOs")
+Co-developed-by: Sai Ankith Averineni <SaiAnkith.Averineni@amd.com>
+Signed-off-by: Sai Ankith Averineni <SaiAnkith.Averineni@amd.com>
+Signed-off-by: Praneeth Vallem <praneeth.vallem@amd.com>
+---
+ drivers/gpu/drm/amd/amdgpu/amdgpu_amdkfd_gpuvm.c | 6 +++++-
+ 1 file changed, 5 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_amdkfd_gpuvm.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_amdkfd_gpuvm.c
+index a6616447abc8..143f30a4c38d 100644
+--- a/drivers/gpu/drm/amd/amdgpu/amdgpu_amdkfd_gpuvm.c
++++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_amdkfd_gpuvm.c
+@@ -1790,7 +1790,11 @@ int amdgpu_amdkfd_gpuvm_alloc_memory_of_gpu(
+ 		} else if (flags & (KFD_IOC_ALLOC_MEM_FLAGS_DOORBELL |
+ 				    KFD_IOC_ALLOC_MEM_FLAGS_MMIO_REMAP)) {
+ 			bo_type = ttm_bo_type_sg;
+-			if (size > UINT_MAX)
++			/* The SG table covers the full size, so the AQL
++			 * halving below would make it larger than the BO.
++			 */
++			if (size > UINT_MAX ||
++			    (flags & KFD_IOC_ALLOC_MEM_FLAGS_AQL_QUEUE_MEM))
+ 				return -EINVAL;
+ 			sg = create_sg_table(*offset, size);
+ 			if (!sg)

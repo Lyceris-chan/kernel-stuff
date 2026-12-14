@@ -182,7 +182,7 @@ _rcver=
 
 pkgver=7.3.0
 _tagrel=1
-pkgrel=33
+pkgrel=34
 #_stable=${_major}.${_minor}
 #_stable=${_major}
 _stable=${_major}.${_minor}
@@ -399,6 +399,7 @@ source=(
   "patches/1200-1299/1243-cpufreq-amd-pstate-snapshot-policy-limits-in-update-min-max.patch"
   "patches/1200-1299/1244-cpufreq-amd-pstate-do-not-cache-bios-min-perf-from-populated-cppc-req.patch"
   "patches/1200-1299/1245-cpufreq-amd-pstate-drop-refresh-frequency-limits-from-set-boost.patch"
+  "patches/1200-1299/1246-drm-amd-pm-send-EnableAudioStutterWA-on-smu-14.0.2.patch"
   "patches/1300-1399/1300-drm-amdkfd-send-SMI-process-and-VM-fault-events-only-to-allowed-clients.patch"
   "patches/1300-1399/1301-drm-amdkfd-dont-reuse-a-VRAM-page-that-is-still-referenced.patch"
   "patches/1300-1399/1302-drm-amdkfd-back-off-SVM-restore-work-retry.patch"
@@ -450,6 +451,16 @@ source=(
   "patches/1300-1399/1353-drm-amdgpu-fix-hmm-range-retries.patch"
   "patches/1300-1399/1354-drm-amdkfd-move-tba-tma-back-to-system-memory.patch"
   "patches/1300-1399/1355-drm-amdgpu-dont-take-a-per-vm-kernel-bo-for-a-page-table.patch"
+  "patches/1300-1399/1359-drm-amdgpu-clear-ring-backup-pointer-on-init-failure.patch"
+  "patches/1300-1399/1360-drm-amdkfd-check-every-device-ID-in-the-map-and-unmap-ioctls.patch"
+  "patches/1300-1399/1361-drm-amdkfd-reject-devices-without-a-VM-in-the-map-and-unmap-ioctls.patch"
+  "patches/1300-1399/1362-drm-amdkfd-reject-AQL_QUEUE_MEM-for-DOORBELL-and-MMIO_REMAP-BOs.patch"
+  "patches/1300-1399/1363-drm-amdkfd-reject-the-render-fd-of-another-GPU-in-ACQUIRE_VM.patch"
+  "patches/1300-1399/1364-drm-amdkfd-require-exactly-one-memory-type-in-ALLOC_MEMORY_OF_GPU.patch"
+  "patches/1300-1399/1365-drm-amdkfd-fix-exit-races-in-kfd_create_process.patch"
+  "patches/1400-1499/1400-drm-amd-display-Track-completed-DCN-flips-for-VRR-throttling.patch"
+  "patches/1400-1499/1401-drm-amd-display-Avoid-per-entry-long-division-in-drm_lut32_to_dc_gamma.patch"
+  "patches/1400-1499/1402-drm-amd-display-apply-the-HDMI-RGB-range-default-only-to-HDMI-signals.patch"
 
   "patches/2000-2099/2000-block-mq-deadline-pass-in-queue-directly-to-dd_inser.patch"
   "patches/2000-2099/2001-block-mq-deadline-skip-expensive-merge-lookups-if-co.patch"
@@ -511,6 +522,11 @@ source=(
   "patches/2000-2099/2074-io_uring-rsrc-keep-the-old-file-when-a-file-update-fails.patch"
   "patches/2000-2099/2075-io_uring-timeout-dont-rearm-a-multishot-timeout-on-cancel.patch"
   "patches/2000-2099/2078-r8169-fix-rtnl-deadlock-in-runtime-suspend.patch"
+  "patches/2000-2099/2080-io_uring-bpf-ops-only-let-the-registering-link-unregister.patch"
+  "patches/2000-2099/2081-io_uring-sqpoll-report-an-RCU-Tasks-quiescent-state-from-the-SQPOLL-loop.patch"
+  "patches/2000-2099/2082-io_uring-net-recheck-buffer-exhaustion-after-bundled-receives.patch"
+  "patches/2000-2099/2083-io_uring-rsrc-dont-coalesce-folios-that-dont-fit-in-a-bvec.patch"
+  "patches/2000-2099/2084-nvme-round-physical-block-size-down-to-a-power-of-two.patch"
   "patches/2100-2199/2100-zstd-7.3-merge-v1.6.0-into-kernel-tree.patch"
   "patches/2100-2199/2102-mm-7.3-lru_cast-v0.3.0.patch"
   "patches/2100-2199/2120-mm-gup-mm-gup-break-out-gup-fill-pages-helper.patch"
@@ -573,7 +589,7 @@ source=(
   "patches/2800-2899/2810-mm-swap-only-prefer-nonfull-clusters-on-synchronous-devices.patch"
   "patches/2800-2899/2811-mm-swap-publish-cluster-tables-after-reacquiring-allocator-locks.patch"
   "patches/2800-2899/2812-mm-memcontrol-dont-lose-track-of-exiting-oom-victims.patch"
-  "patches/2200-2299/2200-6.12-nap-v0.6.6.patch"
+  "patches/2200-2299/2200-6.12.74-nap-v0.7.1.patch"
   "patches/2300-2399/2302-kbuild-do-not-allocate-modinfo-in-vmlinux.patch"
   "patches/2300-2399/2303-kallsyms-index-symbols-by-token-to-speed-up.patch"
   "patches/2300-2399/2304-kallsyms-output-binary-data-to-speed-output-and.patch"
@@ -693,14 +709,14 @@ validpgpkeys=(
   E8B9AA39F054E30E8290D492C3C4820857F654FE  # Peter Jung <admin@ptr1337.dev>
 )
 # Pre-built LLVM toolchain: the kernel.org ClangBuiltLinux release
-# llvm-23.1.5-x86_64.tar.xz (added to source() below) is the toolchain
+# llvm-23.1.7-x86_64.tar.xz (added to source() below) is the toolchain
 # actually used. It is a multicall build — clang, ld.lld and the llvm-* tools
 # are symlinks to one `llvm` binary — and needs no bundled ICU libs (it links
-# only the system libz/libzstd/libstdc++). 23.1.5 is the latest on both
+# only the system libz/libzstd/libstdc++). 23.1.7 is the latest on both
 # mirrors.edge.kernel.org and the llvm-project GitHub releases as of
-# 2026-11-13.
+# 2026-12-14.
 : "${_use_kernel_org_llvm:=yes}"
-: "${_llvm_dir_name:=llvm-23.1.5-x86_64}"
+: "${_llvm_dir_name:=llvm-23.1.7-x86_64}"
 
 _set_build_flags() {
     if _is_lto_kernel; then
@@ -1440,6 +1456,7 @@ b2sums=('5624c5acd3f6bb4bb83a5c4b99e95a413b7f941607d3a5a6eea6747bf93e8f74c01e89b
         '28cfa1320194105c1330a2787575c3b3984bd5316c09001896837f88854240f8f99d5c215e22720a7fc6c62f2e037c101c0853dd07e220128370a93102b9f1d8'
         '1e52146da1416d701e8a97724b31c7cbeb5e933189fe3c9bce74b643458cb0ca67113028d77cb8630fecdcd862027251587c50767c25f92020428e5f923e07af'
         '79f7e9c4eda6eef9c1ee52fe2d69e9b662bce6b9ffe234727deacf5b935e4ccc74c7ab67210dadaaef6f978539775233b18a621f6e154164cc5fedd255c42fc0'
+        '852a6efe471d105f0fc426b8525ffbb299d29538a4a4b2aa33f506c23fa47cb32b184b7019cdfd19c2ca3b4e41fac7d9aa6a289d745a5a4af0fa16e954a47951'
         '047e9ad4d728054bcb8687f54b6458e244246169698d1f5501f8dd11cdaad596fecc40d6077b8647d99431eecbd7abbde0d845fd4b6b0d42d60902d2d4b68d40'
         'e4ab88fa78543be89074ee59d3bc55a114e8750abfc57b54b5f34e14b292a127f5ee6a2a1b3d88784499a32cde40eae4558c0585f3ac033a777a742707edd045'
         '36393226e5da4a93b9d014a5ba078b55e9dfdc2e08b53251c626ee0b3a1031cc872d52a035d8ba137bc5859b8d43b6b1c805b572afa45cbb27c94c5cfb0a8c1d'
@@ -1491,6 +1508,16 @@ b2sums=('5624c5acd3f6bb4bb83a5c4b99e95a413b7f941607d3a5a6eea6747bf93e8f74c01e89b
         'dd0fe9285eebc7f74ffc55686f0b1a425f668fce01c95c3fbf47e81af4fd35b211d15a5b5b539ac29ea2f0932bba29be209a467684c552476ab6d5a227192be3'
         '5f64a7ddbe71274a1ff6c3fc33a2567fdcb2ba4f35d9a5ee7a45868032385c0f08fed8f5136f5f56753c73ce36f2707a6d0c66c3e23ca8a3cd70d7f98c2a99ac'
         'f079c00692561986a7de1fd2b8f003d7be5f439204ca49daa6b81d405114a1c6201075fd127fd359a37b28c3964e87360047c86a54b2ff68b9650cd7d74811a1'
+        '84d263b376bd148d7a0219caf9cb3f9e1411a8bfa08fd04c1f0cbe6e4075c2f3c97a1240cb9a0b7c015a8b11a6d65ebcd8d25f4dd3429ed948e627c565261d0c'
+        '1b07996b4e6726cbfac7574718d050423a2e206daa0dbaa4b2eaa7357eb46d2f8440ca4b941a9428f29a6bb856295f64a48717aa46b473d1971b78cf2774d131'
+        '1f9d300d52b683ad1bc2ca8f0679c1970522494ec059222a0ce5d5256bec65e3d2d63301409c6639df4f299a97eaf79d141072196cb2b8958494f1c723714687'
+        'e207a02dc73a6db1944062a37170f1d36c02da93e91fa6112dade53937c13f245304548e8364ff17a4f8ea8ab1dba6e783e39a8ee776976dae7e35bb8c540716'
+        '11177f1fb6a132c37c41ed1e8b9ef7480730c5306bbe0794ba98857eca9c825bfa76a8101c7b716a07dd54794c04ceb92b8de627ed4c35c831059f5b8139d9dc'
+        '07d3dc086a4804cda285103ab7fd0efa098cbb26a3faa7dbcaf61f1980439060515138a7fb5ce28c9b6f8b1b33b1ed8f4182df9cf071b8effd23054d5b0184c3'
+        'f9f2ba89351cb34ac1c9139bd343c2126967ee5919226fa43ac35518ed22c1a7087815d08165c2fda2ccb19497628cc56d8856799b12c02f746c8cf7666cccd5'
+        '5f56108892f9800607bf217a94291747f83ca742bb7386691b08f9972c7b08c884d5dd9b27833d00fd6e492cf9a3c680be2b1acbc0ccbfe61129732c3e048239'
+        '8d5fb1c3ef86bd581ca3bd32115300985d53fd3ed9f26c5c59febbbf90355c72ccab737adee754751e764e2d67290242ce867a33855c839e88ee2159f64deade'
+        '18c9c0bb87a05d9c049d909cf8e6c2bddc3398cc12cfe225b122af8d5ff9b2246f13480f927786edf441b25c3d5f3d773da64d83d5627080bf640b46bed1c3dc'
         'c20b3b791715d02756742bfa34f4921bcaebeee62edf079fe15c89afdc11451a2656122f4f21335cd116676ff69c3b7eee80c6adfdcbfe838c0f1e9012ce0428'
         'df68cfd344b37cae25fa446c82c5897510de23c55761570969dc5a6f2a5bf4c11b31e50c1670a18bef1065af6597e72e0ed839e8fdbc0328cf2dcf34484e5758'
         '8bff27696075ec53ca042b0c9e0deae345712e652b3b66bab1da82c4deefdf35533d04c00d59de70cbf968380236131bc819e0eeaa8aa40edfd84df3bd0972ef'
@@ -1551,6 +1578,11 @@ b2sums=('5624c5acd3f6bb4bb83a5c4b99e95a413b7f941607d3a5a6eea6747bf93e8f74c01e89b
         '021d29c95ff736f1c37ead7813c0aa6b2f44a753a8edd73c5039be73506c4ec6b0c74551b29da3be128fff9995f5a606733ce68779670edfbcf117aebc4e1cd7'
         '1a37bc34243c006ca6f95ab9208e1c9fa53b8ea23f7cc383d87f6a47ed27038831c2f69a7a2d3a8d9a32a9160d6299a9b854346764cb5f3f8d70766071fd98d1'
         '841154adbd751fae32ff110e5c38f76364003465c201e9fb65a3ea9b705fec9846cb63d4452c54f8a3c9c0cf331eec712978540f156ea4384935c294e188a897'
+        '239038412f94857461394faca99c2ce4e20e2da404cca55fea16c8bab9c2cb73fe8a17d2c257dfb82c43aa80e9a522e6ff15b03e15c45ab3dbabc8068fe97ad4'
+        '3431805360ef37317072cfc5f3b0cea080faea38038138e75dfc0d348aa16f74cbd72023b248f25ef455f4923d626b0ce527e0890a2ec85e3a1902fe2571c8d6'
+        '96485953d4e2ef2c91dd40ae221e30615266a078cf73f57f15dcdfa12e9aff6be960d5802444b03f1283df81e8221758c8433c6db3d6a38bb3b36c5904af287b'
+        '6c6df8bd1da4096cb14ac093c15a727eafe410418944439b618544163b3d58261bb992e882ff33d8bd4bd6f5b3e947339e843946571494839623de3167f798a0'
+        '94653d19d30c872dcf892151b885fb2b9afdfd89af006915178cb26eb317ed96edc32968b91fcec30153f513dd32bed9283820965106c4a314946c95f5952bf1'
         '04fe6270d9e54b974ee745261575fd710e3af252c6e2b2788a082455c6eeccfd2ea944245f5f58a9f4de418eca3058aaae8a27f90173b254aac15036c7a95c49'
         '95dbeb939077156f22b3ac66747c636b7a7d04b28bd0b759c342889fc0d48cd2ac39af074b8feb0175ec6f48f99fc37212b62768d37b092299cdda365096e908'
         '0a8d29a0031cb1ff83c3a72115810747d109856da0da6f5b9c19aa2704aa5adc8c7c58f0dbaa127d2f006372b8ec9f9574e620513bb1a6b48669772c436cde5c'
@@ -1613,7 +1645,7 @@ b2sums=('5624c5acd3f6bb4bb83a5c4b99e95a413b7f941607d3a5a6eea6747bf93e8f74c01e89b
         '6fbf21d2783a32aa12d3f8fcb3c6bdd2507cbbcb0d0ee3c4aca9b8f57a0081f25852803c6e8e66cf1d5e5a87d774e5fa7ab98871254bc2261c93b46d1b88af24'
         '2d13bde89cc80fd44bf87be4e06f2da5a2ffec94264efb17ef04d3ab2443235f7b2c5a9c1c9a8ab439bfd4d5f12448d91a2a1d9878f8e122bc78cf57e8d18243'
         '052b19b776ca42206387dc1189a3599eb0f3f17924f3576408d21b0f60568f760e98c52b7d6c252dfc21eba02e7a3d5e3035587abe9601e4a5733876121ab82d'
-        '0381b218b2be058bd9dd140b4931dc231285098a6b9f12dddf46760066429aaf28ef4cd09ec8ef58d8686a7b53c08b645083eaa2732bebafb200b32e02f694e0'
+        'ee630e1dd697ff3174a3bb84acbc8b9092f0bfe1622f58f77a7391e9b63c1f025f4d2a55229266c0af30eb83f48868912ccd05fb7addacd1d9956777b3cc2c7c'
         'c57ef0e2d57de6064359a6132ed03138e2b6e65c10699e304901cf4d37f67b25a24fd20553d1b7b99b414d75ddb1f49bbe74cfa694315671026cbdfcb5b19f3c'
         'cf71c48fc7fe12a32f4fe7dd6505df11c4a74ed20abc91ee5bb4cf3688bfd766349fc698a55efd4c2fa6eab7502ec96febf06ee27a823ab13fabd8f148cb3a27'
         'd6c56df4d1a4c4d453b883b427b1d057232ba8d711e827e18e44186085995f0682f967016754333d5e2c82fb4be2aaf980db06ef855422586fd24543de2509e9'
@@ -1704,8 +1736,8 @@ b2sums=('5624c5acd3f6bb4bb83a5c4b99e95a413b7f941607d3a5a6eea6747bf93e8f74c01e89b
         '3a5f75c872c8e4af63befa0c102884b2f1ca2181b546ee5f92aa69354deae5d43349986d440cd0cd85ee6a87f091ac6217e3270e1cb257ddffd2d475eaf0fc4a'
         '20b8b8bcccb2e93682a4e49a92214eec90b45fe91f30ce64a561746c9a3a06b601e4a73f3476f61618482791bc95ba61b6e6e1daae7d2387b5095053ad0de635'
         'e90c99d1cc57f43b0f5902c83c24e9e044f9004c1b837abfc07f34e76566dc7ef77393e9be4fd540a99045be0d2adb674deaa01fdf6583fc090d7cf1947b5a25'
-        '9b95b584d6a85f5617bee5ce989018501ac631d3abe64e8380cfe9c37bc537ffb9e4ee87324a749179ca2ec5141fd3d2e18e9f76eb1c838697a79e2a76d46997')
+        '2ea44368e11890fc00583f59d1f88db72d50364363f437ff0ecf55f6f60b5c0840c84d1e403001e0d119f82451f6d04810a4e0975de47e408c1e549bdc37c2eb')
 
 if [ "$_use_kernel_org_llvm" = "yes" ]; then
-    source+=("https://mirrors.edge.kernel.org/pub/tools/llvm/files/llvm-23.1.5-x86_64.tar.xz")
+    source+=("https://mirrors.edge.kernel.org/pub/tools/llvm/files/llvm-23.1.7-x86_64.tar.xz")
 fi

@@ -1,0 +1,76 @@
+From: Kenneth Feng <kenneth.feng@amd.com>
+Date: Thu, 10 Dec 2026 20:45:59 +0800
+Subject: [PATCH] drm/amd/pm: send EnableAudioStutterWA on smu 13.0.0/13.0.7/14.0.2/14.0.3
+Message-ID: <20261210124559.3554698-1-kenneth.feng@amd.com>
+
+audio fifo underrun workaround
+
+Closes: https://gitlab.freedesktop.org/drm/amd/-/work_items/5949
+Signed-off-by: Kenneth Feng <kenneth.feng@amd.com>
+---
+ drivers/gpu/drm/amd/pm/swsmu/inc/smu_types.h          |  3 ++-
+ drivers/gpu/drm/amd/pm/swsmu/smu14/smu_v14_0_2_ppt.c  | 23 +++++++++++++++++++++++
+ 2 files changed, 25 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/gpu/drm/amd/pm/swsmu/inc/smu_types.h b/drivers/gpu/drm/amd/pm/swsmu/inc/smu_types.h
+index 31b4ef025351..74156cdfd41d 100644
+--- a/drivers/gpu/drm/amd/pm/swsmu/inc/smu_types.h
++++ b/drivers/gpu/drm/amd/pm/swsmu/inc/smu_types.h
+@@ -304,7 +304,8 @@
+ 	__SMU_DUMMY_MAP(SetSoftMaxFclk), \
+ 	__SMU_DUMMY_MAP(SetSoftMaxGl2clk), \
+ 	__SMU_DUMMY_MAP(SetSoftMinGl2clk), \
+-	__SMU_DUMMY_MAP(GetSystemMetricsVersion),
++	__SMU_DUMMY_MAP(GetSystemMetricsVersion), \
++	__SMU_DUMMY_MAP(EnableAudioStutterWA),
+ 
+ #undef __SMU_DUMMY_MAP
+ #define __SMU_DUMMY_MAP(type)	SMU_MSG_##type
+diff --git a/drivers/gpu/drm/amd/pm/swsmu/smu14/smu_v14_0_2_ppt.c b/drivers/gpu/drm/amd/pm/swsmu/smu14/smu_v14_0_2_ppt.c
+index 6459d5b7ed9b..8dac4bd28bd9 100644
+--- a/drivers/gpu/drm/amd/pm/swsmu/smu14/smu_v14_0_2_ppt.c
++++ b/drivers/gpu/drm/amd/pm/swsmu/smu14/smu_v14_0_2_ppt.c
+@@ -150,6 +150,7 @@ static struct cmn2asic_msg_mapping smu_v14_0_2_message_map[SMU_MSG_MAX_COUNT] =
+ 			    PPSMC_MSG_SetBadMemoryPagesRetiredFlagsPerChannel,   0),
+ 	MSG_MAP(AllowIHHostInterrupt,		PPSMC_MSG_AllowIHHostInterrupt,       0),
+ 	MSG_MAP(ReenableAcDcInterrupt,		PPSMC_MSG_ReenableAcDcInterrupt,       0),
++	MSG_MAP(EnableAudioStutterWA,		PPSMC_MSG_EnableAudioStutterWA,        0),
+ };
+ 
+ static struct cmn2asic_mapping smu_v14_0_2_clk_map[SMU_CLK_COUNT] = {
+@@ -2221,6 +2222,27 @@ static int smu_v14_0_2_enable_gfx_features(struct smu_context *smu)
+ 		return -EOPNOTSUPP;
+ }
+ 
++static int smu_v14_0_2_post_init(struct smu_context *smu)
++{
++	struct amdgpu_device *adev = smu->adev;
++	int ret;
++
++	if (amdgpu_sriov_vf(adev))
++		return 0;
++
++	/*
++	 * Audio stutter may be observed when PMFW puts the memory clock
++	 * into its low power states. Ask PMFW to apply the workaround
++	 * once, right after the SMU is brought up.
++	 */
++	ret = smu_cmn_send_smc_msg_with_param(smu, SMU_MSG_EnableAudioStutterWA,
++					      1, NULL);
++	if (ret)
++		dev_err(adev->dev, "Failed to enable audio stutter workaround!\n");
++
++	return ret;
++}
++
+ static void smu_v14_0_2_init_msg_ctl(struct smu_context *smu)
+ {
+ 	struct amdgpu_device *adev = smu->adev;
+@@ -3098,6 +3120,7 @@ static const struct pptable_funcs smu_v14_0_2_ppt_funcs = {
+ 	.enable_gfx_features = smu_v14_0_2_enable_gfx_features,
+ 	.set_mp1_state = smu_v14_0_2_set_mp1_state,
+ 	.set_df_cstate = smu_v14_0_2_set_df_cstate,
++	.post_init = smu_v14_0_2_post_init,
+ #if 0
+ 	.gpo_control = smu_v14_0_gpo_control,
+ #endif

@@ -1,24 +1,24 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Jamal Hadi Salim <jhs@mojatatu.com>
-Date: Mon, 30 Nov 2026 13:38:25 -0500
-Subject: [PATCH net-next v15 4/4] net/sched: cake: hash before segmenting and reject an overlong split
+Date: Sun, 13 Dec 2026 07:00:53 -0500
+Subject: [PATCH net-next v18 4/4] net/sched: cake: resolve the flow only after the split is admitted
+Message-ID: <QDISC-BA27.v18.r0.20261213053114-4@mojatatu.com>
 
-The Fix: with CAKE_FLAG_SPLIT_GSO, cake computes the flow keys and then
-splits a GSO skb into segments it accounts individually. Key extraction
-must run on the unsegmented skb -- skb_gso_segment() can rewrite
-encapsulated headers to the inner ones -- and resolution must wait until
-admission, since it commits set-associative state a later rejection would
-leave mutated.
+The Fix: 3/4 bounds cake at enqueue, but a split can still grow the
+ancestors by the headers replicated per segment without passing their
+enqueue guard, so refuse such a split here.
 
-Split cake_hash() into a side-effect-free cake_hash_keys() and a
-cake_hash_resolve() that runs only on admission, move the split-GSO path
-ahead of the resolution, and sum the list against the ceiling before
-linking any segment.
+To make the refusal leave no state behind, segment before the flow is
+resolved: split cake_hash() into
+a side-effect-free key extraction (still on the original skb) and a
+resolution that runs only on admission.  This also stops a failed
+skb_gso_segment() from leaving the set-associative table updated for a
+packet that was dropped.
 
 A split an ancestor cannot absorb is refused, because
 qdisc_tree_reduce_backlog() would grow it without its enqueue guard
 seeing the sum.  The list is deferred to free so the tail segment's
-sock_free() never runs under the qdisc lock.
+sock_wfree() never runs under the qdisc lock.
 
 Found by our review of an earlier revision of this series, and refined by
 Sashiko's reviews of the split path.
@@ -34,56 +34,63 @@ The reconciliation's length is signed, so the segment-sum subtraction
 cannot be mistaken for growth.
 
 Conditions to recreate the bug:
-  ip tuntap add tun0 mode tun
+  # Create the device and set its tx queue before attaching the held fd:
+  # tun_attach() sizes the tx ring from tx_queue_len, so the ring takes
+  # that many frames before the qdisc sees them.  Setup needs
+  # CAP_NET_ADMIN in a user namespace of its own (unshare -Urn); the
+  # packets themselves do not.
+  ip tuntap add dev tun0 mode tun
   ip link set tun0 txqueuelen 32 up
   ip addr add 10.99.0.1/24 dev tun0
-  # hold the tun fd open without reading so the backlog persists; a stab
-  # overhead of 1048468 accounts each 92-byte packet at 1048560 bytes.
-  # 4095 queued packets are already above QDISC_MAX_BACKLOG, so the
-  # enqueue guard drops the GSO skb before the split is tried; 4094
-  # packets leave 2162655 bytes below U32_MAX, and the split reserves two
-  # copies of its growth, so only a segment sum above 1081327 reaches the
-  # check and cake drops the whole list.  A 65000-byte UDP_SEGMENT payload
-  # with a 1400-byte segment size sums to 66316 bytes and passes.  Setup
-  # needs CAP_NET_ADMIN in a user namespace of its own (unshare -Urn); the
-  # payload itself does not.
+  # Attach a held fd with TUNSETIFF(IFF_TUN | IFF_NO_PI |
+  # IFF_BACKPRESSURE) and never read it: with the ring at 32, the first 32
+  # frames fill it and the next 4093 queue in cake.
+  # The stab overhead accounts each 92-byte frame at 1048560 bytes, so:
+  #   - 4093 frames queued in cake leave 1114063 bytes below
+  #     QDISC_MAX_BACKLOG.
+  #   - The split's segment sum is 66316 bytes, so it is admitted.
+  #   - One more frame queued in cake (4094) leaves 65503, 813 short, and
+  #     the split is refused before it books anything.
+  #   - A 65000-byte UDP_SEGMENT payload at a 1400-byte segment size sums
+  #     to 66316 bytes.
   tc qdisc add dev tun0 root handle 1: stab overhead 1048468 \
       cake split-gso memlimit 512Mb
-  # Fill the queue to the window with 4094 92-byte frames (1048560
-  # accounted bytes each) and then send the split:
+  # Send 32 frames for the ring and 4093 for cake, then the split.
   python3 -c 'import socket
 s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 s.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 33554432)
-for _ in range(4094):
+for _ in range(4125):
     s.sendto(b"A" * 64, ("10.99.0.2", 9))'
-  # A 65000-byte UDP_SEGMENT datagram with a 1400-byte segment size sums
-  # to 66316 accounted bytes and is admitted; the refusal needs a segment
-  # sum above 1081327 bytes, half the 2162655 left below U32_MAX because
-  # two copies of the growth are reserved, which this example does not
-  # reach.  The clause is a defensive bound, not a proven one:
-  # the shape that can reach it is an encapsulated trusted TSO with a small
-  # inner MSS, where the initializer replicates outer and inner headers on
-  # every segment.
   python3 -c 'import socket
 s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 s.setsockopt(socket.IPPROTO_UDP, socket.UDP_SEGMENT, 1400)
 s.sendto(b"A" * 65000, ("10.99.0.2", 9))'
+  # The split books the segment sum, not the clamped qdisc_pkt_len(): the
+  # parent's `len` booking is cancelled by the reduce's `len` term, so the
+  # net growth is the 66316-byte sum.  The checks compare that sum against
+  # QDISC_MAX_BACKLOG before any state is committed.
+  #
+  # The ancestor-room half of the check is a defensive bound, not a proven
+  # one: the shape that reaches it is an encapsulated trusted TSO with a
+  # small inner MSS, where every segment replicates the outer and inner
+  # headers.
 
 Link: https://lore.kernel.org/netdev/179231933068.3135.80340792633077986@kernel.org/
 Link: https://lore.kernel.org/netdev/179269577270.3135.16072065138845192450@kernel.org/
+Suggested-by: Toke Høiland-Jørgensen <toke@toke.dk>
 Reviewed-by: Victor Nogueira <victor@mojatatu.com>
 Signed-off-by: Jamal Hadi Salim <jhs@mojatatu.com>
 
 ---
-v14 -> v15:
-- reserve two copies of the split growth in the own-counter test and in
-the ancestor-room check, because a netem duplicate books its clone twice.
+v17 -> v18 (Toke Høiland-Jørgensen):
+  - Reserve one split copy in cake, as in 3/4: the original is not booked
+    on the ancestors yet, and a duplicate reaches the same check.
 ---
- net/sched/sch_cake.c | 144 +++++++++++++++++++++++++++++++------------
- 1 file changed, 103 insertions(+), 41 deletions(-)
+ net/sched/sch_cake.c | 143 ++++++++++++++++++++++++++++++-------------
+ 1 file changed, 102 insertions(+), 41 deletions(-)
 
 diff --git a/net/sched/sch_cake.c b/net/sched/sch_cake.c
-index 25c7e20ec123..f7ac265bfa17 100644
+index 3c787007e741..16568c564487 100644
 --- a/net/sched/sch_cake.c
 +++ b/net/sched/sch_cake.c
 @@ -709,19 +709,28 @@ static u16 cake_get_flow_quantum(struct cake_tin_data *q,
@@ -214,23 +221,23 @@ index 25c7e20ec123..f7ac265bfa17 100644
  	int len = qdisc_pkt_len(skb), ret;
  	u16 flow_override, host_override;
 +	struct sk_buff *segs = NULL;
-+	struct cake_hash_keys keys;
  	struct sk_buff *ack = NULL;
++	struct cake_hash_keys keys;
  	ktime_t now = ktime_get();
  	struct cake_tin_data *b;
  	struct cake_flow *flow;
  	bool same_flow = false;
 +	int flow_mode;
 +	u64 slen = 0;
-+	u64 growth;
++	u64 reserve;
 +
 +	flow_mode = READ_ONCE(q->config->flow_mode);
  
  	/* Classify first: a terminal verdict means do not enqueue. */
  	if (cake_tcf_classify(sch, skb, &flow_override, &host_override, &ret)) {
-@@ -1790,12 +1816,53 @@ static s32 cake_enqueue(struct sk_buff *skb, struct Qdisc *sch,
- 					 QDISC_DROP_OVERLIMIT);
- 	}
+@@ -1787,12 +1813,52 @@ static s32 cake_enqueue(struct sk_buff *skb, struct Qdisc *sch,
+ 	if (unlikely(qdisc_backlog_overflow(sch, skb)))
+ 		return qdisc_drop_overlimit(skb, sch, to_free);
  
 -	/* choose flow to insert into */
 +	/* Select the tin and extract the keys before segmenting:
@@ -256,17 +263,16 @@ index 25c7e20ec123..f7ac265bfa17 100644
 +		consume_skb(skb);
 +		skb = NULL;
 +
-+		/* The split books the segment sum, not the clamped
-+		 * qdisc_pkt_len(); a duplicate books its clone twice.
++		/* The split books the segment sum; one copy, see
++		 * qdisc_ancestors_backlog_room().
 +		 */
 +		skb_list_walk_safe(segs, seg, nskb)
 +			slen += seg->len;
 +
-+		growth = slen > (u64)len ? slen - len : 0;
-+		if (unlikely(((u64)sch->qstats.backlog + 2 * slen > U32_MAX) ||
-+			     (growth &&
-+			      !qdisc_ancestors_backlog_room(sch,
-+							    2 * growth)))) {
++		reserve = slen;
++		if (unlikely((u64)sch->qstats.backlog + reserve >
++			     QDISC_MAX_BACKLOG ||
++			     !qdisc_ancestors_backlog_room(sch, reserve))) {
 +			qdisc_qstats_overlimit(sch);
 +			/* __skb_gso_segment() leaves SKB_GSO_CB over
 +			 * tc_skb_cb.drop_reason; tag every segment.
@@ -286,7 +292,7 @@ index 25c7e20ec123..f7ac265bfa17 100644
  	flow = &b->flows[idx];
  
  	/* ensure shaper state isn't stale */
-@@ -1822,14 +1889,9 @@ static s32 cake_enqueue(struct sk_buff *skb, struct Qdisc *sch,
+@@ -1819,14 +1885,9 @@ static s32 cake_enqueue(struct sk_buff *skb, struct Qdisc *sch,
  	if (unlikely(len > b->max_skblen))
  		WRITE_ONCE(b->max_skblen, len);
  
@@ -304,7 +310,7 @@ index 25c7e20ec123..f7ac265bfa17 100644
  
  		skb_list_walk_safe(segs, seg, nskb) {
  			skb_mark_not_on_list(seg);
-@@ -1843,7 +1905,6 @@ static s32 cake_enqueue(struct sk_buff *skb, struct Qdisc *sch,
+@@ -1840,7 +1901,6 @@ static s32 cake_enqueue(struct sk_buff *skb, struct Qdisc *sch,
  			qdisc_qlen_inc(sch);
  			numsegs++;
  			q->buffer_used += seg->truesize;
@@ -312,7 +318,7 @@ index 25c7e20ec123..f7ac265bfa17 100644
  			WRITE_ONCE(b->packets, b->packets + 1);
  		}
  
-@@ -1854,10 +1915,10 @@ static s32 cake_enqueue(struct sk_buff *skb, struct Qdisc *sch,
+@@ -1851,10 +1911,10 @@ static s32 cake_enqueue(struct sk_buff *skb, struct Qdisc *sch,
  		WRITE_ONCE(b->tin_backlog, b->tin_backlog + slen);
  		WRITE_ONCE(b->backlogs[idx], b->backlogs[idx] + slen);
  
@@ -326,7 +332,7 @@ index 25c7e20ec123..f7ac265bfa17 100644
  		int ack_pkt_len = 0;
  
  		cobalt_set_enqueue_time(skb, now);
-@@ -1951,7 +2012,8 @@ static s32 cake_enqueue(struct sk_buff *skb, struct Qdisc *sch,
+@@ -1948,7 +2008,8 @@ static s32 cake_enqueue(struct sk_buff *skb, struct Qdisc *sch,
  		flow->set = CAKE_SET_SPARSE;
  		WRITE_ONCE(b->sparse_flow_count, b->sparse_flow_count + 1);
  
@@ -336,7 +342,7 @@ index 25c7e20ec123..f7ac265bfa17 100644
  	} else if (flow->set == CAKE_SET_SPARSE_WAIT) {
  		/* this flow was empty, accounted as a sparse flow, but actually
  		 * in the bulk rotation.
-@@ -1960,8 +2022,8 @@ static s32 cake_enqueue(struct sk_buff *skb, struct Qdisc *sch,
+@@ -1957,8 +2018,8 @@ static s32 cake_enqueue(struct sk_buff *skb, struct Qdisc *sch,
  		WRITE_ONCE(b->sparse_flow_count, b->sparse_flow_count - 1);
  		WRITE_ONCE(b->bulk_flow_count, b->bulk_flow_count + 1);
  
@@ -347,6 +353,3 @@ index 25c7e20ec123..f7ac265bfa17 100644
  	}
  
  	if (q->buffer_used > u64_stats_read(&q->buffer_max_used)) {
--- 
-2.43.0
-

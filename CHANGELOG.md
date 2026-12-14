@@ -18,6 +18,117 @@ Two earlier artifacts are summarised at the end under
 `wannabe-7.3` preview tree. Both were removed from the working tree, and their
 full entries remain in git history.
 
+## [2026.12.11-1-sleepy-next]: 2026-12-14
+
+Base bump to `next-20261211` (tag object `aa03f4a2a384`, peeled commit
+`b9e6e52465c9`); the snapshot `Makefile` still names `7.4.0-rc6`
+(`next-20261214` was not yet published when this was built). 200 patches
+listed, 168 applied in `prepare()`, 32 documented skips.
+
+### Changed
+
+- **Base bump:** `1316` is newly absorbed upstream as `4f29c96e9f07`
+  (`drm/amdkfd: Check ownership of device pages for DMA mapping`) and joins
+  the 31 existing documented skips; all remain listed as inert no-ops. No
+  patch was removed.
+- **Rebased / ported for the 1211 base:** `0901`, `2102` (lru_cast 0.3.0
+  port) and `9214` mechanically regenerated; `2102`'s `mm/migrate.c` hook was
+  re-placed into `folio_migrate_flags()` after a fuzzy match put it in
+  `migrate_huge_page_move_mapping()`; `9216`, `9218` and `9219` ported to the
+  7.4 VM update API changes (`commit` void, `k_job_id` in params, `tlb_seq`
+  `dma_fence_chain` v4). Cumulative apply passes through `9218` and `9219`
+  with only the 32 baselined skips failing.
+- **New KFD fixes in the late lore pass (both packages):** `1360`–`1364`,
+  Praneeth Vallem's v4 KFD GPUVM ioctl argument checks (device-ID/VM
+  validation, AQL-on-doorbell/MMIO rejection, cross-GPU render-fd rejection,
+  exactly-one-memory-type); `1365`, Chris Mason's reviewed
+  `kfd_create_process()` exit-race fix (`Reviewed-by: Felix Kuehling`),
+  with the rc copy ported to v7.3 and the preview copy original.
+- **Preview-only carries in this sweep:** `1246` EnableAudioStutterWA,
+  `1356`/`1358` v3, `1359`, `1400` VRR flip tracking, `2052`–`2055` CAKE v18
+  (`2055` renamed), `2813` zswap_pools xarray IRQ-safe v3, and `2200` NAP
+  v0.7.1 ported to the 7.4-rc3 `dev->latency_req` API. `1401`, `2080`–`2084`
+  and `1402` are rc-only: this base already carries their upstream commits.
+- **Toolchain:** built with kernel.org ClangBuiltLinux **23.1.7**
+  (`llvm-23.1.7-x86_64.tar.xz`, was 23.1.5); `.BTF`/`.BTF_ids` verified in
+  the installed vmlinux.
+
+## [7.3.0-34-sleepy-rc]: 2026-12-14
+
+2026-12-14 sweep release; **418 patches, 418/418 applying on `v7.3`**.
+The same-version build was refreshed with `1402` after the extra-thorough
+work-item pass.
+
+### Added
+
+- **`1246` — EnableAudioStutterWA (SMU 14.0.2/14.0.3)** — Kenneth Feng,
+  2026-12-10 (`<20261210124559.3554698-1-kenneth.feng@amd.com>`, Closes drm/amd
+  work item `#5949`, Acked-by Alex Deucher). Sends `SMU_MSG_EnableAudioStutterWA`
+  from `post_init()` so PMFW applies its audio FIFO-underrun workaround when
+  the memory clock enters low-power states. Carried in both packages; only the
+  SMU 14 hardware hunks are kept (the SMU 13 hunks were stripped).
+- **`1359` — clear ring backup pointer on init failure** — Yinjie Yao,
+  2026-12-11. Sets `ring->ring_backup = NULL` after freeing it so a later
+  `amdgpu_ring_fini()` cannot double-free; both packages.
+- **`1400` — track completed DCN flips for VRR throttling** — Erhan Bilgili,
+  salkim `bfcb28527e` (`Fixes: 8382cd234981`). Restores `last_flip_vblank`
+  recording on both flip completion paths; both packages.
+- **`1401` — avoid per-entry long division in `__drm_lut32_to_dc_gamma()`** —
+  Alan Liu, upstream `4ad0aaf8f75e` (work item `#4358`). Bit-exact closed form
+  cuts LUT conversion time by >99%; rc only (preview base already has it).
+- **`1402` — apply the HDMI RGB range default only to HDMI signals** — Adrian
+  Betschart, upstream `6fd6e7516206` (drm-next `39f37a234641`), 7.3.y stable
+  cherry-pick `e67af5e2d908` (`Fixes: d23f735d0eac`, Closes drm/amd `#6052`;
+  confirmed by `#6134`). Adds the `signal` argument so a native-DP monitor
+  whose EDID carries an HDMI VSDB no longer gets limited RGB range; rc only
+  (preview base already has it).
+- **`2080`–`2083` — io_uring 7.3-stable fixes** — Jens Axboe's 2026-12-13
+  7.3.y series (upstream `bdaa32b0ed9d`, `9ba31d002f5f`, `493c20769696`,
+  `b24e8943f901`): bpf-ops unregister restriction, SQPOLL RCU Tasks quiescent
+  state, bundled-receive buffer-exhaustion recheck, and rsrc folio bvec fit.
+  Rc only (preview base has all four).
+- **`2084` — round NVMe physical block size down to a power of two** — Li
+  Youhong, upstream `23d20e47c809`, with the overflow guard. Rc only (preview
+  base has it).
+
+### Added (late lore pass)
+
+- **`1360`–`1364` — KFD GPUVM ioctl argument checks** — Praneeth Vallem's
+  2026-12-13 v4 series: validate every device ID and VM before map/unmap,
+  reject `AQL_QUEUE_MEM` on doorbell/MMIO-remap BOs, reject a render fd from
+  another GPU in `ACQUIRE_VM`, and require exactly one memory-type flag in
+  `ALLOC_MEMORY_OF_GPU`. Both packages.
+- **`1365` — KFD `kfd_create_process()` exit races** — Chris Mason,
+  2026-12-14 (`Reviewed-by: Felix Kuehling`): read the task mm once and take
+  the lead-thread reference under RCU with `pid_alive()`, fixing a UAF/oops
+  when the debugged process exits during `KFD_IOC_DBG_TRAP_ENABLE`. Rc copy
+  ported to v7.3; preview copy original 7.4 posting.
+
+### Changed
+
+- **Toolchain bump to Clang/LLVM 23.1.7** — kernel.org ClangBuiltLinux
+  `llvm-23.1.7-x86_64.tar.xz` (released 2026-12-01, the latest on the
+  kernel.org mirror and GitHub; was 23.1.5). Both packages use it.
+- **`2200` NAP v0.6.6 → v0.7.1** — firelzrd/nap `0a1d43d` (2026-12-10):
+  renewal-hazard predictor with online correction, promotion/prewake plans,
+  learned exit latencies, scalar/SSE2/AVX2/AVX-512 kernels, sysfs power
+  profile/tables. The rc copy is byte-identical to the author's patch; the
+  preview copy is ported to the 7.4-rc3 `dev->latency_req` API.
+- **Preview-only deltas** in this sweep (shipped in the next preview release):
+  `1356`/`1358` v2 (2026-12-10); CAKE `2052`–`2055` v18 (2026-12-13; `2054`
+  and `2055` substantively reworked, `2055` renamed); `2813` zswap_pools xarray
+  IRQ-safe v3.
+
+### Known open
+
+- Rc `1138`/`1165` lack `Date:`; `1189`/`2305`/`2312`/`2318` and preview
+  `2320` remain the baselined one-context-line-short patches (they build).
+- Sweep candidates rejected or deferred are documented in `PATCH_SOURCES.md`:
+  salkim `86b253d2cd` out-of-order VM-update count (depends on uncarried
+  `completed_bind_seq` batch stack), KFD perfcount bitmask, HIQ MQD error
+  check, sched_ext kick-loss ABA, and the 7.4-rc7 EEVDF fixes (inert under
+  `scx_cake`; the preview base already carries them).
+
 ## [2026.12.09-1-sleepy-next]: 2026-12-09
 
 Base bump to `next-20261209` (tag object `0e01c5826b37`, peeled commit

@@ -1,0 +1,83 @@
+From: "Vallem, Praneeth" <Praneeth.Vallem@amd.com>
+Date: Sun, 13 Dec 2026 17:40:08 +0000
+Subject: [PATCH v4 4/5] drm/amdkfd: reject the render fd of another GPU in ACQUIRE_VM
+Message-ID: <cfebeee20085ce52895452ecc1b3fc1f95ccf219.1797143530.git.praneeth.vallem@amd.com>
+
+kfd_process_device_init_vm() only checks that the file passed to
+AMDKFD_IOC_ACQUIRE_VM is an amdgpu DRM file, not that it belongs to the
+GPU of the process device. Any process with access to /dev/kfd and two
+GPUs can pass the render fd of GPU A with the gpu_id of GPU B: the call
+returns 0, amdgpu_vm_make_compute() runs with B's adev on A's VM, A's VM
+becomes a compute VM and B's process device keeps A's file and VM.
+Later KFD allocations and mappings on B then go to the VM of A. CRIU
+restore passes its render fds through the same function.
+
+Return -EINVAL unless the file belongs to the DRM device of the process
+device. Partition render nodes point at the DRM device of the whole
+GPU, so the render fd of any partition of the same GPU is still
+accepted, as before. Also drop the stale kernel-doc about a NULL file,
+which amdgpu_file_to_fpriv() has rejected for a long time.
+
+Fixes: 5ec7e02854b3 ("drm/amdkfd: Add ioctls for GPUVM memory management")
+Co-developed-by: Sai Ankith Averineni <SaiAnkith.Averineni@amd.com>
+Signed-off-by: Sai Ankith Averineni <SaiAnkith.Averineni@amd.com>
+Signed-off-by: Praneeth Vallem <praneeth.vallem@amd.com>
+---
+ drivers/gpu/drm/amd/amdkfd/kfd_process.c | 22 +++++++++++++++-------
+ 1 file changed, 15 insertions(+), 7 deletions(-)
+
+diff --git a/drivers/gpu/drm/amd/amdkfd/kfd_process.c b/drivers/gpu/drm/amd/amdkfd/kfd_process.c
+index a5ec822077b6..0e62593f3f47 100644
+--- a/drivers/gpu/drm/amd/amdkfd/kfd_process.c
++++ b/drivers/gpu/drm/amd/amdkfd/kfd_process.c
+@@ -1939,13 +1939,12 @@ struct kfd_process_device *kfd_create_process_device_data(struct kfd_node *dev,
+  * kfd_process_device_init_vm - Initialize a VM for a process-device
+  *
+  * @pdd: The process-device
+- * @drm_file: Optional pointer to a DRM file descriptor
++ * @drm_file: Pointer to a DRM file descriptor
+  *
+- * If @drm_file is specified, it will be used to acquire the VM from
+- * that file descriptor. If successful, the @pdd takes ownership of
+- * the file descriptor.
+- *
+- * If @drm_file is NULL, a new VM is created.
++ * @drm_file is used to acquire the VM from that file descriptor. It must
++ * be a DRM file of the GPU of @pdd (of any of its partitions), otherwise
++ * -EINVAL is returned. If successful, the @pdd takes ownership of the
++ * file descriptor.
+  *
+  * Returns 0 on success, -errno on failure.
+  */
+@@ -1953,6 +1952,7 @@ int kfd_process_device_init_vm(struct kfd_process_device *pdd,
+ 			       struct file *drm_file)
+ {
+ 	struct amdgpu_fpriv *drv_priv;
++	struct drm_file *file_priv;
+ 	struct amdgpu_vm *avm;
+ 	struct kfd_process *p;
+ 	struct dma_fence *ef;
+@@ -1970,6 +1970,14 @@ int kfd_process_device_init_vm(struct kfd_process_device *pdd,
+ 	p = pdd->process;
+ 	dev = pdd->dev;
+ 
++	/*
++	 * Reject a DRM file of another GPU. Partition render nodes point at
++	 * the DRM device of the whole GPU, so any partition of it is accepted.
++	 */
++	file_priv = drm_file->private_data;
++	if (file_priv->minor->dev != adev_to_drm(dev->adev))
++		return -EINVAL;
++
+ 	ret = amdgpu_amdkfd_gpuvm_acquire_process_vm(dev->adev, avm,
+ 						     &p->kgd_process_info,
+ 						     p->ef ? NULL : &ef);
+@@ -1981,7 +1989,7 @@ int kfd_process_device_init_vm(struct kfd_process_device *pdd,
+ 	if (!p->ef)
+ 		RCU_INIT_POINTER(p->ef, ef);
+ 
+-	pdd->drm_priv = drm_file->private_data;
++	pdd->drm_priv = file_priv;
+ 
+ 	ret = kfd_process_device_reserve_ib_mem(pdd);
+ 	if (ret)

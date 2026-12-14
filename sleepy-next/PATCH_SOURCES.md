@@ -15,11 +15,11 @@ moved, so the full ledger is not duplicated here.
 
 | | |
 |---|---|
-| Snapshot | `next-20261208`, commit `9506959bd8b3` (tag object `acdfbd9e79e3`) |
-| Source | `https://git.kernel.org/pub/scm/linux/kernel/git/next/linux-next.git/snapshot/next-20261208.tar.gz` |
+| Snapshot | `next-20261211`, commit `b9e6e52465c9` (tag object `aa03f4a2a384`) |
+| Source | `https://git.kernel.org/pub/scm/linux/kernel/git/next/linux-next.git/snapshot/next-20261211.tar.gz` |
 | Snapshot tree `Makefile` | `7.4.0-rc6` — the base release, **deliberately not used in the release name** |
-| Kernel release | `2026.12.08-1-sleepy-next` |
-| Package | `linux-sleepy-next-2026.12.08-1` |
+| Kernel release | `2026.12.11-1-sleepy-next` |
+| Package | `linux-sleepy-next-2026.12.11-1` |
 
 ### Versioning: the snapshot date, not the base rc
 
@@ -3165,3 +3165,129 @@ the series does not carry.
   7.0.1 patches — off-target; BORE is disabled here.
 - **Phoronix:** 7.5 GFX13/DCN6 enablement and the APU-sysfs attribute, plus
   the Dec 5 last AMD 7.5 feature pull. Nothing target-specific.
+
+
+## Sweep 2026-12-14 — preview deltas
+
+Full sweep findings are in `sleepy-rc/PATCH_SOURCES.md` under *Sweep
+2026-12-14*. Preview-specific changes:
+
+- **`1246` EnableAudioStutterWA** (preview copy): same target-hardware hunks
+  as rc; the `smu_types.h` hunk keeps the 7.4 context (`SetNpmLimit` /
+  `PrepareNodeForUnload` present), unlike the rc's v7.3-context hunk. Applies
+  cleanly to the preview series.
+- **`1356`/`1358` v3** (both updated): Matt Turner's 2026-12-14 v3 series,
+  `<20261214-amdgpu-devcoredump-fixes-v3-1-27bdb51dc5af@gmail.com>` and
+  `-2-`. `1356` v3 reads VRAM through the BO's own device, kmaps only GTT or
+  system-memory BOs with allocated pages, skips GDS/GWS/OA/doorbell/MMIO
+  placements, and drops the `memcpy_fromio()` path after Sashiko review;
+  `1358` v3 points `Fixes:` at `f7fb9d677faf` and keeps the direct MES unmap
+  in `gfx_v11_0_cp_resume()` (`amdgpu_user_queue=2`). `1357` (v1 2/3) was
+  dropped by the author in v2 saying Alex Deucher applied it, but a fresh
+  check of the `next-20261211` base and `origin/amd-staging-drm-next` shows
+  `amdgpu_jpeg_reg_dump_fini()`/`vcn_v1_0_sw_fini()` still lack the NULL
+  stores; it applies cleanly and is retained (user approved drops, but there
+  is nothing to drop it for yet). v3 is Acked-by Pierre-Eric Pelloux-Prayer.
+- **`2052`–`2055` CAKE v18** (preview only): Jamal Hadi Salim's 2026-12-13
+  v18 series, cover `<5235ffc3...>` / `a13d023c...`. `2052` and `2053` are
+  content-identical to v15. `2054` is reworked around `QDISC_MAX_BACKLOG`,
+  `qdisc_ancestors_backlog_room()` and per-qdisc `reconcile_backlog()` (adds
+  guards across 31 qdisc files); `2055`'s subject changes to "resolve the
+  flow only after the split is admitted" (file renamed) and now refuses
+  ancestor-overflowing splits with side-effect-free hash key extraction.
+  Sequential apply passes on the `next-20261211` base; `2055` depends on `2054`.
+- **`1400` VRR flip completion tracking** (both): salkim `bfcb28527e`, same
+  file in both packages; see rc ledger.
+- **`2813` zswap_pools xarray lock IRQ-safe** (preview only): Masaharu
+  Noguchi `<nogunix@gmail.com>`, `[PATCH v3] mm/zswap: make zswap_pools
+  xarray lock IRQ-safe`, `<20261213-zswap-pools-xa-irq-v3-1-ae34b0074e4f@gmail.com>`,
+  2026-12-13. Converts `zswap_pools` from `XA_FLAGS_LOCK_BH` /
+  `xa_alloc_bh()` / `xa_erase_bh()` to `XA_FLAGS_LOCK_IRQ` /
+  `xa_alloc_irq()` / `xa_lock_irqsave()` + `__xa_erase()`, because
+  `__zswap_pool_empty()` can run from `percpu_ref_put()` with hard IRQs
+  disabled via `zswap_invalidate()` under `swap_cluster_info::lock`
+  (syzbot `8c0d16449ca24f4c9d82`; Fixes `2732acda82c9`). The 7.4 preview
+  base converts zswap pools to an xarray; the 7.3 rc base still uses the
+  list-based pool code, so this is preview-only. Applies cleanly to the
+  preview series.
+- **`2200` NAP v0.7.1** (both; preview file ported): see rc ledger. Preview
+  file named `2200-6.12.74-nap-v0.7.1.patch`, with the v7.4-rc3
+  `dev->latency_req` port.
+- **LUT `1401` and io_uring `2080`–`2083`** are rc-only: the preview base
+  already contains the upstream commits (`4ad0aaf8f75e`,
+  `bdaa32b0ed9d`, `9ba31d002f5f`, `493c20769696`, `b24e8943f901`).
+
+
+- **`1359` ring backup pointer:** same file in both packages; see rc
+  ledger. `2084` NVMe physical block size is rc-only (preview base has
+  `23d20e47c809`).
+
+## Bump 2026-12-14 — `next-20261211`; preview series rebased; Clang 23.1.7
+
+`next-20261211` (tag object `aa03f4a2a38462d1f5efdf1b47f7b68b70388459`,
+peeled commit `b9e6e52465c9671bf006314041a9f8fd5277f9b1`) is the latest
+published linux-next snapshot as of 2026-12-14 (`next-20261214` was not yet
+published); `_srctag` moves from `next-20261209`, `pkgrel` resets to 1, and the
+release is **2026.12.11-1** (the snapshot `Makefile` still names `7.4.0-rc6`).
+The build switches to the current kernel.org ClangBuiltLinux toolchain
+**23.1.7** (`llvm-23.1.7-x86_64.tar.xz`; was 23.1.5).
+
+### Series state
+
+**200 listed / 168 applied.** The 32 dry-run failures are all documented skips
+and are baselined in `known-issues.json`: the 31 prior entries plus `1316`,
+newly absorbed by upstream `4f29c96e9f07` (`drm/amdkfd: Check ownership of
+device pages for DMA mapping`, present in the 1210/1211 snapshot). No patch was
+dropped from `source=()`; skipped patches stay listed as inert no-ops.
+
+### Rebased / ported
+
+- **`0901`, `9214`:** mechanically regenerated against the 1211 context (same
+  changed-line sets; 9214 preserves the selftest new-file mode).
+- **`2102` (lru_cast v0.3.0):** re-ported to the 1211 context preserving all 58
+  new-file modes. The first fuzzy rebase placed the `mm/migrate.c` hook inside
+  `migrate_huge_page_move_mapping()` (build error: undeclared `newfolio`); it
+  was moved back into `folio_migrate_flags()` after `int cpupid;`, and the
+  resulting tree matches the original patch applied at `-F2` plus that
+  corrected hunk.
+- **`9216`, `9218`, `9219`:** manually ported to the 7.4 VM update API changes
+  in this base (`0b6048d` commit returns void, `1dbcc74` `k_job_id` in params,
+  `512bf5c` `tlb_seq` `dma_fence_chain` v4). `9216` splits
+  `amdgpu_vm_sdma_submit()` from the void `amdgpu_vm_sdma_commit()` and uses
+  `amdgpu_vm_sdma_alloc_job()` without a job-id arg; `9218` makes commit
+  unconditional on the error paths and propagates `amdgpu_vm_pte_update_flags()`
+  failures; `9219` factors `amdgpu_vm_update_batch`/begin/pages/end around the
+  new void commit and chain type. Cumulative apply passes through both `9218`
+  and `9219` (fresh `next-20261211` worktree check: only the 32 documented
+  failures remain).
+
+### Preview-only patch updates in this sweep
+
+- `1246` EnableAudioStutterWA (7.4 `smu_types.h` context), `1356`/`1358` v3,
+  `1359`, `1360`–`1365` KFD ioctl validation/exit-race patches (`1365` is the
+  original 7.4 posting; the rc copy is ported to v7.3), `1400` VRR flip tracking, `2052`–`2055` CAKE v18 (`2055` renamed),
+  `2813` zswap_pools xarray IRQ-safe v3, `2200` NAP v0.7.1 (ported to
+  `dev->latency_req`). `1401`, `2080`–`2084` and `1402` are rc-only because
+  this base already carries their upstream commits.
+
+### Verification
+
+`.BTF`/`.BTF_ids` verified in the installed `2026.12.11-1-sleepy-next`
+vmlinux; built with ClangBuiltLinux clang/LLD 23.1.7. `next-20261214` remains
+unpublished at release time; the next bump should recheck its delta.
+
+### Late lore pass — KFD `1360`–`1365`, devcoredump v3
+
+The post-morning amd-gfx pass (2026-12-14 14:00–17:00 UTC) found Matt
+Turner's v3 devcoredump/reset series (adopted for `1356`/`1358`), Praneeth
+Vallem's v4 KFD ioctl argument-check series (adopted as `1360`–`1364`), and
+Chris Mason's reviewed `kfd_create_process()` exit-race fix (adopted as
+`1365`; preview uses the original 7.4 posting, rc the v7.3 port). New
+postings rejected/deferred in the same pass: HPD-pulse debounce series
+(Sashiko High/Medium issues; monitor-specific quirk), KFD eviction-fence v2
+(Sashiko 11 findings, four Critical), KFD doorbell-control-bit restore
+(GFX9/10/11 only), UCLK S3/min-UCLK (Navi 21/DCN 3), UserQ status-query UAPI
+(new feature, watch), NVE v6 (future hardware), and SDMA v2 (1094 already
+carries patch 5; patch 1 is no-op hardening). Both packages' cumulative apply
+is re-run after these additions; expected failures remain the 32 documented
+skips.

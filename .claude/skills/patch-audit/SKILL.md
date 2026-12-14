@@ -72,7 +72,8 @@ GitLab REST/GraphQL access (never scrape `lore.kernel.org` web UI), see
    | `10xx` | GPU core (GFX12, GMC, SDMA, PSP, TTM, TLB) |
    | `11xx` | AMD Display (DCN4/DCN401, FRL, colorops) |
    | `12xx` | AMD Power Management (amd-pstate, CPPC) |
-   | `13xx` | GPU core follow-ups (KFD SMI/VM, CS validation; opened 2026-10-21 when `10xx` filled) |
+   | `13xx` | GPU core follow-ups (KFD SMI/VM/ioctl validation, CS validation; opened 2026-10-21 when `10xx` filled) |
+   | `14xx` | AMD display follow-ups (VRR flip tracking, color LUT, HDMI RGB range; opened 2026-12-14 when `11xx` filled) |
    | `20xx` | Block / I/O / net (bfq, mq-deadline, zram, io_uring, r8169) |
    | `21xx` | Memory management (zstd, `lru_cast` / CAST, MGLRU, gup batching, zswap) |
    | `22xx` | CPU idle (NAP governor) |
