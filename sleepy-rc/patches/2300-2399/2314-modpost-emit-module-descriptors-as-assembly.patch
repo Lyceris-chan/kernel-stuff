@@ -1,60 +1,8 @@
-From 1075196ae0dd752983293e64089ed30ea29df2d3 Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: "Lorenzo Stoakes (ARM)" <ljs@kernel.org>
-Date: Thu, 17 Sep 2026 17:06:23 +0100
-Subject: [PATCH v3 13/20] modpost: emit module descriptors as assembly
-Precedence: bulk
-X-Mailing-List: rust-for-linux@vger.kernel.org
-List-Id: <rust-for-linux.vger.kernel.org>
-List-Subscribe: <mailto:rust-for-linux+subscribe@vger.kernel.org>
-List-Unsubscribe: <mailto:rust-for-linux+unsubscribe@vger.kernel.org>
-MIME-Version: 1.0
-Content-Type: text/plain; charset="utf-8"
-Content-Transfer-Encoding: 7bit
-Message-Id: <20260917-build-speedup-v3-13-9ecf4163ff36@kernel.org>
-References: <20260917-build-speedup-v3-0-9ecf4163ff36@kernel.org>
-In-Reply-To: <20260917-build-speedup-v3-0-9ecf4163ff36@kernel.org>
-To: Linus Torvalds <torvalds@linux-foundation.org>, 
- Nathan Chancellor <nathan@kernel.org>, Nicolas Schier <nsc@kernel.org>, 
- Nick Desaulniers <ndesaulniers@google.com>, 
- Bill Wendling <morbo@google.com>, Justin Stitt <justinstitt@google.com>, 
- Masahiro Yamada <masahiroy@kernel.org>, Alexey Gladkov <legion@kernel.org>, 
- Thomas Gleixner <tglx@kernel.org>, Ingo Molnar <mingo@redhat.com>, 
- Borislav Petkov <bp@alien8.de>, Dave Hansen <dave.hansen@linux.intel.com>, 
- x86@kernel.org, "H. Peter Anvin" <hpa@zytor.com>, 
- Paul Walmsley <pjw@kernel.org>, Palmer Dabbelt <palmer@dabbelt.com>, 
- Albert Ou <aou@eecs.berkeley.edu>, Alexandre Ghiti <alex@ghiti.fr>, 
- Arnd Bergmann <arnd@arndb.de>, Catalin Marinas <catalin.marinas@arm.com>, 
- Will Deacon <will@kernel.org>, Mark Rutland <mark.rutland@arm.com>, 
- Ard Biesheuvel <ardb@kernel.org>, 
- Ilias Apalodimas <ilias.apalodimas@linaro.org>, 
- Josh Poimboeuf <jpoimboe@kernel.org>, Peter Zijlstra <peterz@infradead.org>, 
- Miguel Ojeda <ojeda@kernel.org>, Boqun Feng <boqun@kernel.org>, 
- Gary Guo <gary@garyguo.net>, 
- =?utf-8?q?Bj=C3=B6rn_Roy_Baron?= <bjorn3_gh@protonmail.com>, 
- Benno Lossin <lossin@kernel.org>, Andreas Hindborg <a.hindborg@kernel.org>, 
- Alice Ryhl <aliceryhl@google.com>, Trevor Gross <tmgross@umich.edu>, 
- Danilo Krummrich <dakr@kernel.org>, 
- Daniel Almeida <daniel.almeida@collabora.com>, 
- Tamir Duberstein <tamird@kernel.org>, 
- Alexandre Courbot <acourbot@nvidia.com>, 
- =?utf-8?q?Onur_=C3=96zkan?= <work@onurozkan.dev>, 
- Jonathan Corbet <corbet@lwn.net>, Randy Dunlap <rdunlap@infradead.org>, 
- Kees Cook <kees@kernel.org>, "Gustavo A. R. Silva" <gustavoars@kernel.org>
-Cc: linux-kbuild@vger.kernel.org, linux-kernel@vger.kernel.org, 
- llvm@lists.linux.dev, linux-riscv@lists.infradead.org, 
- linux-arch@vger.kernel.org, linux-arm-kernel@lists.infradead.org, 
- linux-efi@vger.kernel.org, rust-for-linux@vger.kernel.org, 
- linux-doc@vger.kernel.org, Jens Axboe <axboe@kernel.dk>, 
- linux-hardening@vger.kernel.org, "Lorenzo Stoakes (ARM)" <ljs@kernel.org>
-X-Mailer: b4 0.14.3
-X-Developer-Signature: v=1; a=openpgp-sha256; l=31411; i=ljs@kernel.org;
- h=from:subject:message-id; bh=mM6qrJi+cVkwndMp39wmsQKIMKkp0nPsvqIbvM/OFuU=;
- b=kA0DAAoWz53NioHifxQByyZiAGqsD/+hboRSGJVdXNMvOqRWyZ1TCV+BInb2x0g+HmTfcY8Vq
- Yh1BAAWCgAdFiEE5/QXv1IUVp6J0E9Gz53NioHifxQFAmqsD/8ACgkQz53NioHifxS70wD9EIHG
- TqRZw5IJTLKOHpUvX8Lk1IiJc5BbQ8CuonXjv80BAJj+udpw2ulmUHc6qxsmxN74GbIew4kzVRw
- lFKxBuSkK
-X-Developer-Key: i=ljs@kernel.org; a=openpgp;
- fpr=E7F417BF5214569E89D04F46CF9DCD8A81E27F14
+Date: Mon, 14 Dec 2026 14:43:54 +0000
+Subject: [PATCH v8 4/7] modpost: emit module descriptors as assembly
+Message-ID: <20261214-build-speedup-v8-4-166975741d62@kernel.org>
 
 modpost generates a descriptor for every module in the form of a
 <module>.mod.c file with .modinfo strings, the __this_module descriptor,
@@ -110,6 +58,14 @@ an assembly file and the loader never reads.
 
 None of these have any impact on the build, however.
 
+The assembly carries no debug information, so in order to keep describing
+__this_module in each module's debug information, define it weakly in
+module-common.c too, in a section which the module link discards.
+
+Nothing initialises struct module::arch from C any more, so
+MODULE_ARCH_INIT is removed from include/linux/module.h and from m68k, the
+only architecture that defined it.
+
 x86_64 kernels built with gcc and clang, with CONFIG_MODVERSIONS,
 CONFIG_EXTENDED_MODVERSIONS and CONFIG_MODULE_SRCVERSION_ALL, were booted,
 every module and an external one loaded and unloaded, and the srcversions
@@ -140,26 +96,32 @@ Whole build, 128-thread Threadripper 9980X, best of N runs:
   x86 allmodconfig, clean, gcc            342.6s   306.6s    -36.0s (-11%)
   x86 allmodconfig, clean, clang          340.1s   290.2s    -49.8s (-15%)
 
-Assisted-by: LLM
+Reviewed-by: Nathan Chancellor <nathan@kernel.org>
+Reviewed-by: Petr Pavlu <petr.pavlu@suse.com>
+Acked-by: Geert Uytterhoeven <geert@linux-m68k.org> # m68k
 Signed-off-by: Lorenzo Stoakes (ARM) <ljs@kernel.org>
 ---
- .gitignore                   |   1 +
- Makefile                     |   4 +-
- include/linux/vermagic.h     |   2 +-
- scripts/Makefile.modfinal    |  10 +-
- scripts/Makefile.modpost     |   2 +-
- scripts/mod/.gitignore       |   1 +
- scripts/mod/Makefile         |   8 +
- scripts/mod/modpost.c        | 637 ++++++++++++++++++++++++++++++++-----------
- scripts/mod/module-offsets.c |  35 +++
- scripts/tags.sh              |   5 +-
- 10 files changed, 530 insertions(+), 175 deletions(-)
+ .gitignore                                 |   1 +
+ Makefile                                   |   4 +-
+ arch/m68k/include/asm/module.h             |   6 -
+ include/linux/module.h                     |   3 -
+ include/linux/vermagic.h                   |   2 +-
+ scripts/Makefile.modfinal                  |  10 +-
+ scripts/Makefile.modpost                   |   2 +-
+ scripts/mod/.gitignore                     |   1 +
+ scripts/mod/Makefile                       |   8 +
+ scripts/mod/modpost.c                      | 599 +++++++++++++++++++++--------
+ scripts/mod/module-offsets.c               |  32 ++
+ scripts/module-common.c                    |   3 +
+ scripts/tags.sh                            |   5 +-
+ tools/power/cpupower/debug/kernel/Makefile |   2 +-
+ 14 files changed, 493 insertions(+), 185 deletions(-)
 
 diff --git a/.gitignore b/.gitignore
-index 9875120ea7bd..00fc262b894b 100644
+index f3efefe2db77..e54400fb781d 100644
 --- a/.gitignore
 +++ b/.gitignore
-@@ -38,6 +38,7 @@
+@@ -39,6 +39,7 @@
  *.lzo
  *.mod
  *.mod.c
@@ -168,10 +130,10 @@ index 9875120ea7bd..00fc262b894b 100644
  *.o.*
  *.patch
 diff --git a/Makefile b/Makefile
-index 68df3446d111..8263fc8a86b3 100644
+index 809ae80d5d70..b41f613e42e4 100644
 --- a/Makefile
 +++ b/Makefile
-@@ -1422,8 +1422,8 @@ archprepare: outputmakefile archheaders archscripts scripts include/config/kerne
+@@ -1413,8 +1413,8 @@ archprepare: outputmakefile archheaders archscripts scripts include/config/kerne
  	include/generated/rustc_cfg remove-stale-files
  
  prepare0: archprepare
@@ -181,7 +143,7 @@ index 68df3446d111..8263fc8a86b3 100644
  
  # All the preparing..
  prepare: prepare0
-@@ -2245,7 +2245,7 @@ clean: $(clean-dirs)
+@@ -2259,7 +2259,7 @@ clean: $(clean-dirs)
  		-o -name '*.dt.yaml' -o -name 'dtbs-list' \
  		-o -name '*.dwo' -o -name '*.lst' \
  		-o -name '*.su' -o -name '*.mod' \
@@ -190,6 +152,37 @@ index 68df3446d111..8263fc8a86b3 100644
  		-o -name '*.lex.c' -o -name '*.tab.[ch]' \
  		-o -name '*.asn1.[ch]' \
  		-o -name '*.symtypes' -o -name 'modules.order' \
+diff --git a/arch/m68k/include/asm/module.h b/arch/m68k/include/asm/module.h
+index 36cb06cc03e6..e3af97a4322c 100644
+--- a/arch/m68k/include/asm/module.h
++++ b/arch/m68k/include/asm/module.h
+@@ -20,12 +20,6 @@ struct mod_arch_specific {
+ 
+ #ifdef CONFIG_MMU
+ 
+-#define MODULE_ARCH_INIT {				\
+-	.fixup_start		= __start_fixup,	\
+-	.fixup_end		= __stop_fixup,		\
+-}
+-
+-
+ #define m68k_fixup(type, addr)			\
+ 	"	.section \".m68k_fixup\",\"aw\"\n"	\
+ 	"	.long " #type "," #addr "\n"	\
+diff --git a/include/linux/module.h b/include/linux/module.h
+index 76f4f3596477..068dfc8f156c 100644
+--- a/include/linux/module.h
++++ b/include/linux/module.h
+@@ -582,9 +582,6 @@ struct module {
+ 	struct _ddebug_info dyndbg_info;
+ #endif
+ } ____cacheline_aligned __randomize_layout;
+-#ifndef MODULE_ARCH_INIT
+-#define MODULE_ARCH_INIT {}
+-#endif
+ 
+ #ifdef CONFIG_MODULES
+ 
 diff --git a/include/linux/vermagic.h b/include/linux/vermagic.h
 index 335c360d4f9b..09f05d02664c 100644
 --- a/include/linux/vermagic.h
@@ -273,7 +266,7 @@ index c729bc936bae..fbd5099e0441 100644
  quiet_cmd_elfconfig = MKELF   $@
        cmd_elfconfig = $(obj)/mk_elfconfig < $< > $@
 diff --git a/scripts/mod/modpost.c b/scripts/mod/modpost.c
-index 0fd43c8a89ea..b4550b545330 100644
+index d2a8388a6c1b..d01db8928517 100644
 --- a/scripts/mod/modpost.c
 +++ b/scripts/mod/modpost.c
 @@ -26,6 +26,7 @@
@@ -284,7 +277,7 @@ index 0fd43c8a89ea..b4550b545330 100644
  #include "../../include/linux/license.h"
  
  #define MODULE_NS_PREFIX "module:"
-@@ -1920,39 +1921,6 @@ static void check_modname_len(struct module *mod)
+@@ -1939,39 +1940,6 @@ static void check_modname_len(struct module *mod)
  		mod_error(mod, "module name is too long\n");
  }
  
@@ -324,7 +317,7 @@ index 0fd43c8a89ea..b4550b545330 100644
  static void add_exported_symbols(struct buffer *buf, struct module *mod)
  {
  	struct symbol *sym;
-@@ -1990,123 +1958,6 @@ static void add_exported_symbols(struct buffer *buf, struct module *mod)
+@@ -2009,123 +1977,6 @@ static void add_exported_symbols(struct buffer *buf, struct module *mod)
  	}
  }
  
@@ -448,7 +441,7 @@ index 0fd43c8a89ea..b4550b545330 100644
  static void write_buf(struct buffer *b, const char *fname)
  {
  	FILE *file;
-@@ -2191,30 +2042,483 @@ static void write_vmlinux_export_c_file(struct module *mod)
+@@ -2210,30 +2061,445 @@ static void write_vmlinux_export_c_file(struct module *mod)
  	free(buf.p);
  }
  
@@ -474,30 +467,13 @@ index 0fd43c8a89ea..b4550b545330 100644
 +#define KSYM_ALIGN		8
 +#endif
 +
-+/* Append the body of an assembler string literal, escaped as needed. */
-+static void buf_escaped(struct buffer *buf, const char *str)
-+{
-+	unsigned char chr;
-+
-+	while ((chr = *str++)) {
-+		if (chr == '"' || chr == '\\')
-+			buf_printf(buf, "\\%c", chr);
-+		else if (isprint(chr))
-+			buf_printf(buf, "%c", chr);
-+		else
-+			buf_printf(buf, "\\%03o", chr);
-+	}
-+}
-+
-+static void buf_asciz(struct buffer *buf, const char *str)
++static bool needs_escape(unsigned char chr)
  {
 -	struct buffer buf = { };
 -	struct module_alias *alias, *next;
 -	char fname[PATH_MAX];
 -	int ret;
-+	buf_printf(buf, "\t.asciz \"");
-+	buf_escaped(buf, str);
-+	buf_printf(buf, "\"\n");
++	return chr == '"' || chr == '\\' || !isprint(chr);
 +}
  
 -	add_header(&buf, mod);
@@ -505,6 +481,39 @@ index 0fd43c8a89ea..b4550b545330 100644
 -	add_versions(&buf, mod);
 -	add_extended_versions(&buf, mod);
 -	add_depends(&buf, mod);
++/*
++ * Append the body of an assembler string literal, escaped as needed, writing
++ * each run of plain characters in one go.
++ */
++static void buf_escaped(struct buffer *buf, const char *str)
++{
++	const char *run = str;
+ 
+-	buf_printf(&buf, "\n");
++	for (; *str; str++) {
++		const unsigned char chr = *str;
++
++		if (!needs_escape(chr))
++			continue;
++
++		buf_write(buf, run, str - run);
++		if (chr == '"' || chr == '\\')
++			buf_printf(buf, "\\%c", chr);
++		else
++			buf_printf(buf, "\\%03o", chr);
++		run = str + 1;
++	}
++
++	buf_write(buf, run, str - run);
++}
++
++static void buf_asciz(struct buffer *buf, const char *str)
++{
++	buf_printf(buf, "\t.asciz \"");
++	buf_escaped(buf, str);
++	buf_printf(buf, "\"\n");
++}
++
 +/* The equivalent of MODULE_INFO(tag, info). */
 +static void add_asm_modinfo(struct buffer *buf, const char *tag,
 +			    const char *info)
@@ -514,8 +523,7 @@ index 0fd43c8a89ea..b4550b545330 100644
 +	buf_escaped(buf, info);
 +	buf_printf(buf, "\"\n");
 +}
- 
--	buf_printf(&buf, "\n");
++
 +/* See __KSYM_REF() in include/linux/export-internal.h. */
 +static void add_asm_ksym_ref(struct buffer *buf, const char *prefix,
 +			     const char *sym)
@@ -527,32 +535,17 @@ index 0fd43c8a89ea..b4550b545330 100644
 +#endif
 +}
 +
-+/* The name and namespace strings a ksymtab entry refers to. */
-+static void add_asm_kstrtab(struct buffer *buf, const struct symbol *sym)
-+{
-+	buf_printf(buf, "\t.section \"__ksymtab_strings\",\"aMS\",%%progbits,1\n");
-+	buf_printf(buf, "__kstrtab_%s:\n", sym->name);
-+	buf_asciz(buf, sym->name);
-+	buf_printf(buf, "__kstrtabns_%s:\n", sym->name);
-+	buf_asciz(buf, sym->namespace);
-+	buf_printf(buf, "\t.previous\n");
-+}
-+
-+/* The equivalent of SYMBOL_FLAGS(). */
-+static void add_asm_kflagstab(struct buffer *buf, const struct symbol *sym)
-+{
-+	buf_printf(buf, "\t.section \"___kflagstab+%s\", \"a\"\n", sym->name);
-+	buf_printf(buf, "__flags_%s:\n", sym->name);
-+	buf_printf(buf, "\t.byte 0x%02x\n", get_symbol_flags(sym));
-+	buf_printf(buf, "\t.previous\n");
-+}
-+
-+/* The equivalent of KSYMTAB_FUNC()/KSYMTAB_DATA(). */
++/* The equivalent of KSYMTAB_FUNC()/KSYMTAB_DATA() and SYMBOL_FLAGS(). */
 +static void add_asm_ksymtab(struct buffer *buf, const struct symbol *sym)
 +{
 +	const char *name = sym->name;
 +
-+	add_asm_kstrtab(buf, sym);
++	/* The name and namespace strings the entry refers to. */
++	buf_printf(buf, "\t.section \"__ksymtab_strings\",\"aMS\",%%progbits,1\n");
++	buf_printf(buf, "__kstrtab_%s:\n", name);
++	buf_asciz(buf, name);
++	buf_printf(buf, "__kstrtabns_%s:\n", name);
++	buf_asciz(buf, sym->namespace);
 +
 +	buf_printf(buf, "\t.section \"___ksymtab+%s\", \"a\"\n", name);
 +	buf_printf(buf, "\t.balign %d\n", KSYM_ALIGN);
@@ -560,9 +553,10 @@ index 0fd43c8a89ea..b4550b545330 100644
 +	add_asm_ksym_ref(buf, sym->is_func ? MOD_FUNC_PREFIX : "", name);
 +	add_asm_ksym_ref(buf, "__kstrtab_", name);
 +	add_asm_ksym_ref(buf, "__kstrtabns_", name);
-+	buf_printf(buf, "\t.previous\n");
 +
-+	add_asm_kflagstab(buf, sym);
++	buf_printf(buf, "\t.section \"___kflagstab+%s\", \"a\"\n", name);
++	buf_printf(buf, "__flags_%s:\n", name);
++	buf_printf(buf, "\t.byte 0x%02x\n", get_symbol_flags(sym));
 +}
 +
 +/* The equivalent of SYMBOL_CRC(). */
@@ -572,21 +566,20 @@ index 0fd43c8a89ea..b4550b545330 100644
 +	buf_printf(buf, "\t.balign 4\n");
 +	buf_printf(buf, "__crc_%s:\n", sym->name);
 +	buf_printf(buf, "\t.long 0x%08x\n", sym->crc);
-+	buf_printf(buf, "\t.previous\n");
 +}
 +
-+static bool export_is_kept(const struct symbol *sym)
-+{
-+	return !trim_unused_exports || sym->used;
-+}
-+
-+/* Record the CRCs of the exported symbols. */
-+static void add_asm_crcs(struct buffer *buf, struct module *mod)
++/* The exported symbols and, with modversions, their CRCs. */
++static void add_asm_exported_symbols(struct buffer *buf, struct module *mod)
 +{
 +	struct symbol *sym;
 +
 +	list_for_each_entry(sym, &mod->exported_symbols, list) {
-+		if (!export_is_kept(sym))
++		if (trim_unused_exports && !sym->used)
++			continue;
++
++		add_asm_ksymtab(buf, sym);
++
++		if (!modversions)
 +			continue;
 +
 +		if (!sym->crc_valid)
@@ -595,19 +588,6 @@ index 0fd43c8a89ea..b4550b545330 100644
 +				 sym->name, sym->name);
 +		add_asm_crc(buf, sym);
 +	}
-+}
-+
-+static void add_asm_exported_symbols(struct buffer *buf, struct module *mod)
-+{
-+	struct symbol *sym;
-+
-+	list_for_each_entry(sym, &mod->exported_symbols, list) {
-+		if (export_is_kept(sym))
-+			add_asm_ksymtab(buf, sym);
-+	}
-+
-+	if (modversions)
-+		add_asm_crcs(buf, mod);
 +}
 +
 +/* Zero fill up to the offset. */
@@ -690,16 +670,15 @@ index 0fd43c8a89ea..b4550b545330 100644
 + * The equivalent of:
 + *
 + *	__visible struct module __this_module __section(".gnu.linkonce.this_module")
-+ *		= { .name = KBUILD_MODNAME, .init = init_module, .exit = cleanup_module,
-+ *		    .arch = MODULE_ARCH_INIT };
++ *		= { .name = KBUILD_MODNAME, .init = init_module, .exit = cleanup_module };
 + *
-+ * Everything not listed is zero, MODULE_ARCH_INIT included, except on m68k.
++ * Everything not listed is zero, except the m68k fixup bounds in .arch.
 + */
 +static void add_asm_this_module(struct buffer *buf, const struct module *mod,
 +				const char *modname)
 +{
 +	struct this_module_field fields[THIS_MODULE_MAX_FIELDS];
-+	const unsigned int nr_fields = get_this_module_fields(mod, modname, fields);
++	unsigned int nr_fields = get_this_module_fields(mod, modname, fields);
 +	unsigned int pos = 0, i;
 +
 +	buf_printf(buf, "\n\t.section .gnu.linkonce.this_module,\"aw\",%%progbits\n");
@@ -719,16 +698,18 @@ index 0fd43c8a89ea..b4550b545330 100644
 +
 +/*
 + * An unresolved symbol without a module is not versioned; one without a CRC
-+ * cannot be, so warn about it.
++ * cannot be, so warn about it unless the caller already has.
 + */
-+static bool skip_unversioned(struct module *mod, const struct symbol *sym)
++static bool skip_unversioned(struct module *mod, const struct symbol *sym,
++			     bool silent)
 +{
 +	if (!sym->module)
 +		return true;
 +	if (sym->crc_valid)
 +		return false;
 +
-+	mod_warn(mod, "symbol '%s' has no CRC!\n", sym->name);
++	if (!silent)
++		mod_warn(mod, "symbol '%s' has no CRC!\n", sym->name);
 +	return true;
 +}
 +
@@ -759,7 +740,7 @@ index 0fd43c8a89ea..b4550b545330 100644
 +	buf_printf(buf, "\n\t.section __versions,\"a\",%%progbits\n");
 +	buf_printf(buf, "\t.balign %d\n", MOD_ALIGNOF_struct_modversion_info);
 +	list_for_each_entry(sym, &mod->unresolved_symbols, list) {
-+		if (skip_unversioned(mod, sym))
++		if (skip_unversioned(mod, sym, false))
 +			continue;
 +
 +		if (strlen(sym->name) >= MOD_NAME_LEN) {
@@ -775,39 +756,6 @@ index 0fd43c8a89ea..b4550b545330 100644
 +	}
 +}
 +
-+static void add_asm_version_ext_crcs(struct buffer *buf, struct module *mod)
-+{
-+	struct symbol *sym;
-+
-+	buf_printf(buf, "\n\t.section __version_ext_crcs,\"a\",%%progbits\n");
-+	buf_printf(buf, "\t.balign 4\n");
-+	list_for_each_entry(sym, &mod->unresolved_symbols, list) {
-+		if (skip_unversioned(mod, sym))
-+			continue;
-+
-+		buf_printf(buf, "\t.long 0x%08x\n", sym->crc);
-+	}
-+}
-+
-+/*
-+ * A symbol without a CRC was warned about with the CRCs, and is skipped here
-+ * too so that the names line up with them.
-+ */
-+static void add_asm_version_ext_names(struct buffer *buf, struct module *mod)
-+{
-+	struct symbol *sym;
-+
-+	buf_printf(buf, "\t.section __version_ext_names,\"a\",%%progbits\n");
-+	list_for_each_entry(sym, &mod->unresolved_symbols, list) {
-+		if (!sym->module || !sym->crc_valid)
-+			continue;
-+
-+		buf_asciz(buf, sym->name);
-+	}
-+	/* The terminator of the string literal this used to be. */
-+	buf_printf(buf, "\t.byte 0\n");
-+}
-+
 +/*
 + * The equivalent of:
 + *	static const u32 ____version_ext_crcs[] __section("__version_ext_crcs") = { crc, ... };
@@ -817,31 +765,44 @@ index 0fd43c8a89ea..b4550b545330 100644
 + */
 +static void add_asm_extended_versions(struct buffer *buf, struct module *mod)
 +{
++	struct symbol *sym;
++
 +	if (!extended_modversions)
 +		return;
 +
-+	add_asm_version_ext_crcs(buf, mod);
-+	add_asm_version_ext_names(buf, mod);
++	buf_printf(buf, "\n\t.section __version_ext_crcs,\"a\",%%progbits\n");
++	buf_printf(buf, "\t.balign 4\n");
++	list_for_each_entry(sym, &mod->unresolved_symbols, list) {
++		if (skip_unversioned(mod, sym, false))
++			continue;
++
++		buf_printf(buf, "\t.long 0x%08x\n", sym->crc);
++	}
++
++	/* The names must line up with the CRCs, which already warned. */
++	buf_printf(buf, "\t.section __version_ext_names,\"a\",%%progbits\n");
++	list_for_each_entry(sym, &mod->unresolved_symbols, list) {
++		if (skip_unversioned(mod, sym, true))
++			continue;
++
++		buf_asciz(buf, sym->name);
++	}
++	/* The terminator of the string literal this used to be. */
++	buf_printf(buf, "\t.byte 0\n");
 +}
 +
-+/* Clear ->seen of the modules that own symbols this one needs. */
-+static void clear_seen_dependencies(struct module *mod)
++/* MODULE_INFO(depends, ...): the modules this one needs, each once. */
++static void add_asm_depends(struct buffer *buf, struct module *mod)
 +{
++	struct buffer deps = { };
 +	struct symbol *sym;
++	bool first = true;
 +
++	/* Clear ->seen of the modules that own symbols this one needs. */
 +	list_for_each_entry(sym, &mod->unresolved_symbols, list) {
 +		if (sym->module)
 +			sym->module->seen = sym->module->is_vmlinux;
 +	}
-+}
-+
-+/* The modules this one depends on, each once, comma separated. */
-+static void collect_dependencies(struct module *mod, struct buffer *deps)
-+{
-+	struct symbol *sym;
-+	bool first = true;
-+
-+	clear_seen_dependencies(mod);
 +
 +	list_for_each_entry(sym, &mod->unresolved_symbols, list) {
 +		struct module *owner = sym->module;
@@ -850,18 +811,12 @@ index 0fd43c8a89ea..b4550b545330 100644
 +			continue;
 +
 +		owner->seen = true;
-+		buf_printf(deps, "%s%s", first ? "" : ",",
++		buf_printf(&deps, "%s%s", first ? "" : ",",
 +			   get_basename(owner->name));
 +		first = false;
 +	}
-+	buf_write(deps, "", 1);
-+}
++	buf_write(&deps, "", 1);
 +
-+static void add_asm_depends(struct buffer *buf, struct module *mod)
-+{
-+	struct buffer deps = { };
-+
-+	collect_dependencies(mod, &deps);
 +	buf_printf(buf, "\n");
 +	add_asm_modinfo(buf, "depends", deps.p);
 +	free(deps.p);
@@ -914,14 +869,13 @@ index 0fd43c8a89ea..b4550b545330 100644
  		free(alias);
  	}
 +}
- 
--	add_srcversion(&buf, mod);
++
 +static void add_asm_srcversion(struct buffer *buf, const struct module *mod)
 +{
 +	if (!mod->srcversion[0])
 +		return;
  
--	ret = snprintf(fname, sizeof(fname), "%s.mod.c", mod->name);
+-	add_srcversion(&buf, mod);
 +	buf_printf(buf, "\n");
 +	add_asm_modinfo(buf, "srcversion", mod->srcversion);
 +}
@@ -932,7 +886,8 @@ index 0fd43c8a89ea..b4550b545330 100644
 +	char fname[PATH_MAX];
 +	char *modname = get_kbuild_modname(mod);
 +	int ret;
-+
+ 
+-	ret = snprintf(fname, sizeof(fname), "%s.mod.c", mod->name);
 +	add_asm_header(&buf, mod, modname);
 +	buf_printf(&buf, "\n");
 +	add_asm_exported_symbols(&buf, mod);
@@ -947,7 +902,7 @@ index 0fd43c8a89ea..b4550b545330 100644
  	if (ret >= sizeof(fname)) {
  		error("%s: too long path was truncated\n", fname);
  		goto free;
-@@ -2223,6 +2527,7 @@ static void write_mod_c_file(struct module *mod)
+@@ -2242,6 +2508,7 @@ static void write_mod_c_file(struct module *mod)
  	write_if_changed(&buf, fname);
  
  free:
@@ -955,7 +910,7 @@ index 0fd43c8a89ea..b4550b545330 100644
  	free(buf.p);
  }
  
-@@ -2462,7 +2767,7 @@ int main(int argc, char **argv)
+@@ -2481,7 +2748,7 @@ int main(int argc, char **argv)
  		if (mod->is_vmlinux)
  			write_vmlinux_export_c_file(mod);
  		else
@@ -966,15 +921,12 @@ index 0fd43c8a89ea..b4550b545330 100644
  	if (missing_namespace_deps)
 diff --git a/scripts/mod/module-offsets.c b/scripts/mod/module-offsets.c
 new file mode 100644
-index 000000000000..a336dd47aa33
+index 000000000000..904f8cad6314
 --- /dev/null
 +++ b/scripts/mod/module-offsets.c
-@@ -0,0 +1,35 @@
+@@ -0,0 +1,32 @@
 +// SPDX-License-Identifier: GPL-2.0
-+/*
-+ * Layout of the structures modpost emits into *.mod.S, extracted from the
-+ * target headers as devicetable-offsets.c does for the device tables.
-+ */
++/* Layout of the structures modpost emits into *.mod.S. */
 +#define COMPILE_OFFSETS
 +#include <linux/kbuild.h>
 +#include <linux/module.h>
@@ -993,7 +945,7 @@ index 000000000000..a336dd47aa33
 +	OFFSET(MOD_OFF_module_exit, module, exit);
 +#endif
 +#if defined(CONFIG_M68K) && defined(CONFIG_MMU)
-+	/* MODULE_ARCH_INIT: the only architecture where it is not all zeroes. */
++	/* The only architecture whose .arch is not all zeroes. */
 +	OFFSET(MOD_OFF_module_arch_fixup_start, module, arch.fixup_start);
 +	OFFSET(MOD_OFF_module_arch_fixup_end, module, arch.fixup_end);
 +#endif
@@ -1005,6 +957,20 @@ index 000000000000..a336dd47aa33
 +
 +	return 0;
 +}
+diff --git a/scripts/module-common.c b/scripts/module-common.c
+index 12fbc6d3aae8..a75533e709fb 100644
+--- a/scripts/module-common.c
++++ b/scripts/module-common.c
+@@ -20,6 +20,9 @@ BUILD_LTO_INFO;
+ 
+ MODULE_INFO(vermagic, VERMAGIC_STRING);
+ 
++/* modpost generates assembly so provide for debug info. */
++__weak __section(".discard.this_module") struct module __this_module;
++
+ #ifdef CONFIG_MITIGATION_RETPOLINE
+ MODULE_INFO(retpoline, "Y");
+ #endif
 diff --git a/scripts/tags.sh b/scripts/tags.sh
 index 41e38df96984..c33d0f58a9d4 100755
 --- a/scripts/tags.sh
@@ -1021,3 +987,16 @@ index 41e38df96984..c33d0f58a9d4 100755
  
  # ignore arbitrary directories
  if [ -n "${IGNORE_DIRS}" ]; then
+diff --git a/tools/power/cpupower/debug/kernel/Makefile b/tools/power/cpupower/debug/kernel/Makefile
+index 7b5c43684be1..40e809a5909a 100644
+--- a/tools/power/cpupower/debug/kernel/Makefile
++++ b/tools/power/cpupower/debug/kernel/Makefile
+@@ -12,7 +12,7 @@ default:
+ 	$(MAKE) -C $(KDIR) M=$(CURDIR)
+ 
+ clean:
+-	- rm -rf *.o *.ko .*.cmd .*.mod.* *.mod.c
++	- rm -rf *.o *.ko .*.cmd .*.mod.* *.mod.c *.mod.S
+ 	- rm -rf Module.symvers modules.order
+ 
+ install: default

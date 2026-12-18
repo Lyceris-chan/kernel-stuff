@@ -72,14 +72,14 @@ GitLab REST/GraphQL access (never scrape `lore.kernel.org` web UI), see
    | `10xx` | GPU core (GFX12, GMC, SDMA, PSP, TTM, TLB) |
    | `11xx` | AMD Display (DCN4/DCN401, FRL, colorops) |
    | `12xx` | AMD Power Management (amd-pstate, CPPC) |
-   | `13xx` | GPU core follow-ups (KFD SMI/VM/ioctl validation, CS validation; opened 2026-10-21 when `10xx` filled) |
+   | `13xx` | GPU core follow-ups (KFD SMI/VM/ioctl validation, CS validation; opened 2026-10-21 when `10xx` filled; **1300–1399 full as of 2026-12-18** — open a new hundred-block + row for further GPU-core follow-ups; vacated numbers stay gaps, do not reuse) |
    | `14xx` | AMD display follow-ups (VRR flip tracking, color LUT, HDMI RGB range; opened 2026-12-14 when `11xx` filled) |
    | `20xx` | Block / I/O / net (bfq, mq-deadline, zram, io_uring, r8169) |
    | `21xx` | Memory management (zstd, `lru_cast` / CAST, MGLRU, gup batching, zswap) |
    | `22xx` | CPU idle (NAP governor) |
    | `23xx` | Build system / kbuild (the build-speedup series) |
    | `24xx` | Core scheduler, non-CachyOS (`sched_ext`; BORE retired) |
-   | `25xx` | x86 / arch core |
+   | `25xx` | x86 / arch / PCI core |
    | `26xx` | Time / timers — reserved |
    | `27xx` | zswap request stack — `sleepy-next/` preview only (absorbed by current snapshot; dir empty) |
    | `28xx` | Memory management follow-ups (swap, memcontrol, truncation) — opened when `21xx` filled |

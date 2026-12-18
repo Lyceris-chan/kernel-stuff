@@ -2,12 +2,12 @@
 
 `linux-sleepy-next` is a custom Arch Linux kernel for one machine: an AMD
 Ryzen 7 7700 (Zen 4) desktop with a Radeon RX 9070 XT (Navi 48 / RDNA 4). It is
-built from a **linux-next snapshot (`next-20261211`)** plus a sanitized
-[CachyOS](https://github.com/CachyOS/linux-cachyos) patchset, in a 200-patch
+built from a **linux-next snapshot (`next-20261217`)** plus a sanitized
+[CachyOS](https://github.com/CachyOS/linux-cachyos) patchset, in a 211-patch
 series. It is not a general-purpose kernel.
 
-**Base version:** `2026.12.11-1` · **Artifact:**
-`linux-sleepy-next-2026.12.11-1-x86_64.pkg.tar.zst`
+**Base version:** `2026.12.17-1` · **Artifact:**
+`linux-sleepy-next-2026.12.17-1-x86_64.pkg.tar.zst`
 
 The release is named for the **snapshot date**, not the mainline release the
 snapshot was cut from — linux-next is a daily tree, and its base release goes
@@ -134,7 +134,7 @@ preview: it exists to exercise the snapshot's display code with IPS enabled.
 
 ## Patch series
 
-200 patch entries in `source=()`, one file per entry. `PATCH_SOURCES.md` is the authoritative per-patch ledger.
+211 patch entries in `source=()`, one file per entry. `PATCH_SOURCES.md` is the authoritative per-patch ledger.
 On a linux-next snapshot a large fraction are skipped rather than failed, since
 the snapshot already carries much of what the series adds — a skip is only safe
 for a self-contained patch, so interdependent groups are excluded outright
@@ -147,17 +147,18 @@ snapshot's `mm/gup.c`.
 | `0001–0049` | Handmade local (SMU14, DCN401, GFX12) |
 | `0050–0099` | Upstream EDID/display ML patches (rc only) |
 | `0101–0113` | CachyOS squashes |
+| `0900–0999` | PRT explicit-sync (preview only) |
 | `1000–1099` | GPU core (GFX12, GMC, SDMA, PSP, TTM, TLB) |
 | `1100–1199` | AMD Display (DCN4, colorops) |
 | `1200–1299` | AMD PM (amd-pstate, ACPI CPPC) |
 | `1300–1399` | GPU core follow-ups (KFD SMI/VM/ioctl validation, CS validation) |
-| `1400–1499` | AMD display follow-ups (VRR, color LUT) |
-| `2000–2099` | Block / I/O (bfq, mq-deadline, zram, io_uring) |
+| `1400–1499` | AMD display follow-ups (VRR, color LUT, FRL wake) |
+| `2000–2099` | Block / I/O / network (bfq, mq-deadline, NVMe, io_uring, CAKE) |
 | `2100–2199` | Memory and swap (zstd, lru_cast, gup, zswap) |
 | `2200–2299` | CPU idle (NAP) |
 | `2300–2399` | Build system / kbuild |
 | `2400–2499` | Core scheduler (non-CachyOS) |
-| `2500–2599` | x86 / arch core |
+| `2500–2599` | x86 / arch / PCI core |
 | `2600–2699` | Time / timers |
 | `2700–2799` | zswap request stack (absorbed by this snapshot; dir empty) |
 | `2800–2899` | Memory / swap follow-ups |

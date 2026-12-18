@@ -1,7 +1,8 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Matt Turner <mattst88@gmail.com>
-Date: Mon, 14 Dec 2026 09:23:58 -0500
-Subject: [PATCH v3 2/2] drm/amdgpu: don't unmap legacy queues through MES during reset
-Message-ID: <20261214-amdgpu-devcoredump-fixes-v3-2-27bdb51dc5af@gmail.com>
+Date: Wed, 16 Dec 2026 15:17:15 -0500
+Subject: [PATCH v7 8/8] drm/amdgpu: don't unmap legacy queues through MES during reset
+Message-ID: <20261216-amdgpu-devcoredump-fixes-v7-8-e74b556769ce@gmail.com>
 
 Commit f7fb9d677faf ("drm/amdgpu/mes12: fix suspend issue") added a
 MES branch to amdgpu_gfx_disable_kcq() and amdgpu_gfx_disable_kgq()
@@ -12,31 +13,29 @@ check later became amdgpu_in_reset(), in commit 7b1ebbe856fc
 amdgpu_gfx_disable_kcq() and in commit 11815bb0e309 ("drm/amdgpu:
 partially revert "reduce reset time"") for amdgpu_gfx_disable_kgq(),
 since the reset tears down and rebuilds the queues anyway. The MES
-branch never got a check at all.
+branch never got one.
 
 When MES is hung, each of those unmap requests waits out the MES
 submission timeout of about 2.1 seconds before failing, and the
-failure is ignored, so recovery stalls for that long per queue for
-nothing.
+failure is ignored, stalling recovery by that much per queue.
 
 Skip the MES unmap during reset as well, matching the KIQ path.
 
-With amdgpu_user_queue=2, gfx_v11_0_cp_resume() maps a gfx ring for a
-moment to set up the clear state, then unmaps it again so that its HQD
-is free for user queues. That runs after a reset too, when MES is back
-up, and has to happen then as well, so do it through MES directly.
+With amdgpu_user_queue=2, gfx_v11_0_cp_resume() maps the gfx rings for
+a moment to set up the clear state, then unmaps them again so that their
+HQDs are free for user queues. This also runs after a reset, when MES
+is back up, so unmap them through MES directly; gfx11 always uses MES.
 
 Fixes: f7fb9d677faf ("drm/amdgpu/mes12: fix suspend issue")
 Suggested-by: Jatin Kataria <jkataria@netflix.com>
-Acked-by: Pierre-Eric Pelloux-Prayer <pierre-eric.pelloux-prayer@amd.com>
 Signed-off-by: Matt Turner <mattst88@gmail.com>
 ---
  drivers/gpu/drm/amd/amdgpu/amdgpu_gfx.c |  8 ++++++++
- drivers/gpu/drm/amd/amdgpu/gfx_v11_0.c  | 12 +++++++++++-
- 2 files changed, 19 insertions(+), 1 deletion(-)
+ drivers/gpu/drm/amd/amdgpu/gfx_v11_0.c  | 10 +++++++++-
+ 2 files changed, 17 insertions(+), 1 deletion(-)
 
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_gfx.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_gfx.c
-index c5a2dcff5058..0e9456b57577 100644
+index 225815e98098..975ae534c4c3 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_gfx.c
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_gfx.c
 @@ -586,6 +586,10 @@ int amdgpu_gfx_disable_kcq(struct amdgpu_device *adev, int xcc_id)
@@ -62,10 +61,10 @@ index c5a2dcff5058..0e9456b57577 100644
  			for (i = 0; i < adev->gfx.num_gfx_rings; i++) {
  				j = i + xcc_id * adev->gfx.num_gfx_rings;
 diff --git a/drivers/gpu/drm/amd/amdgpu/gfx_v11_0.c b/drivers/gpu/drm/amd/amdgpu/gfx_v11_0.c
-index 570f0f3a2ea5..09a0cd8f7254 100644
+index 8a63c68e445a..fd4815df417c 100644
 --- a/drivers/gpu/drm/amd/amdgpu/gfx_v11_0.c
 +++ b/drivers/gpu/drm/amd/amdgpu/gfx_v11_0.c
-@@ -4661,7 +4661,17 @@ static int gfx_v11_0_cp_resume(struct amdgpu_device *adev)
+@@ -4666,7 +4666,15 @@ static int gfx_v11_0_cp_resume(struct amdgpu_device *adev)
  			if (r)
  				return r;
  		}
@@ -73,14 +72,12 @@ index 570f0f3a2ea5..09a0cd8f7254 100644
 +		/*
 +		 * amdgpu_gfx_disable_kgq() skips the MES unmap during a reset,
 +		 * but this also runs after the reset, when MES is back up, and
-+		 * the HQD belongs to the user queues.
++		 * the HQDs belong to the user queues.
 +		 */
-+		if (adev->enable_mes)
++		for (i = 0; i < adev->gfx.num_gfx_rings; i++)
 +			amdgpu_mes_unmap_legacy_queue(adev,
-+						      &adev->gfx.gfx_ring[0],
++						      &adev->gfx.gfx_ring[i],
 +						      PREEMPT_QUEUES, 0, 0, 0);
-+		else
-+			amdgpu_gfx_disable_kgq(adev, 0);
  	} else {
  		for (i = 0; i < adev->gfx.num_gfx_rings; i++) {
  			ring = &adev->gfx.gfx_ring[i];

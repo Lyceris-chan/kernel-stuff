@@ -1,0 +1,35 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Jens Axboe <axboe@kernel.dk>
+Date: Tue, 15 Dec 2026 05:19:53 -0700
+Subject: [PATCH] io_uring: flush deferred completions in io_req_post_cqe32()
+Message-ID: <94d54012-ce77-41b6-8ba0-a094c6e4655c@kernel.dk>
+
+Unlike io_req_post_cqe(), io_req_post_cqe32() does not flush
+ctx->submit_state.compl_reqs before posting an auxiliary 32-byte CQE.
+If earlier deferred completions are queued on compl_reqs during the same
+task_work run, CQEs posted through io_req_post_cqe32() (and
+io_req_post_cqe32_overflow()) can overtake them and be observed out of
+order.
+
+Flush ctx->submit_state.compl_reqs before posting, matching
+io_req_post_cqe().
+
+Fixes: ac479eac22e8 ("io_uring: add mshot helper for posting CQE32")
+Signed-off-by: Jens Axboe <axboe@kernel.dk>
+
+---
+
+diff --git a/io_uring/io_uring.c b/io_uring/io_uring.c
+index 1bd30a321942..a12d5f4ccb3e 100644
+--- a/io_uring/io_uring.c
++++ b/io_uring/io_uring.c
+@@ -965,6 +965,9 @@ bool io_req_post_cqe32(struct io_kiocb *req, struct io_uring_cqe cqe[2])
+ 	struct io_ring_ctx *ctx = req->ctx;
+ 	bool posted;
+ 
++	if (!wq_list_empty(&ctx->submit_state.compl_reqs))
++		__io_submit_flush_completions(ctx);
++
+ 	lockdep_assert(!io_wq_current_is_worker());
+ 	lockdep_assert_held(&ctx->uring_lock);
+ 

@@ -1,7 +1,10 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?utf-8?q?Eren_=C3=96zen_via_B4_Relay?= <devnull+erenozen.protonmail.com@kernel.org>
+Date: Wed, 16 Dec 2026 10:26:52 +0300
+Subject: [PATCH v3 1/3] drm/amd/display: Initialize FRL status polling work once at DM init
+Message-ID: <20261216-frl-polling-wq-teardown-v3-1-b874cd1bc668@protonmail.com>
+
 From: Eren Özen <erenozen@protonmail.com>
-Date: Wed, 18 Nov 2026 15:10:52 +0300
-Subject: drm/amd/display: Initialize FRL status polling work once at DM init
 
 hdmi_frl_status_polling_work is a single delayed work item shared by the
 whole display manager, but it is initialized from
@@ -20,27 +23,26 @@ next to the workqueue it runs on.
 This also keeps the work valid on the amdgpu_dm_init() error path.
 Commit 8bcad6d7acbb ("drm/amd/display: Stop HDMI FRL status polling on
 fini") cancels the work in amdgpu_dm_fini() whenever the workqueue
-exists. The workqueue is created before amdgpu_dm_initialize_drm_device(),
-but the work was only initialized when the first connector was set up.
-If amdgpu_dm_init() failed in between, for example when allocating
-dmub_notify or delayed_hpd_wq, the cancel ran on a work item that was
+exists. The workqueue is created before
+amdgpu_dm_initialize_drm_device(), but the work was only initialized
+when the first connector was set up. If amdgpu_dm_init() failed in
+between, for example when amdgpu_dm_initialize_drm_device() failed to
+allocate the first connector, the cancel ran on a work item that was
 never initialized and hit WARN_ON(!work->func) in __flush_work(). With
 the work initialized first, it is valid whenever the workqueue exists.
 
 Fixes: 0e967e086e75 ("drm/amd/display: Extract connector and encoder code to amdgpu_dm_connector")
-Assisted-by: Claude:claude-opus-5-5
 Signed-off-by: Eren Özen <erenozen@protonmail.com>
-
 ---
  drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c           | 4 ++++
  drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c | 2 --
  2 files changed, 4 insertions(+), 2 deletions(-)
 
 diff --git a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c
-index 3d2201285888..af7acfbbf9e0 100644
+index 83eb5a7a15c6..0d74bcc32029 100644
 --- a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c
 +++ b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c
-@@ -773,6 +773,10 @@ static int amdgpu_dm_init(struct amdgpu_device *adev)
+@@ -870,6 +870,10 @@ static int amdgpu_dm_init(struct amdgpu_device *adev)
  
  		dc_init_callbacks(adev->dm.dc, &init_params);
  	}
@@ -52,10 +54,10 @@ index 3d2201285888..af7acfbbf9e0 100644
  		adev->dm.hdmi_frl_status_polling_wq =
  			create_singlethread_workqueue("hdmi_frl_status_polling_wq");
 diff --git a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c
-index 1bc8547d5777..35d975262114 100644
+index 362a3c6ce7e3..d69fcc684094 100644
 --- a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c
 +++ b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c
-@@ -3331,8 +3331,6 @@ void amdgpu_dm_connector_init_helper(struct amdgpu_display_manager *dm,
+@@ -3404,8 +3404,6 @@ void amdgpu_dm_connector_init_helper(struct amdgpu_display_manager *dm,
  		aconnector->hdmi_hpd_debounce_delay_ms = 0;
  	}
  
@@ -64,8 +66,3 @@ index 1bc8547d5777..35d975262114 100644
  	/*
  	 * configure support HPD hot plug connector_>polled default value is 0
  	 * which means HPD hot plug not supported
-
--- 
-2.56.0
-
-

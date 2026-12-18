@@ -1,0 +1,36 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: James Zhu <James.Zhu@amd.com>
+Date: Thu, 17 Dec 2026 17:35:06 -0500
+Subject: [PATCH v7 3/3] Revert "drm/amdkfd: move TBA/TMA back to system memory"
+Message-ID: <20261217223506.462594-4-James.Zhu@amd.com>
+
+This reverts commit c62502667469 ("drm/amdkfd: move TBA/TMA back to
+system memory").
+
+That commit moved TBA/TMA back to system memory on most parts to work
+around GPU hangs after suspend, at a performance cost. The buffer is now
+rebuilt on system resume, so keep it in VRAM again for GFX 9.4.2 and
+above, unless apu_prefer_gtt is set.
+
+Link: https://gitlab.freedesktop.org/drm/amd/-/work_items/6116
+Signed-off-by: James Zhu <James.Zhu@amd.com>
+Reviewed-by: Philip Yang <philip.yang@amd.com>
+---
+diff --git a/drivers/gpu/drm/amd/amdkfd/kfd_process.c b/drivers/gpu/drm/amd/amdkfd/kfd_process.c
+index e04612ff29db..c70cc96cf60f 100644
+--- a/drivers/gpu/drm/amd/amdkfd/kfd_process.c
++++ b/drivers/gpu/drm/amd/amdkfd/kfd_process.c
+@@ -1679,12 +1679,7 @@ static int kfd_process_device_init_cwsr_dgpu(struct kfd_process_device *pdd)
+ 	 * kernel mapping moves it after the GPU mapping was set up, and for a
+ 	 * contiguous buffer, the pin makes it contiguous if VRAM is fragmented.
+ 	 */
+-	if ((KFD_GC_VERSION(dev) == IP_VERSION(9, 4, 2) ||
+-	     KFD_GC_VERSION(dev) == IP_VERSION(9, 4, 3) ||
+-	     KFD_GC_VERSION(dev) == IP_VERSION(9, 4, 4) ||
+-	     KFD_GC_VERSION(dev) == IP_VERSION(9, 5, 0) ||
+-	     KFD_GC_VERSION(dev) == IP_VERSION(12, 1, 0)) &&
+-	    !dev->adev->apu_prefer_gtt)
++	if (KFD_GC_VERSION(dev) >= IP_VERSION(9, 4, 2) && !dev->adev->apu_prefer_gtt)
+ 		flags |= KFD_IOC_ALLOC_MEM_FLAGS_VRAM |
+ 			 KFD_IOC_ALLOC_MEM_FLAGS_PUBLIC |
+ 			 KFD_IOC_ALLOC_MEM_FLAGS_CONTIGUOUS;

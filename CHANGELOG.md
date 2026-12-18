@@ -18,6 +18,138 @@ Two earlier artifacts are summarised at the end under
 `wannabe-7.3` preview tree. Both were removed from the working tree, and their
 full entries remain in git history.
 
+## [2026.12.17-1-sleepy-next]: 2026-12-18
+
+Base bump to `next-20261217` (tag object `1f6b8c751c49`, peeled commit
+`4ec6bc80cce1`); the snapshot `Makefile` names `7.4.0-rc7` (`next-20261218`
+was not yet published when the bump was cut). 211 patches listed, 175 applied
+in `prepare()`, 36 documented skips.
+
+### Added
+
+- **Preview-only devcoredump v7 subset:** `1366`/`1367` (Matt Turner, v7 2/8
+  and 3/8) read devcoredump IBs according to placement and from VRAM; `1356`
+  and `1358` move to v7 1/8 and 8/8, replacing the v3 pair that agd5f
+  reverted (`5bef27ddf08d`, `53835266b256`). Patches 4/8–7/8 are deferred on
+  Sashiko findings (two High UAF/race on 6/8).
+- **CWSR v7 (`1368`–`1370`, preview-only):** James Zhu's series rebuilds CWSR
+  TBA/TMA in VRAM after system resume, allocates the CWSR buffer in contiguous
+  CPU-visible VRAM, and reverts "move TBA/TMA back to system memory". Patch
+  3/3 reverts `1354`, so the rc keeps `1354` until removal is approved.
+- **CAKE v19 and fixes:** `2052`–`2055` updated to v19 (return classifier
+  result, split-GSO list iterator, cap accounted backlog, resolve flow after
+  split admitted; Jamal Hadi Salim). New `2085`–`2087` (`2085` cobalt
+  `rec_inv_sqrt` init, `2086` autorate window, `2087` SCTP GSO charging), also
+  in rc.
+- **Samsung TV FRL wake and FRL polling test:** `1403` (v2 2/2, full posting
+  including KUnit tests; production hunks ported to rc) and `1409` (Eren
+  Özen's v3 3/3 KUnit test for `1190`/`1191`/`1193`; preview test file only).
+- **sched_ext `2433`:** keep the PM bypass balanced across root replacement
+  (Andrea Righi, v2, `for-7.4-fixes`); depends on 7.4 PM-bypass code absent
+  from v7.3.
+
+### Changed
+
+- **Shared revisions:** `1190`/`1193` v3, `1195` v2, `1359` v2.
+- **`0104` regenerated** against the 1217 `mm.h` (`atomic_long` context) from
+  CachyOS `7.4/base` `4767a40a6f1d`; the empty `membarrier` stub stays
+  `static inline`. **`2102` (lru_cast v0.3.0)** adapted to the 1217 zswap
+  helper rename: `kcompressd_store()` calls
+  `folio_memcg_zswap_writeback_enabled(folio)` instead of the removed
+  `mem_cgroup_zswap_writeback_enabled(folio_memcg(folio))`.
+- **Absorbed/superseded in the 1217 base:** `1175` (`5e8c4ec10d77` +
+  `0e387d83953b`), `1357` (`80d2118414f0`), `1359`
+  (`ae2f68e630bd`/`1fe77ae4352d`), `2507` (`18886e37a23d`,
+  `7f24f90d33af`, `2cf4be57b301`). They stay listed as inert no-ops; all 36
+  skips are baselined in `known-issues.json`.
+- **Toolchain:** unchanged at kernel.org ClangBuiltLinux 23.1.7.
+
+### Verification
+
+`Built with kernel.org ClangBuiltLinux Clang/LLD 23.1.7 (`CC=clang LD=ld.lld
+LLVM=1 LLVM_IAS=1`). `prepare()` applied 175 of 211 patches; the 36 skipped
+patch numbers exactly match the baselined set in `known-issues.json`.
+`.BTF` and `.BTF_ids` are present in the installed `2026.12.17-1-sleepy-next`
+`vmlinux` (`readelf -S`: `.BTF` at `ffffffff82c54000`, `.BTF_ids` at
+`ffffffff831a7000`). Installed `linux-sleepy-next`/`linux-sleepy-next-headers`
+`2026.12.17-1` with `pacman -U` (initramfs rebuilt); the running kernel remains
+`2026.12.11-1-sleepy-next` until the next reboot.`
+
+## [7.3.0-35-sleepy-rc]: 2026-12-18
+
+2026-12-18 sweep release; **470 patches, 470/470 applying on `v7.3`** with no
+skips in `prepare()`.
+
+### Added
+
+- **GPU/KFD backports (`1371`–`1399`, 29 patches):** suspend/userq wait
+  (`1371`), suspend-state guard (`1372`), VFCT initial PCI bus matching
+  (`1373`), post-ASIC after init reset (`1374`), commit-padding preservation
+  (`1375`), NULL-deref and init error paths (`1376`–`1378`), TTM move-fence
+  reservations (`1379`–`1381`), `vm->tlb_seq` `dma_fence_chain` v4 (`1382`),
+  KFD destroyed-event invalidation and CRIU event lock (`1383`–`1384`),
+  SVM/retry-fault fixes (`1385`–`1388`, `1391`–`1392`), context-ID cleanup
+  (`1389`), `kfd_create_process()` error-path UAF (`1390`), KFD fd-inheritance
+  rejection (`1393`), `stable_pstate_ctx` clear (`1394`), RAS reset (`1395`),
+  schedulerless VM inv eng (`1396`), mode1-reset `pci_set_master` (`1397`),
+  GFX12 perfcount and ucode mutex (`1398`–`1399`). Carried in rc only; the
+  preview base already contains all these upstream commits.
+- **`2510` — PCI: Cache bridge firmware secondary bus number** — Mario
+  Limonciello, upstream `c5f687cb477c`. Adds `pci_dev->fw_sec_busnr` and
+  caches the bridge secondary bus number; required by `1373` on `v7.3` (the
+  first build caught the missing `fw_sec_busnr` field).
+- **Display (`1403`, `1406`–`1408`):** Samsung TV FRL wake v2 port (`1403`),
+  DSC padding borrow estimate skip (`1406`), Replay stream regeneration wait
+  event (`1407`), and DisplayID Type VII YCbCr 4:2:0 not preferred (`1408`).
+  `1403` is also in preview; the rest are rc-only. `1404` and `1405` were
+  dropped after the ACP audit: they only touch DCN31/314/35 optc and legacy
+  DCN10 DML1 validation, leaving DCN401 untouched (the preview base already
+  carries both upstream).
+- **CAKE (`2085`–`2087`, also preview):** cobalt `rec_inv_sqrt` init, autorate
+  window arriving-packet count, and SCTP GSO charging by own segments.
+- **NVMe `2088`–`2092`, io_uring `2093`–`2096`, sched_ext `2428`–`2432`, and
+  swapfile `2814`:** rc-only backports (preview base has the upstream
+  commits). `2095` is adapted to the v7.3 inline `io_free_batch_list()`.
+
+### Changed
+
+- **Shared revisions:** `1190`/`1193` v3 (rc keeps the v7.3 export/prototype
+  port), `1195` v2 (rc keeps its ported diff), `1359` v2.
+- **kbuild v8 (`2309`, `2310`, `2313`, `2314`, `2315`, `2319`, `2320`)** —
+  Lorenzo Stoakes, 2026-12-14.
+- **CAST and NAP unchanged:** `2102` lru_cast v0.3.0 matches the upstream
+  7.3-rc7 patch line-for-line; `2200` NAP v0.7.1 has identical code in
+  upstream commit `656166d8341b` (the upstream regeneration only drops
+  README/SVG docs).
+- **CWSR v7 (`1368`–`1370`) preview-only:** patch 3/3 reverts `1354`; adding
+  the series to rc would supersede `1354` and needs explicit approval.
+
+### Known open
+
+- `3001` (xHCI OS ownership) was reverted upstream by `ed33571be246` (Mario
+  Limonciello, S5 warm resets, `Cc: stable`) and is still carried pending
+  explicit removal approval.
+- `1196`/`1197` remain carried at the 11-10 postings; no replacement revision
+  in the sweep window.
+- `1175`, `1357`, `1359`, `2507` are absorbed/superseded in `next-20261217`
+  and join the 32 prior documented preview skips (36 total).
+- devcoredump v7 4/8–7/8 are deferred on Sashiko findings; the 12-14
+  USB4/DP-to-HDMI DSC series is deferred (Sashiko High findings and off-target
+  converter/USB4 paths); work item `#6246` PPT truncation formula and
+  `#6307`/`#6313` DCN4 phantom-plane reports are on watch with no verified
+  patch.
+
+### Verification
+
+Built with kernel.org ClangBuiltLinux Clang/LLD 23.1.7 (`CC=clang LD=ld.lld
+LLVM=1 LLVM_IAS=1`). `.BTF` and `.BTF_ids` verified in `vmlinux` (`file` reports
+debug_info; `readelf -S` shows `.BTF` and `.BTF_ids`); `CONFIG_DEBUG_INFO_DWARF5=y`,
+`CONFIG_DEBUG_INFO_BTF=y`, `CONFIG_TCP_CONG_BBR3=y`, `CONFIG_TCP_CONG_BBR`
+unset, `CONFIG_CPU_IDLE_GOV_NAP=y`, `CONFIG_LRU_CAST=y`, `CONFIG_R8169=y`.
+Installed `linux-sleepy-rc`/`linux-sleepy-rc-headers` `7.3.0-35` with
+`pacman -U` (initramfs rebuilt); the running kernel remains
+`2026.12.11-1-sleepy-next` until the next reboot.
+
 ## [2026.12.11-1-sleepy-next]: 2026-12-14
 
 Base bump to `next-20261211` (tag object `aa03f4a2a384`, peeled commit

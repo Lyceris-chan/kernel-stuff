@@ -1,0 +1,108 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Matt Turner <mattst88@gmail.com>
+Date: Wed, 16 Dec 2026 15:17:09 -0500
+Subject: [PATCH v7 2/8] drm/amdgpu: read devcoredump IBs according to their placement
+Message-ID: <20261216-amdgpu-devcoredump-fixes-v7-2-e74b556769ce@gmail.com>
+
+The devcoredump worker reads an IB through MM_INDEX/MM_DATA if its BO
+has AMDGPU_GEM_CREATE_NO_CPU_ACCESS, and kmaps the BO otherwise. That
+flag doesn't say where the BO is: BOs with it that have been moved to
+GTT are skipped, BOs in CPU invisible VRAM without it fail in
+ttm_bo_kmap(), and doorbell and MMIO remap BOs without it are read as
+registers through ttm_bo_kmap(). ttm_bo_kmap() also maps the entire BO,
+which needlessly vmaps large BOs, and the mapping is stored in
+abo->kmap, clobbering any kernel mapping the driver already holds there.
+
+Go by the placement instead. Read VRAM through MM_INDEX/MM_DATA. For
+GTT, and for system memory whose pages are already allocated, kmap only
+the pages covering the IB into a local map object. Skip every other
+placement: GDS, GWS and OA have no CPU view (and an unvalidated GDS BO
+in system memory would have its pages allocated by ttm_bo_kmap()), and
+doorbell and MMIO remap BOs are registers.
+
+Fixes: 7b15fc2d1f1a ("drm/amdgpu: dump job ibs in the devcoredump")
+Suggested-by: Gregoire Pean <gpean@netflix.com>
+Signed-off-by: Matt Turner <mattst88@gmail.com>
+---
+ drivers/gpu/drm/amd/amdgpu/amdgpu_dev_coredump.c | 47 +++++++++++++++++-------
+ 1 file changed, 34 insertions(+), 13 deletions(-)
+
+diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_dev_coredump.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_dev_coredump.c
+index 5edf743d9dd8..0576e280bace 100644
+--- a/drivers/gpu/drm/amd/amdgpu/amdgpu_dev_coredump.c
++++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_dev_coredump.c
+@@ -25,6 +25,7 @@
+ #include <linux/devcoredump.h>
+ #include <linux/utsname.h>
+ #include <drm/drm_exec.h>
++#include <drm/ttm/ttm_tt.h>
+ #include "amdgpu_dev_coredump.h"
+ #include "atom.h"
+ 
+@@ -307,14 +308,11 @@ amdgpu_devcoredump_print_ibs(struct drm_printer *p,
+ 		if (!IS_ALIGNED(offset, 4))
+ 			goto output_ib_content;
+ 
+-		if (abo->flags & AMDGPU_GEM_CREATE_NO_CPU_ACCESS) {
++		switch (abo->tbo.resource->mem_type) {
++		case TTM_PL_VRAM: {
+ 			struct amdgpu_res_cursor cursor;
+ 
+ 			off = 0;
+-
+-			if (abo->tbo.resource->mem_type != TTM_PL_VRAM)
+-				goto output_ib_content;
+-
+ 			amdgpu_res_first(abo->tbo.resource, offset, size,
+ 					 &cursor);
+ 			while (cursor.remaining) {
+@@ -325,18 +323,41 @@ amdgpu_devcoredump_print_ibs(struct drm_printer *p,
+ 				amdgpu_res_next(&cursor, cursor.size);
+ 			}
+ 			emit_content = true;
+-		} else {
+-			r = ttm_bo_kmap(&abo->tbo, 0, PFN_UP(abo->tbo.base.size),
+-					&abo->kmap);
++			break;
++		}
++		case TTM_PL_SYSTEM:
++			/* Don't allocate the pages of a BO just to dump them. */
++			if (!abo->tbo.ttm || !ttm_tt_is_populated(abo->tbo.ttm))
++				break;
++			fallthrough;
++		case TTM_PL_TT:
++		case AMDGPU_PL_PREEMPT: {
++			struct ttm_bo_kmap_obj map;
++			unsigned long first = offset >> PAGE_SHIFT;
++			bool is_iomem;
++
++			/*
++			 * A local map leaves a kernel mapping in abo->kmap
++			 * alone. None of these placements is iomem.
++			 */
++			r = ttm_bo_kmap(&abo->tbo, first,
++					PFN_UP(offset + size) - first, &map);
+ 			if (r)
+-				goto output_ib_content;
++				break;
+ 
+-			kptr = amdgpu_bo_kptr(abo);
+-			kptr += offset;
+-			memcpy(ib_content, kptr, size);
++			kptr = ttm_kmap_obj_virtual(&map, &is_iomem);
++			memcpy(ib_content, kptr + offset_in_page(offset), size);
+ 
+-			amdgpu_bo_kunmap(abo);
++			ttm_bo_kunmap(&map);
+ 			emit_content = true;
++			break;
++		}
++		default:
++			/*
++			 * GDS, GWS and OA have no CPU view, and doorbell and
++			 * MMIO remap BOs are registers.
++			 */
++			break;
+ 		}
+ 
+ output_ib_content:

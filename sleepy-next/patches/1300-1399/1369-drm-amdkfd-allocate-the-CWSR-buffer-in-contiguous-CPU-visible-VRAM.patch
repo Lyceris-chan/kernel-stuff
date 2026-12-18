@@ -1,0 +1,62 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: James Zhu <James.Zhu@amd.com>
+Date: Thu, 17 Dec 2026 17:35:05 -0500
+Subject: [PATCH v7 2/3] drm/amdkfd: allocate the CWSR buffer in contiguous CPU visible VRAM
+Message-ID: <20261217223506.462594-3-James.Zhu@amd.com>
+
+kfd_process_device_init_cwsr_dgpu() allocates the CWSR TBA/TMA buffer in
+VRAM without KFD_IOC_ALLOC_MEM_FLAGS_PUBLIC. When not all of VRAM is CPU
+visible the buffer is placed outside of the visible part and the GPU
+mapping is set up for that location. amdgpu_bo_pin(), called to map the
+buffer into the kernel, then moves it into visible VRAM, and the process
+has to be evicted and restored to fix up the GPU mapping.
+
+The kernel also maps the buffer linearly from its first block through
+the BAR. When VRAM is too fragmented for one 8 KB block the VRAM manager
+splits the buffer into two separate pages, and the mapping then covers an
+unrelated page: the trap handler can be written over other VRAM, and one
+page of the buffer is never initialized.
+
+The kernel always writes this buffer, so ask for CPU visible and
+contiguous VRAM from the start. For a device BO the VRAM manager still
+falls back to separate pages when no contiguous range is free, but
+amdgpu_bo_pin(), which runs before the kernel mapping is made, then moves
+the buffer to a contiguous range, evicting other buffers if needed, or
+fails.
+
+v2: new patch (sashiko-bot)
+v6: also ask for a contiguous buffer, without a fallback to system
+    memory, squashed from v5 3/4 (Philip Yang)
+v7: set the flags together with VRAM (Philip Yang)
+
+Fixes: fe5966d4fdcb ("drm/amdkfd: move TBA/TMA from system to device memory")
+Signed-off-by: James Zhu <James.Zhu@amd.com>
+Reviewed-by: Philip Yang <philip.yang@amd.com>
+---
+diff --git a/drivers/gpu/drm/amd/amdkfd/kfd_process.c b/drivers/gpu/drm/amd/amdkfd/kfd_process.c
+index f87c45f57fed..e04612ff29db 100644
+--- a/drivers/gpu/drm/amd/amdkfd/kfd_process.c
++++ b/drivers/gpu/drm/amd/amdkfd/kfd_process.c
+@@ -1673,13 +1673,21 @@ static int kfd_process_device_init_cwsr_dgpu(struct kfd_process_device *pdd)
+ 	if (!dev->kfd->cwsr_enabled || !iosys_map_is_null(&qpd->cwsr_map) || !qpd->cwsr_base)
+ 		return 0;
+ 
++	/*
++	 * The kernel writes this buffer through a mapping that is linear from
++	 * its first block. Ask for CPU visible VRAM, or pinning it for the
++	 * kernel mapping moves it after the GPU mapping was set up, and for a
++	 * contiguous buffer, the pin makes it contiguous if VRAM is fragmented.
++	 */
+ 	if ((KFD_GC_VERSION(dev) == IP_VERSION(9, 4, 2) ||
+ 	     KFD_GC_VERSION(dev) == IP_VERSION(9, 4, 3) ||
+ 	     KFD_GC_VERSION(dev) == IP_VERSION(9, 4, 4) ||
+ 	     KFD_GC_VERSION(dev) == IP_VERSION(9, 5, 0) ||
+ 	     KFD_GC_VERSION(dev) == IP_VERSION(12, 1, 0)) &&
+ 	    !dev->adev->apu_prefer_gtt)
+-		flags |= KFD_IOC_ALLOC_MEM_FLAGS_VRAM;
++		flags |= KFD_IOC_ALLOC_MEM_FLAGS_VRAM |
++			 KFD_IOC_ALLOC_MEM_FLAGS_PUBLIC |
++			 KFD_IOC_ALLOC_MEM_FLAGS_CONTIGUOUS;
+ 	else
+ 		flags |= KFD_IOC_ALLOC_MEM_FLAGS_GTT;
+ 

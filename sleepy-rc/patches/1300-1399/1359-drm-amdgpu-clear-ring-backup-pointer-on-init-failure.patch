@@ -1,15 +1,20 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Yinjie Yao <yinjie.yao@amd.com>
-Date: Fri, 11 Dec 2026 15:58:30 -0500
-Subject: [PATCH] drm/amdgpu: clear ring backup pointer on init failure
+Date: Mon, 14 Dec 2026 15:41:01 -0500
+Subject: [PATCH v2] drm/amdgpu: clear ring backup pointer on init failure
+Message-ID: <20261214204101.3075607-1-yinjie.yao@amd.com>
 
 amdgpu_ring_init() frees ring->ring_backup on error but leaves
 the pointer set. Clear it so a subsequent amdgpu_ring_fini()
 call during error cleanup cannot free the same allocation again.
 
 Fixes: 77cc0da39c7c ("drm/amdgpu: track ring state associated with a fence")
+Cc: stable@vger.kernel.org
 Signed-off-by: Yinjie Yao <yinjie.yao@amd.com>
+Reviewed-by: Ruijing Dong <ruijing.dong@amd.com>
 ---
+v2: Add Cc: stable@vger.kernel.org
+
  drivers/gpu/drm/amd/amdgpu/amdgpu_ring.c | 1 +
  1 file changed, 1 insertion(+)
 

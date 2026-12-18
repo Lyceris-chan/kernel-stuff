@@ -1,5 +1,5 @@
 {
-  "comment": "Explicit, reviewed pre-existing defects. The verifier reports these as KNOWN (not PASS); any failure not listed here still FAILs. Remove an entry when the patch is re-exported/repaired. Baselined 2026-12-02 by the audit run (reports 01/04). Cumulative-apply entries were re-confirmed against next-20261209 on 2026-12-09 (31-document skip set), with 1316 added after next-20261211 absorbed 4f29c96e9f07; the 32-entry set re-confirmed against next-20261211 on 2026-12-14; re-confirm again at each snapshot bump.",
+  "comment": "Explicit, reviewed pre-existing defects. The verifier reports these as KNOWN (not PASS); any failure not listed here still FAILs. Remove an entry when the patch is re-exported/repaired. Baselined 2026-12-02 by the audit run (reports 01/04). Cumulative-apply entries were re-confirmed against next-20261209 on 2026-12-09 (31-document skip set), with 1316 added after next-20261211 absorbed 4f29c96e9f07; the 32-entry set re-confirmed against next-20261211 on 2026-12-14; the 36-entry set (adding 1175, 1357, 1359, 2507 absorbed/superseded in next-20261217) re-confirmed against next-20261217 on 2026-12-18; re-confirm again at each snapshot bump.",
   "entries": [
     {
       "package": "sleepy-rc",
@@ -252,6 +252,30 @@
       "check": "patch syntax (git apply)",
       "patch": 2320,
       "reason": "same truncated final hunk as sleepy-rc; applies with GNU patch; re-export pending"
+    },
+    {
+      "package": "sleepy-next",
+      "check": "cumulative apply",
+      "patch": 1175,
+      "reason": "documented preview skip: superseded by base 5e8c4ec10d77 (debugfs terminate write buffer) and 0e387d83953b (test bound before dereferencing); see sleepy-next/PATCH_SOURCES.md"
+    },
+    {
+      "package": "sleepy-next",
+      "check": "cumulative apply",
+      "patch": 1357,
+      "reason": "documented preview skip: absorbed by base 80d2118414f0 (clear stale JPEG and VCN1 IP dump pointers); see sleepy-next/PATCH_SOURCES.md"
+    },
+    {
+      "package": "sleepy-next",
+      "check": "cumulative apply",
+      "patch": 1359,
+      "reason": "documented preview skip: absorbed by base ae2f68e630bd and 1fe77ae4352d (clear ring backup pointer on init failure); see sleepy-next/PATCH_SOURCES.md"
+    },
+    {
+      "package": "sleepy-next",
+      "check": "cumulative apply",
+      "patch": 2507,
+      "reason": "documented preview skip: superseded by base 1217 IOMMU fixes 18886e37a23d, 7f24f90d33af and 2cf4be57b301; see sleepy-next/PATCH_SOURCES.md"
     }
   ]
 }

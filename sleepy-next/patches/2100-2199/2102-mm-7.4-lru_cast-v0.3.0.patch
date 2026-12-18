@@ -10286,7 +10286,7 @@ diff --git a/mm/page_io.c b/mm/page_io.c
  #include "swap.h"
  #include "swap_table.h"
  
-@@ -199,11 +202,153 @@ static void swap_zeromap_folio_clear(str
+@@ -199,11 +202,143 @@ static void swap_zeromap_folio_clear(str
  }
  
  /*
@@ -10382,19 +10382,9 @@ diff --git a/mm/page_io.c b/mm/page_io.c
 +	if (!folio_test_anon(folio))
 +		return false;
 +
-+	/* Fall back to synchronously return AOP_WRITEPAGE_ACTIVATE.
-+	 * folio_memcg -> obj_cgroup_memcg requires RCU read-side held to
-+	 * keep objcg from being freed by a concurrent memcg teardown
-+	 * (lockdep_assert_once in obj_cgroup_memcg). */
-+	{
-+		bool zswap_wb_ok;
-+
-+		rcu_read_lock();
-+		zswap_wb_ok = mem_cgroup_zswap_writeback_enabled(folio_memcg(folio));
-+		rcu_read_unlock();
-+		if (!zswap_wb_ok)
-+			return false;
-+	}
++	/* Fall back to synchronously return AOP_WRITEPAGE_ACTIVATE. */
++	if (!folio_memcg_zswap_writeback_enabled(folio))
++		return false;
 +
 +	/* Swap device must be sync-efficient */
 +	if (!zswap_is_enabled() &&

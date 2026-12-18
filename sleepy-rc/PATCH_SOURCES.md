@@ -3,7 +3,7 @@
 Provenance for every patch in `source=()` of `sleepy-rc/PKGBUILD`.
 
 - **Base:** Linux `v7.3`
-- **Series:** 418 patches
+- **Series:** 470 patches
 - **Companion documents:** `../CHANGELOG.md` records what changed in each
   release. `../LESSONS.md` records the traps. The authoritative range-to-source
   table is in the `patch-audit` skill.
@@ -22,25 +22,25 @@ are supplied by the generator instead, so every row below has a source.
 | `0050–0099` | EDID and display mailing-list patches | 5 |
 | `0101–0113` | CachyOS branch squashes | 6 |
 | `1000–1099` | GPU core (GFX12, GMC, SDMA, PSP, TTM, TLB) | 30 |
-| `1300–1399` | GPU core follow-ups (KFD SMI/VM/ioctl validation, CS validation) | 58 |
-| `1400–1499` | AMD display follow-ups (VRR, color LUT, HDMI RGB range) | 3 |
+| `1300–1399` | GPU core follow-ups (KFD SMI/VM/ioctl validation, CS validation) | 87 |
+| `1400–1499` | AMD display follow-ups (VRR, color LUT, HDMI RGB range, FRL wake) | 7 |
 | `1100–1199` | AMD display (DCN4, colorops) | 46 |
 | `1200–1299` | AMD power management (amd-pstate, CPPC) | 40 |
-| `2000–2099` | Block, I/O, buffers and network (bfq, mq-deadline, zram, io_uring, r8169) | 65 |
+| `2000–2099` | Block, I/O, buffers and network (bfq, mq-deadline, zram, io_uring, r8169, NVMe, CAKE) | 77 |
 | `2100–2199` | Memory management and swap (zstd, LRU-MARIE, gup, zswap) | 50 |
 | `2200–2299` | CPU idle (NAP governor) | 1 |
 | `2300–2399` | Build system and kbuild | 21 |
-| `2400–2499` | Core scheduler and sched-ext | 11 |
-| `2500–2599` | x86 and arch core | 4 |
+| `2400–2499` | Core scheduler and sched-ext | 16 |
+| `2500–2599` | x86, arch and PCI core | 5 |
 | `2600–2699` | Time and timers | 0 |
-| `2800–2899` | Memory management, second series (mm/swap follow-ups) | 12 |
+| `2800–2899` | Memory management, second series (mm/swap follow-ups) | 13 |
 | `2900–2999` | VFS / core filesystem | 0 |
 | `3000–3099` | Platform, USB and hwmon (PROM21 chipset temperature) | 2 |
 | `9000–9099` | agd5f staging + userq lifecycle backports | 39 |
 | `9100–9199` | Retry-fault handling v4 (agd5f staging) | 11 |
 | `9300–9399` | Local fixups (`9320`/`9321` UserQ wedge fix) | 2 |
 
-**Total: 418** patch files, all listed in `PKGBUILD`'s `source=()`.
+**Total: 470** patch files, all listed in `PKGBUILD`'s `source=()`.
 
 **`0900–0999` is preview-only (10 patches).** Natalie Vock's PRT
 explicit-sync series is carried in `sleepy-next/` after the base/0113 block and
@@ -14322,3 +14322,134 @@ Medium ABA under SCHED_CORE and uncapped `SCX_DSP_RETRY`; watch), and the
 Navi-21-only UCLK S3 patches (wrong chip family). The `r8169` runtime-PM
 pair (`4b1a661697a3`, `b297340771f7`) is already in the preview base and
 depends on the 7.4 phylink conversion absent from v7.3.
+
+## Sweep 2026-12-18 — 52 new carries, revisions, revert audit
+
+Series grows **418 -> 470** patch files (51 sweep additions plus the PCI
+prerequisite `2510` required by `1373`). Cumulative apply audit on `v7.3`
+(`audit_series.py`): all 470 patches apply cleanly; every new patch also passes
+both `git apply --check` and `patch -p1 --forward -F2 --dry-run`. `updpkgsums`
+refreshed `b2sums` after the additions. The first build caught that `1373`
+references `pci_dev->fw_sec_busnr`, a 7.4 PCI-core field absent from `v7.3`;
+the dependency was added as `2510` (upstream `c5f687cb477c`) rather than
+hand-writing a port.
+
+### New in sleepy-rc (52)
+
+GPU core / KFD backports carried in the rc (the preview base `next-20261217`
+already contains all their upstream commits, so they are rc-only):
+
+- `1371` drm/amdgpu: wait for queued user submissions at suspend — Logatharshan Thothiralingam — `1d54c8ddb666`
+- `1372` drm/amd: Apply the suspend state guard to dGPUs — Mario Limonciello — `e6d737e50a16`
+- `1373` drm/amdgpu: Match VFCT using initial PCI bus number — Mario Limonciello — `678d0b30f930` (needs `2510` on `v7.3`)
+- `1374` drm/amdgpu: post the ASIC after the reset done at init time — chong li — `458fbc43a263`
+- `1375` drm/amdgpu: keep the commit padding when re-emitting submissions — Ruijing Dong — `4da6437456f0`
+- `1376` drm/amdgpu: fix NULL deref in error path — Pierre-Eric Pelloux-Prayer — `677cb870c2be`
+- `1377` drm/amdgpu: initialize r in amdgpu_ttm_clear_buffer() — Ian Rogers — `89abac69b89b`
+- `1378` drm/amdgpu: initialize r in amdgpu_vm_bo_update() — Ian Rogers — `a66d93ac6e1c`
+- `1379` drm/amdgpu/vm: reserve TTM_NUM_MOVE_FENCES in amdgpu_vm_lock_pd — Benjamin Cheng — `27612b9588d3`
+- `1380` drm/amdgpu/gem: reserve fences on the VM root PD — Benjamin Cheng — `1893e8261de7`
+- `1381` drm/amdkfd: reserve TTM move fences — Benjamin Cheng — `42f3979973a7`
+- `1382` drm/amdgpu: switch vm->tlb_seq to dma_fence_chain handling v4 — Sasha Levin — `512bf5c2e57d` (stable queue `<20261215233534.260894-1-sashal@kernel.org>`)
+- `1383` drm/amdkfd: invalidate destroyed events and track all active waiters — Yaohan Li — `5935007cb104`
+- `1384` drm/amdkfd: lock event_mutex while counting events for CRIU — Changyul Lee — `e9f81dc09014`
+- `1385` drm/amdkfd: don't give a GPU access to SVM ranges when no VM — Zhu Lingshan — `f5afbdc59001`
+- `1386` drm/amdkfd: Fix a race issue at svm_migrate_copy_to_ram() error path — Xiaogang Chen — `affd5345aa4f`
+- `1387` drm/amdkfd: fix units when unmapping a PROT_NONE VMA from GPUs — Perry Yuan — `4731720b3dbc`
+- `1388` drm/amdkfd: preserve the byte address when removing retry faults — Aveline Noir — `f37d2c36832e`
+- `1389` drm/amdkfd: Fix context ID cleanup after failures — Felix Kuehling — `85071c568b16`
+- `1390` drm/amdkfd: fix use-after-free in create_process() error path — Hongyan Xu — `389ce3e5088d` + `b5528ff019b0` (adapted to carry `1365` and `1389`: `ida_init` before `mmu_notifier_get`, error path uses `synchronize_srcu` + `pqm_uninit` + two `kfd_unref_process`)
+- `1391` drm/amdkfd: Swap order of svm_range_dma_unmap_dev and migrate_vma_finalize — Xiaogang Chen — `e88805eec297` (original stable patch, applies after `1386`)
+- `1392` drm/amdgpu: Check correct field in amdgpu_ttm_tt_is_userptr() — Tvrtko Ursulin — `1bcf9a681dc1`
+- `1393` drm/amdkfd: reject KFD fd inherited across execve — Yongqiang Sun — `e8a4c8ce53b5`
+- `1394` drm/amdgpu: always clear stable_pstate_ctx in amdgpu_ctx_fini — Pierre-Eric Pelloux-Prayer — `352c67a3ef80`
+- `1395` drm/amdgpu: skip ras error reset in gpu reset only when uniras is enabled — Ce Sun — `9b1d13ae3256`
+- `1396` drm/amdgpu: skip VM inv eng allocation for schedulerless rings — Frank Min — `dfa2ea815d8a`
+- `1397` drm/amdgpu: use pci_set_master in amdgpu_device_mode1_reset — Pierre-Eric Pelloux-Prayer — `d7e6a3ceec26`
+- `1398` drm/amdkfd: Update the perfcount bit on existing GFX12 queues — Jesse Zhang — `23b8ab4ffb24`
+- `1399` drm/amdgpu/gfx12: fix mutex unlock position for ucode loading — Frank Min — `6c164f839a69`
+
+PCI prerequisite (rc-only; preview base already contains `c5f687cb477c`):
+
+- `2510` PCI: Cache bridge firmware secondary bus number — Mario Limonciello — `c5f687cb477c` (3 insertions; required by `1373` on `v7.3`, which predates `fw_sec_busnr`)
+
+Display:
+
+- `1403` drm/amd/display: Check the FRL link again while a Samsung TV wakes up — Andrzej Piątysek — `<20261217193842.1626986-3-andrzej.piatyszek@gmail.com>` v2 2/2; carried in both packages. Preview applies the posting as-is (including its KUnit tests); the rc port keeps the production hunks only (the rc test file differs), places the call after the `scoped_guard` block, and adapts the header prototypes.
+- `1406` drm/amd/display: Skip DSC padding borrow estimate for zero padding — Nicholas Kazlauskas — `a6a501d17fe0`
+- `1407` drm/amd/display: Honor the Replay stream regeneration wait event — Sasha Levin — `bdad2ec8a2ce` (stable queue `<20261215225934.3877611-1-sashal@kernel.org>`)
+- `1408` drm/edid: Don't mark DisplayID Type VII YCbCr 4:2:0 timings preferred — Arun Iyengar — `8de994c733c0`
+
+CAKE (both packages):
+
+- `2085` net/sched: sch_cake: initialize cobalt rec_inv_sqrt in cobalt_vars_init — Beyonme Devnak — `<20261217202748.8783-1-devnakx@gmail.com>`
+- `2086` net/sched: sch_cake: count the arriving packet in the autorate window — Julius Bairaktaris — `<20261218085957.1308631-1-julius@bairaktaris.de>` (v2 1/2)
+- `2087` net/sched: sch_cake: charge an SCTP GSO packet by its own segments — Julius Bairaktaris — `<20261218085957.1308631-2-julius@bairaktaris.de>` (v2 2/2; adapted separately on each tree because both carry `2045`'s `if (segs <= 1) goto err;`; adds `<linux/sctp.h>` and the `GSO_BY_FRAGS`/`segs <= 1` handling in `cake_overhead()`)
+
+NVMe (`2088`–`2092`) and io_uring (`2093`–`2096`), rc-only because the preview
+base already contains the upstream commits:
+
+- `2088` nvme-pci: shut down the controller if disabling the HMB fails on suspend — Yuho Choi / stable by Sasha Levin — `82dd68297483`
+- `2089` nvme: limit Write Zeroes to 65536 logical blocks — Ankit Gupta — `49a768272ae1`
+- `2090` nvme: guard nvme_strlen() against all-space strings — Guixin Liu — `5819086dff9a`
+- `2091` nvme: bound the reservation report retry loop — Shao Mingyin — `e02b31c13e4e`
+- `2092` nvme: mask the status before checking for Host Identifier Inconsistent — Guixin Liu — `fa213b4b77bb`
+- `2093` io_uring: flush deferred completions in io_req_post_cqe32() — Jens Axboe — `<94d54012-ce77-41b6-8ba0-a094c6e4655c@kernel.dk>`
+- `2094` io_uring/rw: don't reissue requests that were issued blocking — Yun Wang — `<20261215180229.100214-2-arsenova@a7snv.com>` (v3 1/2)
+- `2095` io_uring: clear REQ_F_FORCE_ASYNC when reissuing a request — Yun Wang — `<20261215180229.100214-3-arsenova@a7snv.com>` (v3 2/2; adapted to v7.3 inline `io_free_batch_list()`, since `io_free_batch_req()` is a 7.4 helper)
+- `2096` io_uring/bpf-ops: serialize bpf_io_unreg() with ring teardown — Pavee Zheng — `639dff83d837` (v2)
+
+sched_ext, rc-only because the preview base already contains the upstream commits:
+
+- `2428` sched_ext: Fix unbounded format string reads in the bstr kfuncs — Andrea Righi — `b2b011d3d9cd`
+- `2429` sched_ext: Fix ops_state and ops.dequeue() locking races in dispatch — Sasha Levin — `6418ae3b17d3` (stable queue `<20261215170121.730370-1-sashal@kernel.org>`)
+- `2430` sched_ext: Attach fair_server before tasks fall back to fair on disable — Hang Zhengyang — `97e1c7d467d0`
+- `2431` sched_ext: Don't allow unlocked kfuncs from ops.dump() and ops.init_cids() — Kuba Piecuch — `4fec59cdc2f3`
+- `2432` sched_ext: Enforce SCX_CAP_BASE in core-sched task selection — Kuba Piecuch — `06d89904f7bf`
+
+mm/swap, rc-only because preview base contains `190936e7a5da`:
+
+- `2814` mm/swapfile: really fix integer overflow in swap_show() and swapon() — Oleksandr Natalenko — `190936e7a5da`
+
+### Updated revisions
+
+- `1190` -> v3 1/3 (`20261216-frl-polling-wq-teardown-v3-1-b874cd1bc668@protonmail.com`), both packages; rc keeps its `v7.3` export/prototype port and `[sleepy]` note, preview as posted.
+- `1193` -> v3 2/3 (`...-v3-2-...`), both packages.
+- `1195` -> v2 1/2 (`20261217193842.1626986-2-andrzej.piatyszek@gmail.com`), both packages; rc keeps its ported diff/metadata.
+- `1359` -> v2 (`20261214204101.3075607-1-yinjie.yao@amd.com`), adds `Cc: stable` and `Reviewed-by: Ruijing Dong`, both packages.
+- `2309`, `2310`, `2313`, `2314`, `2315`, `2319`, `2320` -> kbuild v8 (`20261214-build-speedup-v8-*-166975741d62@kernel.org`, Lorenzo Stoakes, 2026-12-14), rc only; the preview copies stay at their documented applied/absorbed state.
+- Preview-only updates (see the preview ledger): `0104` refreshed for `next-20261217`, `1356`/`1358` devcoredump v7 1/8, 8/8, `2052`–`2055` CAKE v19.
+- New preview-only carries: `1366`–`1370`, `1403` (full posting), `1409` (v3 3/3 KUnit test for `1190`/`1191`/`1193`), `2085`–`2087`, `2433`.
+
+### Revert / drop audit
+
+Scanned every `Revert` subject in `torvalds`, `linux-next`, `drm-next`,
+`agd5f-linux`, `linux-pm`, `tip`, the lore mirrors and stable-queue for the
+2026-12-11 -> 2026-12-18 window against all carried subjects:
+
+- **agd5f reverted preview `1356` and `1358` v3** (`5bef27ddf08d`, `53835266b256`, "in favor of a newer version"). Replaced by Matt Turner's devcoredump v7 subset: `1356` v7 1/8, `1366` v7 2/8, `1367` v7 3/8, `1358` v7 8/8 (preview only; rc never carried `1356`–`1358`). Patches 4–7 are deferred: v7 4 has Medium TOCTOU/Low, 5 two Medium, 6 two High UAF/race, 7 Low findings from Sashiko.
+- **`1357`** is now absorbed in the preview base by `80d2118414f0` ("clear stale JPEG and VCN1 IP dump pointers"); preview skips it, superseding the 2026-12-14 note that it stayed carried at v1.
+- **`1359`** is absorbed in the preview base by `ae2f68e630bd`/`1fe77ae4352d` ("clear ring backup pointer on init failure"); kept in rc (v2) because `v7.3` lacks those base commits.
+- **`1175`** is superseded in the preview base by `5e8c4ec10d77` (terminate the debugfs write buffer) + `0e387d83953b` (test the bound before dereferencing in debugfs parser); preview skips it.
+- **`2507`** is superseded in the preview base by the 1217 IOMMU fixes `18886e37a23d`, `7f24f90d33af`, `2cf4be57b301`; preview skips it.
+- **`3001` (`usb: pci-quirks: always assert xHCI OS ownership`) was reverted upstream** by `ed33571be246` (Mario Limonciello, S5 warm resets, `Cc: stable`) and is still carried in `sleepy-rc` only. **Removal requires explicit user approval**; it is flagged here for that decision.
+- No other carried patch is reverted or dropped upstream. `1196`/`1197` remain carried at the author's 11-10 postings; no replacement revision was found in the sweep window.
+- Preview `1368`–`1370` (James Zhu CWSR v7 1/3–3/3, `20261217223506.462594-*`) are preview-only for now: patch 3 reverts `1354` ("move TBA/TMA back to system memory"), so adopting the series in the rc would supersede/remove `1354` and needs explicit user approval. `1369` drops an unrelated comment-removal hunk on adaptation; `1370` is adapted to `>= IP_VERSION(9, 4, 2)`.
+
+### Sources checked
+
+- **Upstream trees and tip:** `torvalds`, `linux-next` (tag `next-20261217`; `next-20261218` was not published at sweep time), `drm-next`, `drm-misc`, `agd5f-linux`, `linux-pm`, `akpm-mm`, `tip`, `stable-queue` (7.3 queue), all branches/heads. New findings captured above (`1371`–`1403`, `1406`–`1408`, `2085`–`2096`, `2428`–`2432`, `2510`, `2814`). `1373` required the new PCI prerequisite `2510` on `v7.3`.
+- **Mailing lists:** lore git mirrors for amd-gfx, dri-devel, lkml (including the new epoch-21 mirror), linux-mm, netdev, linux-block, sched-ext, linux-pm, linux-nvme, linux-pci, io-uring and rust-for-linux, plus the lists.freedesktop.org monthly archives.
+  - Adopted: CAKE v19 (preview `2052`–`2055`), devcoredump v7 subset (`1356`/`1366`/`1367`/`1358`), FRL polling v3 (`1190`/`1193` + preview test `1409`), Samsung TV FRL v2 (`1195`/`1403`), CWSR v7 (preview `1368`–`1370`), CAKE cobalt/autorate/SCTP (`2085`–`2087`), kbuild v8 (`2309`/`2310`/`2313`/`2314`/`2315`/`2319`/`2320`), and the rc-only stable/backport postings listed above.
+  - Rejected/deferred: devcoredump v7 4–7 (Sashiko findings above); the 12-14 USB4/DP-to-HDMI DSC series (`20261215-amdgpu-usb4-dsc-v2-*`, Andrei Rusu de Castro: Sashiko reports 13 and 12 findings including multiple High issues, targets USB4 DPIA tunnels and DP-to-HDMI converters rather than this machine's direct HDMI path). Fresh unmerged io_uring ML fixes are on the watch list; sched_ext private-stacks/factor-out/reject-rq/fork-fix patches are off-target, conflict, or already carried; the sched_ext proxy-donor v2 was withdrawn by its author and is fixed in tip `9e86bd0f478d`; the sched_ext kick irq_work posting is unmerged with Sashiko Low findings (watch). Many stable items are off-target (gfx12.1/11/9, APUs, PTL gfx9.4.3, VPE, USB4/TB, NVMe multipath/fc/tcp/nvmet, MGLRU under `lru_cast`, CPPC zero prerequisite absent in `v7.3`).
+- Display `1404` (`e821744927c9`) and `1405` (`ff37a7367d76`) were dropped after
+  the ACP audit: they only modify DCN31/314/35 optc and legacy DCN10 DML1
+  validation, leaving DCN401 (this GPU) untouched; the preview base already
+  carries both upstream commits.
+- **drm/amd work items (GitLab API, no User-Agent, `updated_after`):** 67 issues updated in the window (54 open / 13 closed; 22 new). `#5949` is fixed by carried `1246`; `#6232` is covered by `1163`/`1164`. Watch with no verified patch: `#6246` SMU 14.0.2 PPT cap truncation formula (`((limit * 100) / msg_limit - 100)` in `smu_v14_0_2_set_ppt_limit()`, reporter-tested only; AMD still confirming), `#6307`/`#6313` new DCN4 phantom-plane NULL-deref regression reports. `#6294` soft-recovery thread not adopted; `#5294`, `#6279`, `#5934` and `#6310` unchanged without fixes; `#5663` is fixed in base. All other updates are off-target chips/laptop BIOS/eGPU reports. Full issue notes: `repos/_sweep/2026-12-18/wi-report.md` (scratch, not committed).
+- **Phoronix:** checked through 2026-12-18 (`repos/_sweep/2026-12-18/phoronix-report.md`): no new on-target fix to adopt. Watch: zswap batch-entry-freeing RFC, `gpu_type` sysfs, and future 7.5 RDNA5/GFX13 items; AES-GCM is already in base.
+- **CAST / LRU-CAST:** `2102` remains v0.3.0 (2026-11-24); the rc patch matches the upstream `lru_cast` 7.3-rc7 patch line-for-line (no new revision).
+- **NAP:** `2200` stays at v0.7.1. Upstream regenerated the patch on 2026-12-15 as commit `656166d8341b` with **identical code** (the only difference is README and SVG docs removed from the patch body, 12 files/4054 lines vs 20 files/12208 lines); the carried copy keeps the docs and needs no code update.
+- **Salkim (all branches):** both `salkim-7.3` and `salkim-7.4` were force-rebased 2026-12-16 with a large reworked VM/UserQ batch stack; the new fixes do not apply to our PRT+salkim hybrid preview. Salkim's HDMI debugfs buffer fix is already covered by `1175`/the preview base; the MES compute-resume failure fix is deferred.
+- **CachyOS family:** `cachyos-linux` (7.3/7.4 branches), `cachyos-kernel-patches`, `sirlucjan-kernel-patches`, `cachymod`, `linux-tkg`, `pixelcluster`: no new on-target patch. CachyOS only adds BORE 7.0.2/handheld/NVIDIA items (off-target); CachyOS `7.4/base` had the refreshed `0104` applied preview-only.
+- **Build/verification:** see root `CHANGELOG.md` for the final build and BTF results.

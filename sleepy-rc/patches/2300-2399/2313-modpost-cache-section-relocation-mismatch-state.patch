@@ -1,60 +1,8 @@
-From 15977c120a2ca6643d606f96e2f27dbe48c7ec8f Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: "Lorenzo Stoakes (ARM)" <ljs@kernel.org>
-Date: Thu, 17 Sep 2026 17:06:22 +0100
-Subject: [PATCH v3 12/20] modpost: cache section relocation mismatch state
-Precedence: bulk
-X-Mailing-List: rust-for-linux@vger.kernel.org
-List-Id: <rust-for-linux.vger.kernel.org>
-List-Subscribe: <mailto:rust-for-linux+subscribe@vger.kernel.org>
-List-Unsubscribe: <mailto:rust-for-linux+unsubscribe@vger.kernel.org>
-MIME-Version: 1.0
-Content-Type: text/plain; charset="utf-8"
-Content-Transfer-Encoding: 7bit
-Message-Id: <20260917-build-speedup-v3-12-9ecf4163ff36@kernel.org>
-References: <20260917-build-speedup-v3-0-9ecf4163ff36@kernel.org>
-In-Reply-To: <20260917-build-speedup-v3-0-9ecf4163ff36@kernel.org>
-To: Linus Torvalds <torvalds@linux-foundation.org>, 
- Nathan Chancellor <nathan@kernel.org>, Nicolas Schier <nsc@kernel.org>, 
- Nick Desaulniers <ndesaulniers@google.com>, 
- Bill Wendling <morbo@google.com>, Justin Stitt <justinstitt@google.com>, 
- Masahiro Yamada <masahiroy@kernel.org>, Alexey Gladkov <legion@kernel.org>, 
- Thomas Gleixner <tglx@kernel.org>, Ingo Molnar <mingo@redhat.com>, 
- Borislav Petkov <bp@alien8.de>, Dave Hansen <dave.hansen@linux.intel.com>, 
- x86@kernel.org, "H. Peter Anvin" <hpa@zytor.com>, 
- Paul Walmsley <pjw@kernel.org>, Palmer Dabbelt <palmer@dabbelt.com>, 
- Albert Ou <aou@eecs.berkeley.edu>, Alexandre Ghiti <alex@ghiti.fr>, 
- Arnd Bergmann <arnd@arndb.de>, Catalin Marinas <catalin.marinas@arm.com>, 
- Will Deacon <will@kernel.org>, Mark Rutland <mark.rutland@arm.com>, 
- Ard Biesheuvel <ardb@kernel.org>, 
- Ilias Apalodimas <ilias.apalodimas@linaro.org>, 
- Josh Poimboeuf <jpoimboe@kernel.org>, Peter Zijlstra <peterz@infradead.org>, 
- Miguel Ojeda <ojeda@kernel.org>, Boqun Feng <boqun@kernel.org>, 
- Gary Guo <gary@garyguo.net>, 
- =?utf-8?q?Bj=C3=B6rn_Roy_Baron?= <bjorn3_gh@protonmail.com>, 
- Benno Lossin <lossin@kernel.org>, Andreas Hindborg <a.hindborg@kernel.org>, 
- Alice Ryhl <aliceryhl@google.com>, Trevor Gross <tmgross@umich.edu>, 
- Danilo Krummrich <dakr@kernel.org>, 
- Daniel Almeida <daniel.almeida@collabora.com>, 
- Tamir Duberstein <tamird@kernel.org>, 
- Alexandre Courbot <acourbot@nvidia.com>, 
- =?utf-8?q?Onur_=C3=96zkan?= <work@onurozkan.dev>, 
- Jonathan Corbet <corbet@lwn.net>, Randy Dunlap <rdunlap@infradead.org>, 
- Kees Cook <kees@kernel.org>, "Gustavo A. R. Silva" <gustavoars@kernel.org>
-Cc: linux-kbuild@vger.kernel.org, linux-kernel@vger.kernel.org, 
- llvm@lists.linux.dev, linux-riscv@lists.infradead.org, 
- linux-arch@vger.kernel.org, linux-arm-kernel@lists.infradead.org, 
- linux-efi@vger.kernel.org, rust-for-linux@vger.kernel.org, 
- linux-doc@vger.kernel.org, Jens Axboe <axboe@kernel.dk>, 
- linux-hardening@vger.kernel.org, "Lorenzo Stoakes (ARM)" <ljs@kernel.org>
-X-Mailer: b4 0.14.3
-X-Developer-Signature: v=1; a=openpgp-sha256; l=4714; i=ljs@kernel.org;
- h=from:subject:message-id; bh=Ec1/kqBneOXNUE0gtcHjI1qdlGW1hFvqVFIOwSgkaek=;
- b=owGbwMvMwCV2fu7ZrsZH9SKMp9WSGLLW8P+ryj603Nm39dGf1hVTP+rqnEi9q27mMaXgg/K02
- AucvcUyHaUsDGJcDLJiiizPv4jvDxIJm9d5wd8NZg4rE8gQBi5OAZhIEBvD//D3lclMpacDZp3t
- 2XK0I/SO49wnm6e8Yq2uz9x87JVL2hOG/4WtpWn3I5qrawMaLy0o/8Szkeex6wTvJJmmKIfXL+0
- usAEA
-X-Developer-Key: i=ljs@kernel.org; a=openpgp;
- fpr=E7F417BF5214569E89D04F46CF9DCD8A81E27F14
+Date: Mon, 14 Dec 2026 14:43:53 +0000
+Subject: [PATCH v8 3/7] modpost: cache section relocation mismatch state
+Message-ID: <20261214-build-speedup-v8-3-166975741d62@kernel.org>
 
 For every relocation modpost invokes check_section_mismatch() to determine
 whether there is any kind of mismatch between the source and destination,
@@ -70,8 +18,12 @@ Therefore cache not only mismatch categorisation but also whether a
 mismatch even exists for a given section and look up the sections in the
 cache.
 
-Special indices (undefined, absolute, common) take the uncached path as
-before.
+Only one sectioncheck[] entry can apply to a source section, as their
+source patterns are disjoint, so keep one cache per entry rather than
+clearing a single cache for every relocation section. Each cache takes a
+byte per destination section.
+
+Reserved indices (absolute, common) take the uncached path as before.
 
 This results in very significant speed ups for allmodconfig incremental
 builds.
@@ -87,72 +39,139 @@ Whole build, 128-thread Threadripper 9980X, best of N runs:
   x86 allmodconfig, touch mm/vma.c, gcc    33.9s    29.4s     -4.5s (-13%)
   x86 allmodconfig, touch mm/vma.c, clang  31.9s    27.9s     -4.0s (-13%)
 
-Assisted-by: LLM
+Reviewed-by: Nathan Chancellor <nathan@kernel.org>
+Reviewed-by: Petr Pavlu <petr.pavlu@suse.com>
 Signed-off-by: Lorenzo Stoakes (ARM) <ljs@kernel.org>
 ---
- scripts/mod/modpost.c | 66 +++++++++++++++++++++++++++++++++++++++++++++++++--
- 1 file changed, 64 insertions(+), 2 deletions(-)
+ scripts/mod/modpost.c | 111 +++++++++++++++++++++++++++++++++++++++++++-------
+ scripts/mod/modpost.h |  12 ++++++
+ 2 files changed, 108 insertions(+), 15 deletions(-)
 
 diff --git a/scripts/mod/modpost.c b/scripts/mod/modpost.c
-index 75374c64b8cc..0fd43c8a89ea 100644
+index 75374c64b8cc..d2a8388a6c1b 100644
 --- a/scripts/mod/modpost.c
 +++ b/scripts/mod/modpost.c
-@@ -1155,12 +1155,67 @@ static void check_export_symbol(struct module *mod, struct elf_info *elf,
+@@ -886,11 +886,25 @@ static const struct sectioncheck sectioncheck[] = {
+ }
+ };
+ 
+-static const struct sectioncheck *section_mismatch(
+-		const char *fromsec, const char *tosec)
++#define NR_SECTION_CHECKS	ARRAY_SIZE(sectioncheck)
++
++/* The entries' source sections are disjoint, so at most one applies. */
++static const struct sectioncheck *section_check(const char *fromsec)
+ {
+ 	int i;
+ 
++	for (i = 0; i < NR_SECTION_CHECKS; i++) {
++		if (match(fromsec, sectioncheck[i].fromsec))
++			return &sectioncheck[i];
++	}
++
++	return NULL;
++}
++
++/* Does the check forbid a relocation into the destination section? */
++static bool section_check_fails(const struct sectioncheck *check,
++				const char *tosec)
++{
+ 	/*
+ 	 * The target section could be the SHT_NUL section when we're
+ 	 * handling relocations to un-resolved symbols, trying to match it
+@@ -898,19 +912,14 @@ static const struct sectioncheck *section_mismatch(
+ 	 * architectures.
+ 	 */
+ 	if (*tosec == '\0')
+-		return NULL;
++		return false;
+ 
+-	for (i = 0; i < ARRAY_SIZE(sectioncheck); i++) {
+-		const struct sectioncheck *check = &sectioncheck[i];
++	if (check->bad_tosec[0] && match(tosec, check->bad_tosec))
++		return true;
++	if (check->good_tosec[0] && !match(tosec, check->good_tosec))
++		return true;
+ 
+-		if (match(fromsec, check->fromsec)) {
+-			if (check->bad_tosec[0] && match(tosec, check->bad_tosec))
+-				return check;
+-			if (check->good_tosec[0] && !match(tosec, check->good_tosec))
+-				return check;
+-		}
+-	}
+-	return NULL;
++	return false;
+ }
+ 
+ /**
+@@ -1155,12 +1164,78 @@ static void check_export_symbol(struct module *mod, struct elf_info *elf,
  			 name);
  }
  
-+/*
-+ * mismatch_cache[section index] ->
-+ *   0 - uncached.
-+ *  -1 - no mismatch.
-+ *  >0 - mismatch index + 1.
-+ */
-+static int *mismatch_cache;
++/* What a section mismatch cache entry holds. */
++enum {
++	MISMATCH_UNCACHED,
++	MISMATCH_NONE,
++	MISMATCH_FOUND,
++};
 +
-+static void init_mismatch_cache(unsigned int num_sections)
++static void init_mismatch_caches(struct elf_info *elf)
 +{
-+	mismatch_cache = xcalloc(num_sections, sizeof(*mismatch_cache));
++	elf->mismatch_caches = xcalloc(NR_SECTION_CHECKS * elf->num_sections,
++				       sizeof(*elf->mismatch_caches));
 +}
 +
-+static void reset_mismatch_cache(unsigned int num_sections)
++/* Use the check that applies to the source section and its cache, if any. */
++static void select_mismatch_cache(struct elf_info *elf, const char *fromsec)
 +{
-+	memset(mismatch_cache, 0, num_sections * sizeof(*mismatch_cache));
++	const struct sectioncheck *check = section_check(fromsec);
++	size_t row;
++
++	elf->mismatch_check = check;
++	elf->mismatch_cache = NULL;
++	if (!check)
++		return;
++
++	row = check - sectioncheck;
++	elf->mismatch_cache = &elf->mismatch_caches[row * elf->num_sections];
 +}
 +
-+static void free_mismatch_cache(void)
++static void free_mismatch_caches(struct elf_info *elf)
 +{
-+	free(mismatch_cache);
-+	mismatch_cache = NULL;
++	free(elf->mismatch_caches);
++	elf->mismatch_caches = NULL;
++	elf->mismatch_cache = NULL;
++	elf->mismatch_check = NULL;
 +}
 +
-+static const struct sectioncheck
-+*cache_mismatch(unsigned int secndx, const struct sectioncheck *mismatch)
++static const struct sectioncheck *get_section_mismatch(const struct elf_info *elf,
++		unsigned int to_secndx)
 +{
-+	if (!mismatch) {
-+		mismatch_cache[secndx] = -1;
++	const struct sectioncheck *check = elf->mismatch_check;
++	unsigned char *cached;
++
++	if (!check)
++		return NULL;
++
++	/* Reserved indices (absolute, common) lie beyond the cache. */
++	if (to_secndx >= elf->num_sections) {
++		if (section_check_fails(check, sec_name(elf, to_secndx)))
++			return check;
 +		return NULL;
 +	}
 +
-+	mismatch_cache[secndx] = (mismatch - sectioncheck) + 1;
-+	return mismatch;
-+}
++	cached = &elf->mismatch_cache[to_secndx];
++	if (*cached == MISMATCH_UNCACHED) {
++		if (section_check_fails(check, sec_name(elf, to_secndx)))
++			*cached = MISMATCH_FOUND;
++		else
++			*cached = MISMATCH_NONE;
++	}
 +
-+static const struct sectioncheck *get_section_mismatch(const char *fromsec,
-+		const struct elf_info *elf, unsigned int secndx)
-+{
-+	int cached;
-+
-+	if (secndx >= elf->num_sections)
-+		return section_mismatch(fromsec, sec_name(elf, secndx));
-+
-+	cached = mismatch_cache[secndx];
-+	if (cached < 0)
-+		return NULL;
-+	if (cached > 0)
-+		return &sectioncheck[cached - 1];
-+
-+	return cache_mismatch(secndx,
-+			      section_mismatch(fromsec, sec_name(elf, secndx)));
++	if (*cached == MISMATCH_FOUND)
++		return check;
++	return NULL;
 +}
 +
  static void check_section_mismatch(struct module *mod, struct elf_info *elf,
@@ -161,45 +180,74 @@ index 75374c64b8cc..0fd43c8a89ea 100644
  				   Elf_Addr faddr, Elf_Addr taddr)
  {
 -	const char *tosec = sec_name(elf, get_secindex(elf, sym));
-+	const unsigned int to_secndx = get_secindex(elf, sym);
++	unsigned int to_secndx = get_secindex(elf, sym);
 +	const char *tosec = sec_name(elf, to_secndx);
  	const struct sectioncheck *mismatch;
  
  	if (module_enabled && elf->export_symbol_secndx == fsecndx) {
-@@ -1168,7 +1223,7 @@ static void check_section_mismatch(struct module *mod, struct elf_info *elf,
+@@ -1168,7 +1243,7 @@ static void check_section_mismatch(struct module *mod, struct elf_info *elf,
  		return;
  	}
  
 -	mismatch = section_mismatch(fromsec, tosec);
-+	mismatch = get_section_mismatch(fromsec, elf, to_secndx);
++	mismatch = get_section_mismatch(elf, to_secndx);
  	if (!mismatch)
  		return;
  
-@@ -1445,6 +1500,8 @@ static void check_sec_ref(struct module *mod, struct elf_info *elf)
+@@ -1445,6 +1520,8 @@ static void check_sec_ref(struct module *mod, struct elf_info *elf)
  {
  	int i;
  
-+	init_mismatch_cache(elf->num_sections);
++	init_mismatch_caches(elf);
 +
  	/* Walk through all sections */
  	for (i = 0; i < elf->num_sections; i++) {
  		Elf_Shdr *sechdr = &elf->sechdrs[i];
-@@ -1461,6 +1518,9 @@ static void check_sec_ref(struct module *mod, struct elf_info *elf)
+@@ -1461,6 +1538,8 @@ static void check_sec_ref(struct module *mod, struct elf_info *elf)
  			if (match(secname, section_white_list))
  				continue;
  
-+			/* Reset cache per-section. */
-+			reset_mismatch_cache(elf->num_sections);
++			select_mismatch_cache(elf, secname);
 +
  			start = sym_get_data_by_offset(elf, i, 0);
  			stop = start + sechdr->sh_size;
  
-@@ -1472,6 +1532,8 @@ static void check_sec_ref(struct module *mod, struct elf_info *elf)
+@@ -1472,6 +1551,8 @@ static void check_sec_ref(struct module *mod, struct elf_info *elf)
  					    start, stop);
  		}
  	}
 +
-+	free_mismatch_cache();
++	free_mismatch_caches(elf);
  }
  
  static char *remove_dot(char *s)
+diff --git a/scripts/mod/modpost.h b/scripts/mod/modpost.h
+index 666beca685e4..2ed2096cc1dd 100644
+--- a/scripts/mod/modpost.h
++++ b/scripts/mod/modpost.h
+@@ -137,6 +137,8 @@ struct module {
+ 	char name[];
+ };
+ 
++struct sectioncheck;
++
+ struct elf_info {
+ 	size_t size;
+ 	Elf_Ehdr     *hdr;
+@@ -160,6 +162,16 @@ struct elf_info {
+ 	Elf32_Word   *symtab_shndx_stop;
+ 
+ 	struct symsearch *symsearch;
++
++	/*
++	 * Section mismatch caches, one per sectioncheck[] entry, indexed by
++	 * destination section and holding MISMATCH_UNCACHED, MISMATCH_NONE or
++	 * MISMATCH_FOUND. mismatch_check and mismatch_cache are the entry that
++	 * applies to the section being checked and its cache, NULL if none.
++	 */
++	unsigned char *mismatch_caches;
++	unsigned char *mismatch_cache;
++	const struct sectioncheck *mismatch_check;
+ };
+ 
+ /* Accessor for sym->st_shndx, hides ugliness of "64k sections" */

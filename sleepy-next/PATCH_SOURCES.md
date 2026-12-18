@@ -15,11 +15,11 @@ moved, so the full ledger is not duplicated here.
 
 | | |
 |---|---|
-| Snapshot | `next-20261211`, commit `b9e6e52465c9` (tag object `aa03f4a2a384`) |
-| Source | `https://git.kernel.org/pub/scm/linux/kernel/git/next/linux-next.git/snapshot/next-20261211.tar.gz` |
-| Snapshot tree `Makefile` | `7.4.0-rc6` — the base release, **deliberately not used in the release name** |
-| Kernel release | `2026.12.11-1-sleepy-next` |
-| Package | `linux-sleepy-next-2026.12.11-1` |
+| Snapshot | `next-20261217`, commit `4ec6bc80cce1` (tag object `1f6b8c751c49`) |
+| Source | `https://git.kernel.org/pub/scm/linux/kernel/git/next/linux-next.git/snapshot/next-20261217.tar.gz` |
+| Snapshot tree `Makefile` | `7.4.0-rc7` — the base release, **deliberately not used in the release name** |
+| Kernel release | `2026.12.17-1-sleepy-next` |
+| Package | `linux-sleepy-next-2026.12.17-1` |
 
 ### Versioning: the snapshot date, not the base rc
 
@@ -3291,3 +3291,72 @@ postings rejected/deferred in the same pass: HPD-pulse debounce series
 carries patch 5; patch 1 is no-op hardening). Both packages' cumulative apply
 is re-run after these additions; expected failures remain the 32 documented
 skips.
+
+## Bump 2026-12-18 — `next-20261217`, 211 listed / 175 applied
+
+`next-20261217` (tag object `1f6b8c751c49f6cf78ad0c60a6b3ac39692afbc0`,
+peeled commit `4ec6bc80cce1534fe02ad10f031a47952b7affa7`) is the latest
+published linux-next snapshot as of 2026-12-18 (`next-20261218` had not been
+tagged when the bump was cut; the next sweep should recheck its delta).
+`_srctag` moves from `next-20261211`, `pkgrel` resets to 1, and the release is
+**2026.12.17-1** (the snapshot `Makefile` names `7.4.0-rc7`). The build stays on
+the kernel.org ClangBuiltLinux toolchain **23.1.7**.
+
+### Series state
+
+**211 listed / 175 applied.** The 36 dry-run failures are all documented skips
+and are baselined in `known-issues.json`: the prior 32-entry set plus `1175`,
+`1357`, `1359` and `2507`, newly absorbed or superseded in the 1217 base. No
+patch was dropped from `source=()`; skipped patches stay listed as inert
+no-ops. Cumulative apply (`audit_series.py`) confirms the 175 applied and 36
+skips.
+
+Newly absorbed/superseded in `next-20261217`:
+
+- `1175` superseded by base `5e8c4ec10d77` ("debugfs: terminate the write buffer") + `0e387d83953b` ("test the bound before dereferencing in the debugfs parser").
+- `1357` absorbed by base `80d2118414f0` ("clear stale JPEG and VCN1 IP dump pointers"); this supersedes the 2026-12-14 note that it stayed carried at v1.
+- `1359` absorbed by base `ae2f68e630bd`/`1fe77ae4352d` ("clear ring backup pointer on init failure"); kept in rc at v2 because `v7.3` lacks those base commits.
+- `2507` superseded by the 1217 IOMMU fixes `18886e37a23d`, `7f24f90d33af`, `2cf4be57b301`.
+
+### New preview-only carries (11)
+
+- `1366` drm/amdgpu: read devcoredump IBs according to their placement — Matt Turner — `<20261216-amdgpu-devcoredump-fixes-v7-2-e74b556769ce@gmail.com>` (v7 2/8)
+- `1367` drm/amdgpu: fix reading devcoredump IBs from VRAM — Matt Turner — `<20261216-amdgpu-devcoredump-fixes-v7-3-e74b556769ce@gmail.com>` (v7 3/8)
+- `1368` drm/amdkfd: rebuild CWSR TBA/TMA in VRAM after system resume — James Zhu — `<20261217223506.462594-2-James.Zhu@amd.com>` (v7 1/3)
+- `1369` drm/amdkfd: allocate the CWSR buffer in contiguous CPU visible VRAM — James Zhu — `<20261217223506.462594-3-James.Zhu@amd.com>` (v7 2/3; adapted, dropping an unrelated comment-removal hunk)
+- `1370` Revert "drm/amdkfd: move TBA/TMA back to system memory" — James Zhu — `<20261217223506.462594-4-James.Zhu@amd.com>` (v7 3/3; adapted to `>= IP_VERSION(9, 4, 2)`)
+- `1403` drm/amd/display: Check the FRL link again while a Samsung TV wakes up — Andrzej Piątysek — `<20261217193842.1626986-3-andrzej.piatyszek@gmail.com>` (v2 2/2, full posting including KUnit tests; the rc carries the production hunks only)
+- `1409` drm/amd/display: Test connector init with FRL status polling pending — Eren Özen — `<20261216-frl-polling-wq-teardown-v3-3-b874cd1bc668@protonmail.com>` (v3 3/3 KUnit test for `1190`/`1191`/`1193`; preview-only because the v7.3 KUnit test file differs)
+- `2085` net/sched: sch_cake: initialize cobalt rec_inv_sqrt in cobalt_vars_init — Beyonme Devnak — `<20261217202748.8783-1-devnakx@gmail.com>`
+- `2086` net/sched: sch_cake: count the arriving packet in the autorate window — Julius Bairaktaris — `<20261218085957.1308631-1-julius@bairaktaris.de>` (v2 1/2)
+- `2087` net/sched: sch_cake: charge an SCTP GSO packet by its own segments — Julius Bairaktaris — `<20261218085957.1308631-2-julius@bairaktaris.de>` (v2 2/2; adapted for `2045`'s `if (segs <= 1) goto err;`)
+- `2433` sched_ext: Keep the PM bypass balanced across root replacement — Andrea Righi — `<20261216232109.2625703-1-arighi@nvidia.com>` (v2, `for-7.4-fixes`; the PM-bypass/root-replacement infrastructure exists only in 7.4, absent from v7.3)
+
+### Preview-only updates
+
+- **`0104`** regenerated against `next-20261217` (from CachyOS `7.4/base`
+  `4767a40a6f1d`) for the 1217 `mm.h` `atomic_long` context; the empty
+  `membarrier` stub stays `static inline`.
+- **`2102` (lru_cast v0.3.0)** adapted to the 1217 zswap helper rename:
+  `kcompressd_store()` now calls `folio_memcg_zswap_writeback_enabled(folio)`
+  (the 1217 inline wrapper holds `guard(rcu)()`) instead of the removed
+  `mem_cgroup_zswap_writeback_enabled(folio_memcg(folio))`; the edited patch
+  applies cleanly to clean `next-20261217`.
+- **`1356` and `1358`** -> Matt Turner's devcoredump v7 1/8 and 8/8 (replacing
+  v3, which agd5f reverted in `5bef27ddf08d` / `53835266b256` "in favor of a
+  newer version"). v7 4/8–7/8 are deferred: Sashiko reports Medium TOCTOU/Low
+  on 4, two Medium on 5, two High UAF/race on 6, and Low on 7.
+- **`2052`–`2055`** -> CAKE v19 (`QDISC-BA27.v19.r0.20261217123841-1..4@mojatatu.com`,
+  Jamal Hadi Salim, 2026-12-17): return classifier result, split-GSO list
+  iterator, cap accounted backlog, resolve flow after split admitted.
+- **`1190`/`1193`** -> FRL polling v3 1/3 and 2/3 (`20261216-frl-polling-wq-teardown-v3-*`, Eren Özen); **`1195`** -> v2 1/2; **`1359`** -> v2. All four are shared with the rc; the preview carries the postings as posted (rc carries its v7.3/7.3-compatible ports where noted in the rc ledger).
+- **`1368`–`1370`** are preview-only: `1370` reverts `1354` ("move TBA/TMA back to system memory"); rc keeps `1354` as its own fix until removal is explicitly approved.
+- **`2433`** preview-only: depends on 7.4 PM-bypass code absent from v7.3.
+- Verified skips: the 36 documented cumulative-apply entries in
+  `.claude/skills/kernel-verify/known-issues.json` (32 prior + `1175`, `1357`,
+  `1359`, `2507`).
+
+### Verification
+
+See root `CHANGELOG.md` for build and `.BTF` verification results after the
+clean `makepkg` run.

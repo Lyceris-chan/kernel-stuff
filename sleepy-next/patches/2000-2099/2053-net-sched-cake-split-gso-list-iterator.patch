@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Jamal Hadi Salim <jhs@mojatatu.com>
-Date: Sun, 13 Dec 2026 07:00:51 -0500
-Subject: [PATCH net-next v18 2/4] net/sched: cake: use a dedicated split-GSO list iterator
-Message-ID: <QDISC-BA27.v18.r0.20261213053114-2@mojatatu.com>
+Date: Thu, 17 Dec 2026 12:43:54 -0500
+Subject: [PATCH net-next v19 2/4] net/sched: cake: use a dedicated split-GSO list iterator
+Message-ID: <QDISC-BA27.v19.r0.20261217123841-2@mojatatu.com>
 
 skb_list_walk_safe(segs, segs, nskb) reuses the list head as the walk
 cursor, so segs no longer names the segment list once the walk finishes.
@@ -17,10 +17,10 @@ Signed-off-by: Jamal Hadi Salim <jhs@mojatatu.com>
  1 file changed, 11 insertions(+), 11 deletions(-)
 
 diff --git a/net/sched/sch_cake.c b/net/sched/sch_cake.c
-index 2eed13ece6c8..43b82c2b21ed 100644
+index 694d1c2f0293..7b34107b0f13 100644
 --- a/net/sched/sch_cake.c
 +++ b/net/sched/sch_cake.c
-@@ -1816,7 +1816,7 @@ static s32 cake_enqueue(struct sk_buff *skb, struct Qdisc *sch,
+@@ -1814,7 +1814,7 @@ static s32 cake_enqueue(struct sk_buff *skb, struct Qdisc *sch,
  		WRITE_ONCE(b->max_skblen, len);
  
  	if (qdisc_pkt_segs(skb) > 1 && q->config->rate_flags & CAKE_FLAG_SPLIT_GSO) {
@@ -29,7 +29,7 @@ index 2eed13ece6c8..43b82c2b21ed 100644
  		netdev_features_t features = netif_skb_features(skb);
  		unsigned int slen = 0, numsegs = 0;
  
-@@ -1824,19 +1824,19 @@ static s32 cake_enqueue(struct sk_buff *skb, struct Qdisc *sch,
+@@ -1822,19 +1822,19 @@ static s32 cake_enqueue(struct sk_buff *skb, struct Qdisc *sch,
  		if (IS_ERR_OR_NULL(segs))
  			return qdisc_drop(skb, sch, to_free);
  

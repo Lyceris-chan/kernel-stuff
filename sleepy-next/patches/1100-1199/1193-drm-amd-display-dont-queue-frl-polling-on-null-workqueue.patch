@@ -1,7 +1,10 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?utf-8?q?Eren_=C3=96zen_via_B4_Relay?= <devnull+erenozen.protonmail.com@kernel.org>
+Date: Wed, 16 Dec 2026 10:26:53 +0300
+Subject: [PATCH v3 2/3] drm/amd/display: Don't queue FRL status polling on a NULL workqueue
+Message-ID: <20261216-frl-polling-wq-teardown-v3-2-b874cd1bc668@protonmail.com>
+
 From: Eren Özen <erenozen@protonmail.com>
-Date: Wed, 18 Nov 2026 15:10:53 +0300
-Subject: drm/amd/display: Don't queue FRL status polling on a NULL workqueue
 
 If create_singlethread_workqueue() fails in amdgpu_dm_init(), the
 driver only logs an error and continues with
@@ -11,24 +14,20 @@ queue_delayed_work(). When the 200ms timer fires,
 delayed_work_timer_fn() dereferences it in __queue_work() and the
 kernel oopses in softirq context.
 
-Skip the polling when the workqueue is missing, the same way
-amdgpu_dm_crtc_set_vblank() only queues vblank control work when
-vblank_control_workqueue exists. FRL link status is then not polled,
-but the display keeps working.
+Skip the polling when the workqueue is missing. FRL link status is then
+not polled, but the display keeps working.
 
 Fixes: 5c9b8b27a883 ("drm/amd/display: Tie FRL support into amdgpu_dm")
-Assisted-by: Claude:claude-opus-5-5
 Signed-off-by: Eren Özen <erenozen@protonmail.com>
-
 ---
  drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c | 2 +-
  1 file changed, 1 insertion(+), 1 deletion(-)
 
 diff --git a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c
-index af7acfbbf9e0..201aba79e43b 100644
+index 0d74bcc32029..b3a51bbd9715 100644
 --- a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c
 +++ b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c
-@@ -4891,7 +4891,7 @@ static void amdgpu_dm_commit_streams(struct drm_atomic_commit *state,
+@@ -5069,7 +5069,7 @@ static void amdgpu_dm_commit_streams(struct drm_atomic_commit *state,
  		}
  	}
  
@@ -37,8 +36,3 @@ index af7acfbbf9e0..201aba79e43b 100644
  		if (queue_delayed_work(dm->hdmi_frl_status_polling_wq,
  				       &dm->hdmi_frl_status_polling_work,
  				       msecs_to_jiffies(dm->hdmi_frl_status_polling_delay_ms)))
-
--- 
-2.56.0
-
-

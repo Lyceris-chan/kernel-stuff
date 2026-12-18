@@ -1,0 +1,221 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: James Zhu <James.Zhu@amd.com>
+Date: Thu, 17 Dec 2026 17:35:04 -0500
+Subject: [PATCH v7 1/3] drm/amdkfd: rebuild CWSR TBA/TMA in VRAM after system resume
+Message-ID: <20261217223506.462594-2-James.Zhu@amd.com>
+
+The CWSR TBA/TMA buffer is pinned, so it is not evicted on suspend. When
+it lives in VRAM its contents are lost once the GPU loses power, and
+nothing writes them again on resume. The first context switch after
+resume then runs a garbage trap handler and hangs the GPU.
+
+Only the kernel writes this buffer: the CWSR trap handler, the
+second-level TBA/TMA addresses and the debug trap flag. Keep a copy of
+the three TMA values and rebuild the whole buffer from kgd2kfd_resume()
+on system resume, before the queue manager is started, and flush HDP
+so that the GPU sees it.
+
+This is done once per kfd_dev, for the pdds of all its nodes. No lock is
+taken against the ioctls that write the buffer: user space is frozen on
+system resume.
+
+Runtime resume is skipped, VRAM is assumed to keep its contents across
+runtime suspend. Do not hold a runtime PM reference for it, the process
+takes one when it binds to the device.
+
+The writes at allocation and from the set trap handler and debug trap
+ioctls did not flush HDP either. Do it for a buffer in VRAM.
+
+v2: flush HDP after the existing writes as well (sashiko-bot)
+v3: skip the HDP flush while a GPU reset is running, walk the process
+    table with hash_for_each() under kfd_processes_mutex (sashiko-bot)
+v4: remove cwsr_lock, rename tba2_addr and tma2_addr to user_tba_addr and
+    user_tma_addr (Philip Yang)
+v6: rebuild on runtime resume as well, do not take a runtime PM reference
+    (Philip Yang)
+v7: rebuild on system resume only again (Philip Yang)
+
+Fixes: fe5966d4fdcb ("drm/amdkfd: move TBA/TMA from system to device memory")
+Co-developed-by: Heng Zhou <Heng.Zhou@amd.com>
+Signed-off-by: Heng Zhou <Heng.Zhou@amd.com>
+Signed-off-by: James Zhu <James.Zhu@amd.com>
+Reviewed-by: Philip Yang <philip.yang@amd.com>
+---
+ drivers/gpu/drm/amd/amdkfd/kfd_device.c  |  9 +++
+ drivers/gpu/drm/amd/amdkfd/kfd_priv.h    |  8 +++
+ drivers/gpu/drm/amd/amdkfd/kfd_process.c | 86 ++++++++++++++++++++++--
+ 3 files changed, 97 insertions(+), 6 deletions(-)
+
+diff --git a/drivers/gpu/drm/amd/amdkfd/kfd_device.c b/drivers/gpu/drm/amd/amdkfd/kfd_device.c
+index 3d49a4d3b744..ccfbcd1925c9 100644
+--- a/drivers/gpu/drm/amd/amdkfd/kfd_device.c
++++ b/drivers/gpu/drm/amd/amdkfd/kfd_device.c
+@@ -1132,6 +1132,15 @@ int kgd2kfd_resume(struct kfd_dev *kfd, bool resume_proc)
+ 	if (!kfd->init_complete)
+ 		return 0;
+ 
++	/*
++	 * A CWSR buffer pinned in VRAM is not saved across suspend, so rewrite
++	 * it before any queue can be mapped. This also runs in the unwind of a
++	 * failed suspend, where it is merely redundant. Runtime resume is
++	 * skipped, VRAM is assumed to keep its contents across runtime suspend.
++	 */
++	if (kfd->adev->in_suspend && !kfd->adev->in_runpm)
++		kfd_process_restore_cwsr(kfd);
++
+ 	for (i = 0; i < kfd->num_nodes; i++) {
+ 		ret = kfd_resume(kfd->nodes[i]);
+ 		if (ret)
+diff --git a/drivers/gpu/drm/amd/amdkfd/kfd_priv.h b/drivers/gpu/drm/amd/amdkfd/kfd_priv.h
+index 07dd981b6498..ff5713510ac1 100644
+--- a/drivers/gpu/drm/amd/amdkfd/kfd_priv.h
++++ b/drivers/gpu/drm/amd/amdkfd/kfd_priv.h
+@@ -731,6 +731,13 @@ struct qcm_process_device {
+ 	uint64_t cwsr_base;
+ 	uint64_t tba_addr;
+ 	uint64_t tma_addr;
++	/*
++	 * What the kernel wrote into the first-level TMA, to rebuild it: the
++	 * second-level trap handler set by user space, and the debug trap flag.
++	 */
++	uint64_t user_tba_addr;
++	uint64_t user_tma_addr;
++	bool trap_debug_flag;
+ 
+ 	/* IB memory */
+ 	struct kgd_mem *ib_mem;
+@@ -1139,6 +1146,7 @@ int kfd_process_restore_queues(struct kfd_process *p);
+ void kfd_suspend_all_processes(void);
+ void kfd_process_wait_gpu_reset_complete(struct kfd_process *p);
+ int kfd_resume_all_processes(void);
++void kfd_process_restore_cwsr(struct kfd_dev *kfd);
+ 
+ struct kfd_process_device *kfd_process_device_data_by_id(struct kfd_process *process,
+ 							 uint32_t gpu_id);
+diff --git a/drivers/gpu/drm/amd/amdkfd/kfd_process.c b/drivers/gpu/drm/amd/amdkfd/kfd_process.c
+index 6bf9d93ab512..7e2d9a0a2845 100644
+--- a/drivers/gpu/drm/amd/amdkfd/kfd_process.c
++++ b/drivers/gpu/drm/amd/amdkfd/kfd_process.c
+@@ -1591,6 +1591,74 @@ void kfd_cleanup_processes(void)
+ 	mmu_notifier_synchronize();
+ }
+ 
++/*
++ * Make the GPU see CPU writes to a CWSR buffer in VRAM. A GPU reset flushes
++ * HDP anyway, so skip the flush while one is running.
++ */
++static void kfd_process_flush_cwsr(struct amdgpu_device *adev)
++{
++	if (!down_read_trylock(&adev->reset_domain->sem))
++		return;
++
++	amdgpu_device_flush_hdp(adev, NULL);
++	up_read(&adev->reset_domain->sem);
++}
++
++/*
++ * Write the CWSR trap handler and the TMA fields. Only the kernel writes this
++ * buffer, so this also rebuilds it after VRAM lost its contents. For a buffer
++ * in VRAM the caller flushes HDP.
++ */
++static void kfd_process_device_fill_cwsr(struct kfd_process_device *pdd)
++{
++	struct qcm_process_device *qpd = &pdd->qpd;
++	struct kfd_dev *kfd = pdd->dev->kfd;
++
++	iosys_map_memset(&qpd->cwsr_map, 0, 0, KFD_CWSR_TBA_TMA_SIZE);
++	iosys_map_memcpy_to(&qpd->cwsr_map, 0, kfd->cwsr_isa,
++			    kfd->cwsr_isa_size);
++	iosys_map_wr(&qpd->cwsr_map, KFD_CWSR_TMA_OFFSET,
++		     uint64_t, qpd->user_tba_addr);
++	iosys_map_wr(&qpd->cwsr_map, KFD_CWSR_TMA_OFFSET + sizeof(uint64_t),
++		     uint64_t, qpd->user_tma_addr);
++	iosys_map_wr(&qpd->cwsr_map, KFD_CWSR_TMA_OFFSET + 2 * sizeof(uint64_t),
++		     uint64_t, qpd->trap_debug_flag);
++}
++
++/*
++ * Rebuild the CWSR buffers that the nodes of this kfd_dev keep pinned in
++ * VRAM. This runs on system resume, when user space is frozen, so nothing
++ * else writes the buffers. kfd_processes_mutex keeps the processes in the
++ * table from being torn down.
++ */
++void kfd_process_restore_cwsr(struct kfd_dev *kfd)
++{
++	struct kfd_process *p;
++	bool rebuilt = false;
++	unsigned int temp;
++	int i;
++
++	mutex_lock(&kfd_processes_mutex);
++	hash_for_each(kfd_processes_table, temp, p, kfd_processes) {
++		for (i = 0; i < p->n_pdds; i++) {
++			struct kfd_process_device *pdd = p->pdds[i];
++
++			if (pdd->dev->kfd != kfd)
++				continue;
++
++			if (pdd->qpd.cwsr_map.is_iomem) {
++				kfd_process_device_fill_cwsr(pdd);
++				rebuilt = true;
++			}
++		}
++	}
++	mutex_unlock(&kfd_processes_mutex);
++
++	/* The GPU must see the CPU writes to VRAM before queues are mapped */
++	if (rebuilt)
++		kfd_process_flush_cwsr(kfd->adev);
++}
++
+ static int kfd_process_device_init_cwsr_dgpu(struct kfd_process_device *pdd)
+ {
+ 	struct kfd_node *dev = pdd->dev;
+@@ -1628,14 +1696,13 @@ static int kfd_process_device_init_cwsr_dgpu(struct kfd_process_device *pdd)
+ 	else
+ 		iosys_map_set_vaddr(&qpd->cwsr_map, kaddr);
+ 
+-	qpd->tba_addr = qpd->cwsr_base;
++	qpd->trap_debug_flag = pdd->process->debug_trap_enabled;
++	kfd_process_device_fill_cwsr(pdd);
+ 
+-	/* Copy CWSR ISA to buffer using appropriate accessor */
+-	iosys_map_memcpy_to(&qpd->cwsr_map, 0, dev->kfd->cwsr_isa,
+-			    dev->kfd->cwsr_isa_size);
++	if (qpd->cwsr_map.is_iomem)
++		kfd_process_flush_cwsr(dev->adev);
+ 
+-	kfd_process_set_trap_debug_flag(&pdd->qpd,
+-					pdd->process->debug_trap_enabled);
++	qpd->tba_addr = qpd->cwsr_base;
+ 
+ 	qpd->tma_addr = qpd->tba_addr + KFD_CWSR_TMA_OFFSET;
+ 	pr_debug("set tba :0x%llx, tma:0x%llx, cwsr_map:%s at %p for pqm.\n",
+@@ -1666,10 +1733,14 @@ void kfd_process_set_trap_handler(struct qcm_process_device *qpd,
+ 		/* KFD trap handler is bound, record as second-level TBA/TMA
+ 		 * in first-level TMA. First-level trap will jump to second.
+ 		 */
++		qpd->user_tba_addr = tba_addr;
++		qpd->user_tma_addr = tma_addr;
+ 		iosys_map_wr(&qpd->cwsr_map, KFD_CWSR_TMA_OFFSET,
+ 			     uint64_t, tba_addr);
+ 		iosys_map_wr(&qpd->cwsr_map, KFD_CWSR_TMA_OFFSET + sizeof(uint64_t),
+ 			     uint64_t, tma_addr);
++		if (qpd->cwsr_map.is_iomem)
++			kfd_process_flush_cwsr(qpd->dqm->dev->adev);
+ 	} else {
+ 		/* No trap handler bound, bind as first-level TBA/TMA. */
+ 		qpd->tba_addr = tba_addr;
+@@ -1736,9 +1807,12 @@ void kfd_process_set_trap_debug_flag(struct qcm_process_device *qpd,
+ 				     bool enabled)
+ {
+ 	if (!iosys_map_is_null(&qpd->cwsr_map)) {
++		qpd->trap_debug_flag = enabled;
+ 		iosys_map_wr(&qpd->cwsr_map,
+ 			     KFD_CWSR_TMA_OFFSET + 2 * sizeof(uint64_t),
+ 			     uint64_t, enabled);
++		if (qpd->cwsr_map.is_iomem)
++			kfd_process_flush_cwsr(qpd->dqm->dev->adev);
+ 	}
+ }
+ 

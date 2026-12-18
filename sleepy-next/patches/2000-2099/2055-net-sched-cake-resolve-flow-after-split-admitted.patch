@@ -1,19 +1,18 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Jamal Hadi Salim <jhs@mojatatu.com>
-Date: Sun, 13 Dec 2026 07:00:53 -0500
-Subject: [PATCH net-next v18 4/4] net/sched: cake: resolve the flow only after the split is admitted
-Message-ID: <QDISC-BA27.v18.r0.20261213053114-4@mojatatu.com>
+Date: Thu, 17 Dec 2026 12:43:56 -0500
+Subject: [PATCH net-next v19 4/4] net/sched: cake: resolve the flow only after the split is admitted
+Message-ID: <QDISC-BA27.v19.r0.20261217123841-4@mojatatu.com>
 
 The Fix: 3/4 bounds cake at enqueue, but a split can still grow the
 ancestors by the headers replicated per segment without passing their
 enqueue guard, so refuse such a split here.
 
 To make the refusal leave no state behind, segment before the flow is
-resolved: split cake_hash() into
-a side-effect-free key extraction (still on the original skb) and a
-resolution that runs only on admission.  This also stops a failed
-skb_gso_segment() from leaving the set-associative table updated for a
-packet that was dropped.
+resolved: split cake_hash() into a side-effect-free key extraction (still
+on the original skb) and a resolution that runs only on admission.  This
+also stops a failed skb_gso_segment() from leaving the set-associative
+table updated for a packet that was dropped.
 
 A split an ancestor cannot absorb is refused, because
 qdisc_tree_reduce_backlog() would grow it without its enqueue guard
@@ -44,22 +43,22 @@ Conditions to recreate the bug:
   ip addr add 10.99.0.1/24 dev tun0
   # Attach a held fd with TUNSETIFF(IFF_TUN | IFF_NO_PI |
   # IFF_BACKPRESSURE) and never read it: with the ring at 32, the first 32
-  # frames fill it and the next 4093 queue in cake.
+  # frames fill it and the next 4091 queue in cake.
   # The stab overhead accounts each 92-byte frame at 1048560 bytes, so:
-  #   - 4093 frames queued in cake leave 1114063 bytes below
+  #   - 4091 frames queued in cake leave 1114031 bytes below
   #     QDISC_MAX_BACKLOG.
   #   - The split's segment sum is 66316 bytes, so it is admitted.
-  #   - One more frame queued in cake (4094) leaves 65503, 813 short, and
+  #   - One more frame queued in cake (4092) leaves 65471, 845 short, and
   #     the split is refused before it books anything.
   #   - A 65000-byte UDP_SEGMENT payload at a 1400-byte segment size sums
   #     to 66316 bytes.
   tc qdisc add dev tun0 root handle 1: stab overhead 1048468 \
       cake split-gso memlimit 512Mb
-  # Send 32 frames for the ring and 4093 for cake, then the split.
+  # Send 32 frames for the ring and 4091 for cake, then the split.
   python3 -c 'import socket
 s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 s.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 33554432)
-for _ in range(4125):
+for _ in range(4123):
     s.sendto(b"A" * 64, ("10.99.0.2", 9))'
   python3 -c 'import socket
 s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -75,22 +74,18 @@ s.sendto(b"A" * 65000, ("10.99.0.2", 9))'
   # small inner MSS, where every segment replicates the outer and inner
   # headers.
 
+Fixes: 0c850344d388 ("sch_cake: Conditionally split GSO segments")
 Link: https://lore.kernel.org/netdev/179231933068.3135.80340792633077986@kernel.org/
 Link: https://lore.kernel.org/netdev/179269577270.3135.16072065138845192450@kernel.org/
 Suggested-by: Toke Høiland-Jørgensen <toke@toke.dk>
 Reviewed-by: Victor Nogueira <victor@mojatatu.com>
 Signed-off-by: Jamal Hadi Salim <jhs@mojatatu.com>
-
 ---
-v17 -> v18 (Toke Høiland-Jørgensen):
-  - Reserve one split copy in cake, as in 3/4: the original is not booked
-    on the ancestors yet, and a duplicate reaches the same check.
----
- net/sched/sch_cake.c | 143 ++++++++++++++++++++++++++++++-------------
- 1 file changed, 102 insertions(+), 41 deletions(-)
+ net/sched/sch_cake.c | 137 +++++++++++++++++++++++++++++++------------
+ 1 file changed, 100 insertions(+), 37 deletions(-)
 
 diff --git a/net/sched/sch_cake.c b/net/sched/sch_cake.c
-index 3c787007e741..16568c564487 100644
+index ea9df977219d..e731354a6862 100644
 --- a/net/sched/sch_cake.c
 +++ b/net/sched/sch_cake.c
 @@ -709,19 +709,28 @@ static u16 cake_get_flow_quantum(struct cake_tin_data *q,
@@ -203,20 +198,7 @@ index 3c787007e741..16568c564487 100644
  
  	reduced_hash = flow_hash % CAKE_QUEUES;
  
-@@ -1717,10 +1738,8 @@ static struct cake_tin_data *cake_select_tin(struct Qdisc *sch,
- 	return &qd->tins[tin];
- }
- 
--/* Run the qdisc's optional external classifier. Returns true when a
-- * terminal TC action wants the packet dropped, with the reason in *qerr;
-- * the caller must drop the skb. Otherwise *flow and *host hold the
-- * filter's overrides (0 if none).
-+/* Run the optional external classifier; true means a terminal drop with
-+ * the reason in *qerr.  Otherwise *flow and *host hold the overrides.
-  */
- static bool cake_tcf_classify(struct Qdisc *sch, struct sk_buff *skb,
- 			      u16 *flow, u16 *host, int *qerr)
-@@ -1769,11 +1788,18 @@ static s32 cake_enqueue(struct sk_buff *skb, struct Qdisc *sch,
+@@ -1767,11 +1788,18 @@ static s32 cake_enqueue(struct sk_buff *skb, struct Qdisc *sch,
  	struct cake_sched_data *q = qdisc_priv(sch);
  	int len = qdisc_pkt_len(skb), ret;
  	u16 flow_override, host_override;
@@ -235,7 +217,7 @@ index 3c787007e741..16568c564487 100644
  
  	/* Classify first: a terminal verdict means do not enqueue. */
  	if (cake_tcf_classify(sch, skb, &flow_override, &host_override, &ret)) {
-@@ -1787,12 +1813,52 @@ static s32 cake_enqueue(struct sk_buff *skb, struct Qdisc *sch,
+@@ -1785,12 +1813,52 @@ static s32 cake_enqueue(struct sk_buff *skb, struct Qdisc *sch,
  	if (unlikely(qdisc_backlog_overflow(sch, skb)))
  		return qdisc_drop_overlimit(skb, sch, to_free);
  
@@ -270,7 +252,7 @@ index 3c787007e741..16568c564487 100644
 +			slen += seg->len;
 +
 +		reserve = slen;
-+		if (unlikely((u64)sch->qstats.backlog + reserve >
++		if (unlikely((u64)READ_ONCE(sch->qstats.backlog) + reserve >
 +			     QDISC_MAX_BACKLOG ||
 +			     !qdisc_ancestors_backlog_room(sch, reserve))) {
 +			qdisc_qstats_overlimit(sch);
@@ -292,7 +274,7 @@ index 3c787007e741..16568c564487 100644
  	flow = &b->flows[idx];
  
  	/* ensure shaper state isn't stale */
-@@ -1819,14 +1885,9 @@ static s32 cake_enqueue(struct sk_buff *skb, struct Qdisc *sch,
+@@ -1817,14 +1885,9 @@ static s32 cake_enqueue(struct sk_buff *skb, struct Qdisc *sch,
  	if (unlikely(len > b->max_skblen))
  		WRITE_ONCE(b->max_skblen, len);
  
@@ -310,7 +292,7 @@ index 3c787007e741..16568c564487 100644
  
  		skb_list_walk_safe(segs, seg, nskb) {
  			skb_mark_not_on_list(seg);
-@@ -1840,7 +1901,6 @@ static s32 cake_enqueue(struct sk_buff *skb, struct Qdisc *sch,
+@@ -1838,7 +1901,6 @@ static s32 cake_enqueue(struct sk_buff *skb, struct Qdisc *sch,
  			qdisc_qlen_inc(sch);
  			numsegs++;
  			q->buffer_used += seg->truesize;
@@ -318,7 +300,7 @@ index 3c787007e741..16568c564487 100644
  			WRITE_ONCE(b->packets, b->packets + 1);
  		}
  
-@@ -1851,10 +1911,10 @@ static s32 cake_enqueue(struct sk_buff *skb, struct Qdisc *sch,
+@@ -1849,10 +1911,10 @@ static s32 cake_enqueue(struct sk_buff *skb, struct Qdisc *sch,
  		WRITE_ONCE(b->tin_backlog, b->tin_backlog + slen);
  		WRITE_ONCE(b->backlogs[idx], b->backlogs[idx] + slen);
  
@@ -332,7 +314,7 @@ index 3c787007e741..16568c564487 100644
  		int ack_pkt_len = 0;
  
  		cobalt_set_enqueue_time(skb, now);
-@@ -1948,7 +2008,8 @@ static s32 cake_enqueue(struct sk_buff *skb, struct Qdisc *sch,
+@@ -1946,7 +2008,8 @@ static s32 cake_enqueue(struct sk_buff *skb, struct Qdisc *sch,
  		flow->set = CAKE_SET_SPARSE;
  		WRITE_ONCE(b->sparse_flow_count, b->sparse_flow_count + 1);
  
@@ -342,7 +324,7 @@ index 3c787007e741..16568c564487 100644
  	} else if (flow->set == CAKE_SET_SPARSE_WAIT) {
  		/* this flow was empty, accounted as a sparse flow, but actually
  		 * in the bulk rotation.
-@@ -1957,8 +2018,8 @@ static s32 cake_enqueue(struct sk_buff *skb, struct Qdisc *sch,
+@@ -1955,8 +2018,8 @@ static s32 cake_enqueue(struct sk_buff *skb, struct Qdisc *sch,
  		WRITE_ONCE(b->sparse_flow_count, b->sparse_flow_count - 1);
  		WRITE_ONCE(b->bulk_flow_count, b->bulk_flow_count + 1);
  

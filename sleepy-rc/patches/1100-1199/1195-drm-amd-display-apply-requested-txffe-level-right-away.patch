@@ -1,24 +1,29 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: Andrzej Piątysek <andrzej.piatyszek@gmail.com>
-Date: Tue, 10 Nov 2026 14:09:54 +0100
-Subject: drm/amd/display: Apply requested TxFFE level right away in FRL training
+From: Andrzej Piątysek <andrzej.piatyszek@google.com>
+Date: Thu, 17 Dec 2026 20:38:41 +0100
+Subject: [PATCH v2 1/2] drm/amd/display: Apply requested TxFFE level right away in FRL training
+Message-ID: <20261217193842.1626986-2-andrzej.piatyszek@gmail.com>
 
-When the sink answers an LTP request with 0xE (next TxFFE level) in
-LTS:3, hdmi_frl_perform_link_training() programs the new level only on
-the next poll, and only if the sink has set FLT_update again by then.
-The sink usually has not, as the driver has just cleared FLT_update.
-The sink keeps asking, and current_FFE advances without reaching the
-PHY.
+When the sink requests the next TxFFE level (LTP request 0xE) in LTS:3,
+hdmi_frl_perform_link_training() increments current_FFE, but the next
+poll programs a non-zero level only if FLT_update is set again by then.
+The driver has just cleared FLT_update, so the PHY mostly stays at
+level 0 while the sink keeps asking and current_FFE keeps advancing.
 
 A Samsung QE65Q80T (2020) needs one TxFFE step at 10 Gbps x 4, so its
 link mostly ends up at 6 Gbps x 3.
 
-Program the requested level right away and drop the deferred
+Program the requested level as soon as the request is read, as
+hdmi_frl_poll_status_flag() already does, and drop the deferred
 programming.
 
 Fixes: cbb8e2044b9e ("drm/amd/display: Add DC link support for FRL")
 Assisted-by: Claude:claude-opus-5-5
-Signed-off-by: Andrzej Piątysek <andrzej.piatyszek@gmail.com>
+Signed-off-by: Andrzej Piątyszek <andrzej.piatyszek@gmail.com>
+[sleepy] v7.3 port: the removed block also carried the flt_no_timeout
+reset from 1136 and the poll loop uses `scdc_update.fields.FLT_UPDATE ||
+flt_no_timeout`; keep those v7.3 conditions.
+
 ---
  drivers/gpu/drm/amd/display/dc/link/protocols/link_hdmi_frl.c | 35 +++++++++++++----------------------
 
