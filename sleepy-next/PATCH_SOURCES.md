@@ -3360,3 +3360,41 @@ Newly absorbed/superseded in `next-20261217`:
 
 See root `CHANGELOG.md` for build and `.BTF` verification results after the
 clean `makepkg` run.
+
+## Audit 2026-12-18 — MUSE Wonder 1.0 hybrid PRT/salkim review
+
+MUSE Wonder 1.0 (via the `muse` CLI) reviewed the hybrid PRT + salkim preview
+stack against all fetched salkim branches (`kernel-salkim` `origin/salkim-7.3`
+`f63a8f8a23`; `kernel-salkim-74` `origin/salkim-7.4` `52a81e7d0a89`,
+`origin/salkim-7.3` `bfcb28527eff`; `linux-salkim` `9b43f5d`) and the local
+upstream trees. Verdict: **keep the hybrid unchanged**. Full report:
+`_ember-audit/muse-wonder-2026-12-18/report.md` (untracked scratch).
+
+- The 2026-12-16 salkim force-rebase kept the same subjects and design with
+  new hashes (for example `9242` `6d5962449a37` -> `5855b6626ef8`; `9243`
+  `5d8aaf0b3f21` -> `3e55f2aff3bf`; `9241`
+  `d305fb5f579f`/`e45eee6487c8` -> `7d91b2d84568`). No new hybrid-relevant
+  kernel fix appeared after 2026-11-14: the delta is the omitted VA-batch /
+  `amdgpu_salkim.c` private-gateway stack, selftests, and inert Replay/PSR or
+  KFD-SVM work.
+- `e01b9cbf8ef3` ("Count VM updates that complete out of order") depends on
+  `vm->completed_bind_seq`, which only the omitted salkim batch completion
+  increments; rejected for the PRT hybrid. `52a81e7d0a89` (HDMI automation
+  debugfs buffer termination) is already covered in the base by
+  `5e8c4ec10d77`/`0e387d83953b` (the `1175` absorption); reject.
+- Replay/PSR (`00e65cd69ffd`, `b35ee8239e7a`) and the 7.3-only KFD SVM
+  series are deferred; the VA-batch/private-gateway/explicit-unmap/priority
+  stack and the userptr-restore pair remain rejected/deferred on their design
+  base. No December salkim commit addresses any of the eight documented PRT
+  hold defects; PRT stays v2, preview-only, HOLD, with `VM_BIND` as the
+  upstream direction.
+- All local fixups `9300`, `9301`, `9310`, `9311`, `9312`, `9320`, `9321` and
+  ported carries `9228`, `9240`-`9243` stay; none is superseded. `9218`/`9219`
+  stay at the carried PRT-adapted versions; `9238` remains approval-gated with
+  no new reason to drop.
+- Watch-only candidate: Prike Liang `e0db043adbae` (7.3 counterpart
+  `c469b08315`), "drm/amdgpu/userq: wait for cross-device fences in the
+  kernel", posted 2026-12-15, `Reviewed-by: Christian König`, saved at
+  `_ember-audit/muse-wonder-2026-12-18/candidates/9244-candidate-userq-cross-device-fence-wait.patch`.
+  It is inert on this single-GPU desktop; adopt only if upstream merges it or
+  a second GPU is installed. Next free slot if adopted is `9244`.
