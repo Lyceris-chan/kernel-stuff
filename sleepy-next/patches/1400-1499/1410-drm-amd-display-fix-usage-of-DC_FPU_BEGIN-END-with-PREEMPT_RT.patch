@@ -1,0 +1,54 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Bert Karwatzki <spasswolf@web.de>
+Date: Sat, 1 Aug 2026 09:17:23 +0200
+Subject: [PATCH] drm/amd/display: fix usage of DC_FPU_{BEGIN, END} with PREEMPT_RT
+Message-ID: <20260801071724.12998-1-spasswolf@web.de>
+
+On PREEMPT_RT kernels kvzalloc_obj() can sleep because spin_lock is
+converted to rt_mutex. dc_create_plane_state() can be called while
+inside an FPU-guarded region, resuling in "scheduling while atomic"
+errors on PREEMPT_RT kernels.
+ Fix this by calling kvzalloc_obj() with DC_RUN_WITH_PREEMPTION_ENABLED().
+Also fix the error path in dc_create_stream_for_sink().
+
+Fixes: 3539437f354b ("drm/amd/display: Move FPU Guards From DML To DC - Part 1")
+Link: https://lore.kernel.org/lkml/20260723123449.6494-1-spasswolf@web.de/
+
+Signed-off-by: Bert Karwatzki <spasswolf@web.de>
+
+[sleepy] Regenerated against next-20261221 from the posted patch (context only; code unchanged).
+---
+ drivers/gpu/drm/amd/display/dc/core/dc_stream.c  | 2 +-
+ drivers/gpu/drm/amd/display/dc/core/dc_surface.c | 4 ++--
+ 2 files changed, 3 insertions(+), 3 deletions(-)
+
+diff --git a/drivers/gpu/drm/amd/display/dc/core/dc_stream.c b/drivers/gpu/drm/amd/display/dc/core/dc_stream.c
+index 01b5ddd87289..8d34d2cad518 100644
+--- a/drivers/gpu/drm/amd/display/dc/core/dc_stream.c
++++ b/drivers/gpu/drm/amd/display/dc/core/dc_stream.c
+@@ -230,7 +230,7 @@ struct dc_stream_state *dc_create_stream_for_sink(
+ 
+ fail:
+ 	if (stream)
+-		kfree(stream);
++		DC_RUN_WITH_PREEMPTION_ENABLED(kfree(stream));
+ 
+ 	return NULL;
+ }
+diff --git a/drivers/gpu/drm/amd/display/dc/core/dc_surface.c b/drivers/gpu/drm/amd/display/dc/core/dc_surface.c
+index 0b135a9e6c4f..f98e849a545d 100644
+--- a/drivers/gpu/drm/amd/display/dc/core/dc_surface.c
++++ b/drivers/gpu/drm/amd/display/dc/core/dc_surface.c
+@@ -85,8 +85,8 @@ uint8_t  dc_plane_get_pipe_mask(struct dc_state *dc_state, const struct dc_plane
+  ******************************************************************************/
+ struct dc_plane_state *dc_create_plane_state(const struct dc *dc)
+ {
+-	struct dc_plane_state *plane_state = kvzalloc_obj(*plane_state,
+-							  GFP_ATOMIC);
++	struct dc_plane_state *plane_state;
++	DC_RUN_WITH_PREEMPTION_ENABLED(plane_state = kvzalloc_obj(*plane_state, GFP_ATOMIC));
+ 
+ 	if (NULL == plane_state)
+ 		return NULL;
+-- 
+2.34.1

@@ -3,11 +3,11 @@
 `linux-sleepy-rc` is a custom Arch Linux kernel for one machine: an AMD
 Ryzen 7 7700 (Zen 4) desktop with a Radeon RX 9070 XT (Navi 48 / RDNA 4). It is
 built from **mainline Linux 7.3** plus a sanitized
-[CachyOS](https://github.com/CachyOS/linux-cachyos) patchset, in a 470-patch
+[CachyOS](https://github.com/CachyOS/linux-cachyos) patchset, in a 498-patch
 series. It is not a general-purpose kernel.
 
-**Base version:** `7.3.0-35` · **Artifact:**
-`linux-sleepy-rc-7.3.0-35-x86_64.pkg.tar.zst`
+**Base version:** `7.3.0-36` · **Artifact:**
+`linux-sleepy-rc-7.3.0-36-x86_64.pkg.tar.zst`
 
 ## Target hardware
 
@@ -24,18 +24,14 @@ series. It is not a general-purpose kernel.
 
 - **Clang ThinLTO `-O3 -march=znver4`** via the kernel.org ClangBuiltLinux
   pre-built LLVM 23.1.7.
-- **lru_cast 0.3.0 (CAST)** page eviction — Masahito Suzuki's successor to
+- **lru_cast v0.3.2 (CAST)** page eviction — Masahito Suzuki's successor to
   LRU-MARIE, carried as `2102`. It keeps Marie's per-PFN state array, SIMD PTE
   walker, rmap-fed bloom filter, look-around, kcompressd and clean-file floor,
-  and ranks pages with a measured, self-tuning LRFU key. v0.3.0 makes the PTE
-  walk demand-driven (at most one per 250 ms) instead of once a tick, weighs
-  mapped newcomers after four walks, gives unmapped file pages their own
-  arrival-order list that needs a second read before promotion, and lets the
-  newcomer window grow while memory is free with a worker trimming it. It adds
-  per-lruvec reclaim — so `memory.max` is enforced through the active policy —
-  and a runtime switch at `/sys/kernel/mm/lru_cast/enabled`. Both packages
-  carry v0.3.0; the preview applies a port of the same patch to the linux-next
-  base.
+  and ranks pages with a measured, self-tuning LRFU key. v0.3.2 adds
+  demand-driven walks/worker, four-walk weighing, per-device wait costs,
+  stale/deep word aging and worker W trimming, with per-lruvec reclaim and a
+  runtime switch at `/sys/kernel/mm/lru_cast/enabled`. Both packages carry
+  v0.3.2; the preview applies a port of the same patch to the linux-next base.
 - **`mm/gup` folio batching** (Rik van Riel's series) for mTHP throughput.
 - **BBR3** default + CAKE SQM via `net-tune`; ACPI CPPC hardening + per-core EPP
   boost for `amd-pstate`.
@@ -128,7 +124,7 @@ fix lands.
 
 ## Patch series
 
-470 patches. `PATCH_SOURCES.md` is the authoritative per-patch ledger.
+498 patches. `PATCH_SOURCES.md` is the authoritative per-patch ledger.
 
 | Range | Category |
 |---|---|
@@ -139,7 +135,9 @@ fix lands.
 | `1100–1199` | AMD Display (DCN4, colorops) |
 | `1200–1299` | AMD PM (amd-pstate, ACPI CPPC) |
 | `1300–1399` | GPU core follow-ups (KFD SMI/VM/ioctl validation, CS validation) |
-| `1400–1499` | AMD display follow-ups (VRR, color LUT, HDMI RGB range, FRL wake) |
+| `1400–1499` | AMD display follow-ups (VRR, color LUT, HDMI RGB range, FRL wake, MST/DSC/DMCUB, EDID, vblank) |
+| `1500–1599` | GPU core follow-ups II (amdkfd, SDMA firmware, debugger) |
+| `1900–1999` | Block / I/O follow-ups (io_uring) |
 | `2000–2099` | Block / I/O / network (bfq, mq-deadline, NVMe, io_uring, CAKE) |
 | `2100–2199` | Memory and swap (zstd, lru_cast, gup, zswap) |
 | `2200–2299` | CPU idle (NAP) |
@@ -148,7 +146,7 @@ fix lands.
 | `2500–2599` | x86 / arch / PCI core |
 | `2600–2699` | Time / timers |
 | `2800–2899` | Memory / swap follow-ups |
-| `2900–2999` | VFS / core filesystem |
+| `2900–2999` | VFS / core filesystem (initramfs pinning, fs_struct, splice) |
 | `3000–3099` | Platform / USB / hwmon (PROM21 chipset temperature) |
 | `9000–9099` | agd5f staging + userq lifecycle backports |
 | `9100–9199` | Retry-fault handling v4 (agd5f staging) |

@@ -118,8 +118,8 @@ set's own `SWP_XSWAP` guard, which was removed with it.
 
 | Package | Kernel | Policy | What `vm.swappiness = 1` means |
 |---|---|---|---|
-| `linux-sleepy-rc` 7.3.0-8+ | 7.3 | **lru_cast 0.2.5** (`2102`) | CAST's *file-first promise*: reclaim file down to the clean-file floor, then anon. Its measured split is only used for other values |
-| `linux-sleepy-next` 2026.10.26-2+ | linux-next | **lru_cast 0.2.5** (`2102`, ported) | The same promise on the preview's ported copy |
+| `linux-sleepy-rc` 7.3.0-8+ | 7.3 | **lru_cast v0.3.2** (`2102`) | CAST's *file-first promise*: reclaim file down to the clean-file floor, then anon. Its measured split is only used for other values |
+| `linux-sleepy-next` 2026.10.26-2+ | linux-next | **lru_cast v0.3.2** (`2102`, ported) | The same promise on the preview's ported copy |
 
 Both packages therefore run file-first with `vm.swappiness = 1`. The preview
 applies a port of the author's 7.3 patch to the linux-next base — see the

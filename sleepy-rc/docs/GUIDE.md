@@ -59,12 +59,12 @@ requirements, and verification.
 
 ## Reclaim policy: lru_cast (CAST)
 
-The rc package carries **lru_cast 0.3.0** (`2102`) as its page-replacement
+The rc package carries **lru_cast v0.3.2** (`2102`) as its page-replacement
 policy. It is on at boot. Both packages carry it; the preview applies a port
 of the same patch to the linux-next base.
 
 ```bash
-cat /sys/kernel/mm/lru_cast/version      # 0.3.0
+cat /sys/kernel/mm/lru_cast/version      # 0.3.2
 cat /sys/kernel/mm/lru_cast/enabled      # 1
 cat /sys/kernel/mm/lru_cast/estimate     # anon share, measured swappiness, costs
 ```

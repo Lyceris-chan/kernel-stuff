@@ -2,12 +2,12 @@
 
 `linux-sleepy-next` is a custom Arch Linux kernel for one machine: an AMD
 Ryzen 7 7700 (Zen 4) desktop with a Radeon RX 9070 XT (Navi 48 / RDNA 4). It is
-built from a **linux-next snapshot (`next-20261217`)** plus a sanitized
-[CachyOS](https://github.com/CachyOS/linux-cachyos) patchset, in a 211-patch
+built from a **linux-next snapshot (`next-20261221`)** plus a sanitized
+[CachyOS](https://github.com/CachyOS/linux-cachyos) patchset, in a 220-patch
 series. It is not a general-purpose kernel.
 
-**Base version:** `2026.12.17-1` · **Artifact:**
-`linux-sleepy-next-2026.12.17-1-x86_64.pkg.tar.zst`
+**Base version:** `2026.12.21-1` · **Artifact:**
+`linux-sleepy-next-2026.12.21-1-x86_64.pkg.tar.zst`
 
 The release is named for the **snapshot date**, not the mainline release the
 snapshot was cut from — linux-next is a daily tree, and its base release goes
@@ -31,14 +31,12 @@ initramfs build.
 
 - **Clang ThinLTO `-O3 -march=znver4`** via the kernel.org ClangBuiltLinux
   pre-built LLVM 23.1.7.
-- **lru_cast 0.3.0 (CAST)** page eviction — Masahito Suzuki's successor to
+- **lru_cast v0.3.2 (CAST)** page eviction — Masahito Suzuki's successor to
   LRU-MARIE, carried as `2102`. The same patch is applied here as a port to
   this base (the 7.4 API adapters are recorded in `../PATCH_SOURCES.md`).
-  v0.3.0 is a redesign: walks are demand-driven (at most one per 250 ms), an
-  unmapped file page waits on a separate arrival-order list, a mapped newcomer
-  waits four walks before it is weighed, the newcomer window grows while
-  memory is free and is trimmed by a worker, and the reclaim entry points moved
-  into `mm/page_io.c` and `mm/page_alloc.c`. Both packages carry it.
+  v0.3.2 adds demand-driven walks/worker, four-walk weighing, per-device wait
+  costs, stale/deep word aging and worker W trimming, with reclaim entry points
+  in `mm/page_io.c` and `mm/page_alloc.c`. Both packages carry it.
 - **BBR3** default + CAKE SQM via `net-tune`; ACPI CPPC hardening + per-core EPP
   boost for `amd-pstate`.
 - **DCN4 display work**: HDMI FreeSync/VRR/ALLM, colorops, and the upstream
@@ -134,7 +132,7 @@ preview: it exists to exercise the snapshot's display code with IPS enabled.
 
 ## Patch series
 
-211 patch entries in `source=()`, one file per entry. `PATCH_SOURCES.md` is the authoritative per-patch ledger.
+220 patch entries in `source=()`, one file per entry. `PATCH_SOURCES.md` is the authoritative per-patch ledger.
 On a linux-next snapshot a large fraction are skipped rather than failed, since
 the snapshot already carries much of what the series adds — a skip is only safe
 for a self-contained patch, so interdependent groups are excluded outright
@@ -152,7 +150,7 @@ snapshot's `mm/gup.c`.
 | `1100–1199` | AMD Display (DCN4, colorops) |
 | `1200–1299` | AMD PM (amd-pstate, ACPI CPPC) |
 | `1300–1399` | GPU core follow-ups (KFD SMI/VM/ioctl validation, CS validation) |
-| `1400–1499` | AMD display follow-ups (VRR, color LUT, FRL wake) |
+| `1400–1499` | AMD display follow-ups (VRR, color LUT, FRL wake, phantom streams, regamma, DPMS, DC_FPU) |
 | `2000–2099` | Block / I/O / network (bfq, mq-deadline, NVMe, io_uring, CAKE) |
 | `2100–2199` | Memory and swap (zstd, lru_cast, gup, zswap) |
 | `2200–2299` | CPU idle (NAP) |
@@ -162,7 +160,7 @@ snapshot's `mm/gup.c`.
 | `2600–2699` | Time / timers |
 | `2700–2799` | zswap request stack (absorbed by this snapshot; dir empty) |
 | `2800–2899` | Memory / swap follow-ups |
-| `2900–2999` | VFS / core filesystem |
+| `2900–2999` | VFS / core filesystem (initramfs pinning, fs_struct, splice) |
 | `9000–9099` | agd5f staging + userq lifecycle backports |
 | `9200–9299` | salkim UserQ lifecycle series (preview only) |
 | `9300–9399` | Local fixups (`9320`/`9321` UserQ wedge fix, also in `sleepy-rc`) |

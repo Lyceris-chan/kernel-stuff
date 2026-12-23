@@ -1,4 +1,4 @@
-import re, sys
+import os, re, sys
 
 config_file = sys.argv[1] if len(sys.argv) > 1 else ".config"
 
@@ -114,7 +114,7 @@ configs_to_disable = [
 ]
 
 try:
-    with open(config_file, "r") as f:
+    with open(config_file, "r", encoding="utf-8") as f:
         lines = f.readlines()
 
     new_lines = []
@@ -131,9 +131,12 @@ try:
         if not modified:
             new_lines.append(line)
 
-    with open(config_file, "w") as f:
+    tmp = config_file + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
         f.writelines(new_lines)
+    os.replace(tmp, config_file)
 
     print(f"Disabled {disabled_count} unneeded configurations in {config_file}.")
 except Exception as e:
-    print(f"disable_configs.py: {e}")
+    print(f"disable_configs.py: {e}", file=sys.stderr)
+    sys.exit(1)

@@ -1,0 +1,75 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Beyonme Devnak <devnakx@gmail.com>
+Date: Sun, 20 Dec 2026 23:35:35 +0800
+Subject: [PATCH net v2] net/sched: sch_cake: ensure cobalt waits a full interval before first drop
+Message-ID: <20261220153535.1192-1-devnakx@gmail.com>
+
+Fresh or idle CAKE flow buckets can trigger a premature drop or ECN mark
+on the second over-target packet without waiting for p->interval, due to
+two issues in COBALT:
+
+1. cobalt_vars_init() clears struct cobalt_vars with memset(), leaving
+   vars->rec_inv_sqrt set to 0 instead of inv_sqrt_cache[0] (~0U). As
+   noted in the comment above cobalt_should_drop(), entries 0 and 1 of
+   inv_sqrt_cache[] are ~0U (~1.0 in Q0.32 fixed-point) so the first
+   over-target packet schedules vars->drop_next at now + p->interval.
+   With vars->rec_inv_sqrt == 0 on a fresh bucket, cobalt_control()
+   computes now + 0 = now instead.
+
+2. In cobalt_should_drop(), schedule is computed from the previous
+   vars->drop_next before the over_target && !vars->dropping branch
+   updates vars->drop_next, and is not recomputed afterwards. If the
+   bucket is fresh (drop_next == 0) or has been idle longer than
+   p->interval (drop_next in the past) when an over-target packet
+   arrives, schedule remains > 0 while count becomes 1 and reason stays
+   QDISC_DROP_UNSPEC, so the activity timeout tail overwrites the newly
+   scheduled vars->drop_next back to now.
+
+In both cases, on the very next over-target packet, count is 1 and
+now >= vars->drop_next, causing an immediate drop or CE mark instead of
+waiting a full p->interval.
+
+This was hit in a home OpenWrt router setup (Linux 6.12.122 x86_64,
+2.5 Gbps LAN to 65 Mbit non-ECN CAKE on PPPoE WAN, ~166 ms RTT remote
+host), reproduced with simultaneous LAN/WAN packet captures (packet
+dropped 0.18 ms after sojourn first crossed the 5 ms target, cutting
+single-stream CUBIC to ~8.4-9.6 Mbps), and traced in sch_cake.c with
+AI-assisted code inspection. Rebuilding sch_cake.ko with the rec_inv_sqrt
+fix eliminated the first-second premature drop and raised 15s single-stream
+CUBIC upload from 8.39 to 38.2 Mbps (Linux 6.6 client) and 9.58 to
+36.4 Mbps (Windows 11 client) at the default rtt 100ms.
+
+Initialize vars->rec_inv_sqrt to inv_sqrt_cache[0] in cobalt_vars_init()
+and recompute schedule after updating vars->drop_next in the
+!vars->dropping branch of cobalt_should_drop().
+
+Fixes: 046f6fd5daef ("sched: Add Common Applications Kept Enhanced (cake) qdisc")
+Signed-off-by: Beyonme Devnak <devnakx@gmail.com>
+
+[sleepy] Regenerated against v7.3 from the posted patch (context only; code unchanged).
+---
+ net/sched/sch_cake.c | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/net/sched/sch_cake.c b/net/sched/sch_cake.c
+index dc93267029e7..ba708c779847 100644
+--- a/net/sched/sch_cake.c
++++ b/net/sched/sch_cake.c
+@@ -425,6 +425,7 @@ static void cobalt_invsqrt(struct cobalt_vars *vars, u32 count)
+ static void cobalt_vars_init(struct cobalt_vars *vars)
+ {
+ 	memset(vars, 0, sizeof(*vars));
++	vars->rec_inv_sqrt = inv_sqrt_cache[0];
+ }
+ 
+ /* CoDel control_law is t + interval/sqrt(count)
+@@ -543,6 +544,7 @@ static enum qdisc_drop_reason cobalt_should_drop(struct cobalt_vars *vars,
+ 			WRITE_ONCE(vars->drop_next,
+ 				   cobalt_control(now, p->interval,
+ 						  vars->rec_inv_sqrt));
++			schedule = ktime_sub(now, vars->drop_next);
+ 		}
+ 		if (!count)
+ 			count = 1;
+-- 
+2.34.1

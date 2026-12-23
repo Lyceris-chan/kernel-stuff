@@ -1,0 +1,58 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Matyas Hurtik <matyas.hurtik@cdn77.com>
+Date: Wed, 23 Dec 2026 03:14:34 +0100
+Subject: [PATCH 2/2] io_uring: announce the local task_work that a run leaves behind
+Message-ID: <95665138e3a5246b81b7cca6362c5ffb51367296.1797991871.git.matyas.hurtik@cdn77.com>
+
+On a DEFER_TASKRUN ring, io_uring_enter() with min_complete == 0
+runs at most 20 local task_work entries per run. They may post no
+CQE or even complete nothing. Producers signal the eventfd and wake
+ring pollers only on an empty queue, so a task waiting for either
+can sleep with work queued.
+
+For example, 21 nops complete through task_work, the first 20 with
+IOSQE_CQE_SKIP_SUCCESS. The task reads the one eventfd signal and enters
+the kernel without waiting: 20 entries run, no CQE is posted, and the
+eventfd stays silent with one request queued.
+
+The limit is from commit f46b9cdb22f7 ("io_uring: limit local tw done").
+Since commit d46ab2c98aba ("io_uring: switch local task_work to a mpscq")
+what a run leaves stays on the list producers add to, so the next add is
+silent too.
+
+When a run stops short of the end of the list, signal the eventfd and
+wake the ring's pollers, as a producer does for a first entry. Such a
+run makes up to two more calls.
+
+Fixes: f46b9cdb22f7 ("io_uring: limit local tw done")
+Fixes: d46ab2c98aba ("io_uring: switch local task_work to a mpscq")
+Cc: stable@vger.kernel.org # 7.2+
+Assisted-by: Claude:claude-fable-5-2
+Signed-off-by: Matyas Hurtik <matyas.hurtik@cdn77.com>
+Link: https://lore.kernel.org/r/20261223020859.321849-1-matyas.hurtik@cdn77.com
+
+[sleepy] Regenerated against v7.3 from the posted patch (context only; code unchanged).
+---
+ io_uring/tw.c | 7 +++++++
+ 1 file changed, 7 insertions(+)
+
+diff --git a/io_uring/tw.c b/io_uring/tw.c
+index f9affd68dd26..308e2c84bbda 100644
+--- a/io_uring/tw.c
++++ b/io_uring/tw.c
+@@ -336,6 +336,13 @@ static int __io_run_local_work(struct io_ring_ctx *ctx, io_tw_token_t tw,
+ 	io_submit_flush_completions(ctx);
+ 	if (io_run_local_work_continue(ctx, ret, min_events))
+ 		goto again;
++	/* Producers only notify on an empty queue. Reannounce pending work. */
++	if (!mpscq_pop_emptied(&ctx->work_list, ctx->work_head)) {
++		if (ctx->int_flags & IO_RING_F_HAS_EVFD)
++			io_eventfd_signal(ctx, false, false);
++		if (ctx->int_flags & IO_RING_F_POLL_ACTIVATED)
++			io_poll_wq_wake(ctx);
++	}
+ 
+ 	trace_io_uring_local_work_run(ctx, ret, loops);
+ 	return ret;
+-- 
+2.34.1

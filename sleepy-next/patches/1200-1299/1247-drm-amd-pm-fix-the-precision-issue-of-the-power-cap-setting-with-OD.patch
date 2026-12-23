@@ -1,0 +1,62 @@
+From d6fb9a20979fdcf3ec7dceb7a0e65ba990c6c628 Mon Sep 17 00:00:00 2001
+From: Kenneth Feng <kenneth.feng@amd.com>
+Date: Fri, 18 Dec 2026 17:32:11 +0800
+Subject: [PATCH] drm/amd/pm: fix the presicion issue of the power cap setting
+ with OD
+
+In some cases, the setting from power1_cap can be truncated and lose the precision.
+This fixes the precision loss on smu v13.0.0/13.0.10/13.0.7/14.0.2/14.0.3
+
+Closes: https://gitlab.freedesktop.org/drm/amd/-/work_items/6246
+Signed-off-by: Kenneth Feng <kenneth.feng@amd.com>
+---
+ drivers/gpu/drm/amd/pm/swsmu/smu13/smu_v13_0_0_ppt.c | 3 ++-
+ drivers/gpu/drm/amd/pm/swsmu/smu13/smu_v13_0_7_ppt.c | 3 ++-
+ drivers/gpu/drm/amd/pm/swsmu/smu14/smu_v14_0_2_ppt.c | 3 ++-
+ 3 files changed, 6 insertions(+), 3 deletions(-)
+
+diff --git a/drivers/gpu/drm/amd/pm/swsmu/smu13/smu_v13_0_0_ppt.c b/drivers/gpu/drm/amd/pm/swsmu/smu13/smu_v13_0_0_ppt.c
+index 1a02ba70d300..fc52f617090f 100644
+--- a/drivers/gpu/drm/amd/pm/swsmu/smu13/smu_v13_0_0_ppt.c
++++ b/drivers/gpu/drm/amd/pm/swsmu/smu13/smu_v13_0_0_ppt.c
+@@ -3211,7 +3211,8 @@ static int smu_v13_0_0_set_ppt_limit(struct smu_context *smu,
+ 		if (ret)
+ 			return ret;
+ 
+-		ppt = (limit * 100) / msg_limit - 100;
++		ppt = min_t(s16, (limit * 100 + 99) / msg_limit - 100,
++			    skutable->OverDriveLimitsBasicMax.Ppt);
+ 		ret = smu_v13_0_0_upload_ppt_overdrive_table(smu, ppt);
+ 		if (ret) {
+ 		  dev_err(smu->adev->dev, "Failed to upload overdrive table!\n");
+diff --git a/drivers/gpu/drm/amd/pm/swsmu/smu13/smu_v13_0_7_ppt.c b/drivers/gpu/drm/amd/pm/swsmu/smu13/smu_v13_0_7_ppt.c
+index fcc7646fb55f..1666ac0be4f6 100644
+--- a/drivers/gpu/drm/amd/pm/swsmu/smu13/smu_v13_0_7_ppt.c
++++ b/drivers/gpu/drm/amd/pm/swsmu/smu13/smu_v13_0_7_ppt.c
+@@ -2831,7 +2831,8 @@ static int smu_v13_0_7_set_ppt_limit(struct smu_context *smu,
+ 		if (ret)
+ 			return ret;
+ 
+-		ppt = (limit * 100) / msg_limit - 100;
++		ppt = min_t(s16, (limit * 100 + 99) / msg_limit - 100,
++			    skutable->OverDriveLimitsBasicMax.Ppt);
+ 		ret = smu_v13_0_7_upload_ppt_overdrive_table(smu, ppt);
+ 		if (ret) {
+ 		  dev_err(smu->adev->dev, "Failed to upload overdrive table!\n");
+diff --git a/drivers/gpu/drm/amd/pm/swsmu/smu14/smu_v14_0_2_ppt.c b/drivers/gpu/drm/amd/pm/swsmu/smu14/smu_v14_0_2_ppt.c
+index 6459d5b7ed9b..bfcda4f4f1ce 100644
+--- a/drivers/gpu/drm/amd/pm/swsmu/smu14/smu_v14_0_2_ppt.c
++++ b/drivers/gpu/drm/amd/pm/swsmu/smu14/smu_v14_0_2_ppt.c
+@@ -3019,7 +3019,8 @@ static int smu_v14_0_2_set_ppt_limit(struct smu_context *smu,
+ 		if (ret)
+ 			return ret;
+ 
+-		ppt = (limit * 100) / msg_limit - 100;
++		ppt = min_t(s16, (limit * 100 + 99) / msg_limit - 100,
++			    pptable->SkuTable.OverDriveLimitsBasicMax.Ppt);
+ 		ret = smu_v14_0_2_upload_ppt_overdrive_table(smu, ppt);
+ 		if (ret) {
+ 		  dev_err(smu->adev->dev, "Failed to upload overdrive table!\n");
+-- 
+2.43.0
+

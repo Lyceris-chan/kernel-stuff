@@ -182,9 +182,9 @@ pkgbase="linux-$_pkgsuffix"
 # snapshot DATE rather than by whichever mainline rc it happened to be cut
 # from. `_srctag` is defined first because pkgver is derived from it — a bump
 # that moves the tag but not the version is not possible.
-_srctag=next-20261217
+_srctag=next-20261221
 _srcname=${_srctag}
-_snapdate=${_srctag#next-}                                            # 20261217
+_snapdate=${_srctag#next-}                                            # 20261221
 # Dotted (2026.10.09), and that is NOT cosmetic. Both tools that consume the
 # release string require it to BEGIN with dotted decimal notation:
 #
@@ -280,7 +280,7 @@ _nv_ver=610.43.02
 _nv_pkg="NVIDIA-Linux-x86_64-${_nv_ver}"
 _nv_open_pkg="NVIDIA-kernel-module-source-${_nv_ver}"
 source=(
-  "https://git.kernel.org/pub/scm/linux/kernel/git/next/linux-next.git/snapshot/next-20261217.tar.gz"
+  "https://git.kernel.org/pub/scm/linux/kernel/git/next/linux-next.git/snapshot/next-20261221.tar.gz"
   "config"
   "patches/0001-0049/0001-drm-amd-pm-Fix-typo-in-smu_v14_0_set_irq_state.patch"
   "patches/0001-0049/0002-drm-amd-pm-Fix-memory-leaks-in-smu_v14_0_fini_smc_ta.patch"
@@ -360,6 +360,7 @@ source=(
   "patches/1200-1299/1244-cpufreq-amd-pstate-do-not-cache-bios-min-perf-from-populated-cppc-req.patch"
   "patches/1200-1299/1245-cpufreq-amd-pstate-drop-refresh-frequency-limits-from-set-boost.patch"
   "patches/1200-1299/1246-drm-amd-pm-send-EnableAudioStutterWA-on-smu-14.0.2.patch"
+  "patches/1200-1299/1247-drm-amd-pm-fix-the-precision-issue-of-the-power-cap-setting-with-OD.patch"
   "patches/1300-1399/1302-drm-amdkfd-back-off-SVM-restore-work-retry.patch"
   "patches/1300-1399/1303-drm-amdkfd-downgrade-mmap-lock-in-SVM-restore-work.patch"
   "patches/1300-1399/1305-drm-amdgpu-gfx12-use-longer-quantums-for-high-priority-kernel-queues.patch"
@@ -391,6 +392,10 @@ source=(
   "patches/1400-1499/1400-drm-amd-display-Track-completed-DCN-flips-for-VRR-throttling.patch"
   "patches/1400-1499/1403-drm-amd-display-check-the-FRL-link-again-while-a-Samsung-TV-wakes-up.patch"
   "patches/1400-1499/1409-drm-amd-display-test-connector-init-with-FRL-status-polling-pending.patch"
+  "patches/1400-1499/1410-drm-amd-display-fix-usage-of-DC_FPU_BEGIN-END-with-PREEMPT_RT.patch"
+  "patches/1400-1499/1411-drm-amd-display-remove-phantom-streams-that-have-no-plane.patch"
+  "patches/1400-1499/1412-drm-amd-display-only-apply-a-new-CRTC-regamma-in-a-stream-update.patch"
+  "patches/1400-1499/1413-drm-amd-display-dont-tear-down-a-link-again-for-a-DPMS-off-stream.patch"
   "patches/2000-2099/2000-block-mq-deadline-pass-in-queue-directly-to-dd_inser.patch"
   "patches/2000-2099/2001-block-mq-deadline-skip-expensive-merge-lookups-if-co.patch"
   "patches/2000-2099/2002-block-bfq-pass-in-queue-directly-to-bfq_insert_reque.patch"
@@ -423,11 +428,14 @@ source=(
   "patches/2000-2099/2068-block-dont-request-a-module-for-the-none-elevator.patch"
   "patches/2000-2099/2069-block-return-early-when-the-elevator-doesnt-change.patch"
   "patches/2000-2099/2078-r8169-fix-rtnl-deadlock-in-runtime-suspend.patch"
-  "patches/2000-2099/2085-net-sched-sch_cake-initialize-cobalt-rec_inv_sqrt-in-cobalt_vars_init.patch"
+  "patches/2000-2099/2085-net-sched-sch_cake-ensure-cobalt-waits-a-full-interval-before-first-drop.patch"
   "patches/2000-2099/2086-net-sched-sch_cake-count-the-arriving-packet-in-the-autorate-window.patch"
   "patches/2000-2099/2087-net-sched-sch_cake-charge-an-SCTP-GSO-packet-by-its-own-segments.patch"
+  "patches/2000-2099/2097-io-uring-net-pass-on-the-wakeup-when-a-polled-accept-fails.patch"
+  "patches/2000-2099/2098-io-uring-retry-running-local-task_work-when-a-push-gets-in-the-way.patch"
+  "patches/2000-2099/2099-io-uring-announce-the-local-task_work-that-a-run-leaves-behind.patch"
   "patches/2100-2199/2100-zstd-7.3-merge-v1.6.0-into-kernel-tree.patch"
-  "patches/2100-2199/2102-mm-7.4-lru_cast-v0.3.0.patch"
+  "patches/2100-2199/2102-mm-7.4-lru_cast-v0.3.2.patch"
   # 2120-2127 (mm/gup batching) are rc-only for this snapshot: the revised
   # 2026-11-02 series applies cleanly to v7.3 but not to v7.4-rc1's mm/gup.c,
   # whose follow_page_mask() rework and `unsigned int flags` signatures the
@@ -438,6 +446,7 @@ source=(
   "patches/2100-2199/2172-mm-vmalloc-fix-vmap_purge_lock-livelock-under-memory-pressure.patch"
   "patches/2100-2199/2189-mm-huge_memory-zap-deposited-tables-after-rcu.patch"
   "patches/2800-2899/2813-mm-zswap-make-zswap_pools-xarray-lock-IRQ-safe.patch"
+  "patches/2800-2899/2815-mm-swap-mask-the-off-list-bit-when-checking-whether-swap-is-full.patch"
   "patches/2200-2299/2200-6.12.74-nap-v0.7.1.patch"
   "patches/2300-2399/2309-kbuild-cache-list-composite-object-state-per.patch"
   "patches/2300-2399/2310-kbuild-implement-and-use-depcheck-to-check.patch"
@@ -686,7 +695,7 @@ prepare() {
     # ENABLE_SQM=yes — the shipped net-tune/net-tune.conf template enables SQM,
     # so a skipped prompt (no TTY) or Enter installs shaping by default. An
     # explicit "n" writes a disabled conf so the off path is still honored.
-    if [ -t 0 ] && [ -z "$AUTO_BUILD" ]; then
+    if [ "$_ship_net_tune" = "yes" ] && [ -t 0 ] && [ -z "$AUTO_BUILD" ]; then
         echo -e "\nEnable CAKE SQM bandwidth shaping (net-tune)? (Y/n)"
         read -r enable_sqm || enable_sqm="y"
         if [[ "$enable_sqm" =~ ^[Yy]$ ]]; then
@@ -969,7 +978,10 @@ _package() {
     provides=(NTSYNC-MODULE)
     # net-tune.conf holds the operator's line rate and shaping toggles; without
     # backup= pacman would overwrite local edits on every kernel upgrade.
-    backup=('etc/net-tune.conf')
+    backup=()
+    if [ "$_ship_net_tune" = "yes" ]; then
+        backup=('etc/net-tune.conf' 'etc/sysctl.d/99-net-tune.conf')
+    fi
 
     cd "$_srcname"
 
@@ -992,6 +1004,7 @@ _package() {
     install -Dm755 "$startdir/net-tune/net-tune.sh" -t "$pkgdir/usr/local/bin/"
     install -Dm644 "$startdir/net-tune/net-tune.service" -t "$pkgdir/usr/lib/systemd/system/"
     install -Dm644 "$startdir/net-tune/net-tune-eee.service" -t "$pkgdir/usr/lib/systemd/system/"
+    install -Dm644 "$startdir/net-tune/99-net-tune.conf" -t "$pkgdir/etc/sysctl.d/"
     if [ -f "$startdir/src/net-tune.conf" ]; then
         install -Dm644 "$startdir/src/net-tune.conf" -t "$pkgdir/etc/"
     else
@@ -1227,7 +1240,7 @@ for _p in "${pkgname[@]}"; do
     }"
 done
 
-b2sums=('9f05632883cefb669badf2ae32617303c2c03fd17f0c4b3f047a03f37436cecbce0423b9b85419a4f69b6f4c972aa00a0fc81323772585333148ccd5f4246583'
+b2sums=('44cb646490145c2d482025c610f0aaee1f3b2445bea0041a49702aed388b87f0d4f86ac73a627a881b4355f9013f16ea2079c4d57596ca9ed23cbb38ce513d38'
         '7517360503c9da93f405b810c81a7f1f2c8ca21a704f8251f62c400723f99bd9c14b8cb851c8f36663f412f9865cde759a3a10313e605e6172322bdfa12f6f38'
         'ff25ac7c89880886b454064ba57bd1196fb747cb80c7663d7981006cc603151aee075ebe1b49b1a92866ad2a212d1e599ce622f63bfd140ad64d37b463c17aad'
         '0806d7b3b8e4e9044c14843fc53255ff92b12aaf3b8e0d0490bbf6266aaa6b01872476ce34a65c5b694cda9a1d82e84a38df16dbb9c798ae9aa6d1c9097b32aa'
@@ -1302,6 +1315,7 @@ b2sums=('9f05632883cefb669badf2ae32617303c2c03fd17f0c4b3f047a03f37436cecbce0423b
         '1e52146da1416d701e8a97724b31c7cbeb5e933189fe3c9bce74b643458cb0ca67113028d77cb8630fecdcd862027251587c50767c25f92020428e5f923e07af'
         '79f7e9c4eda6eef9c1ee52fe2d69e9b662bce6b9ffe234727deacf5b935e4ccc74c7ab67210dadaaef6f978539775233b18a621f6e154164cc5fedd255c42fc0'
         '3a9c51b666dc699cc904d4ef8fff1b95da28a1943e88c18beed3e36e64c673491e175eb560d18002b61674d68bea61ca9feb62a9ebc850ea960644720f9aa4b5'
+        '1570dc9b60102b3dab7ccc76193f338bf429afb32d2eb26042d5632375b2547fb2380553180ab8ae5598b209df20192e5bd17261a43ca649f82ce70dee6b1855'
         'a428c321e1bae5846b16addfe48b4c4449fe03f5bc1a5d30fd8810bd2c60241f1862af6096bf8d023b40a7a1e6a4a805fe42cdf68969e3742a0965cda78cd83f'
         'ebc1dfea60a624abcfa5ccecaa563a5086989066e87ba4df378d1289d90487943ae12444b3be0c46bf725968ab3df18f0e1dd36d8bd15e328c9d02077070b8f3'
         '457fc6479993df3898a11b2083328ee8397d9dcbd6a5a4b2eb67e2b5adc4ce5045bfde6aed883432303326b86ba4bab49315148a4c21c5e78ece97e09f13e443'
@@ -1331,6 +1345,10 @@ b2sums=('9f05632883cefb669badf2ae32617303c2c03fd17f0c4b3f047a03f37436cecbce0423b
         '5f56108892f9800607bf217a94291747f83ca742bb7386691b08f9972c7b08c884d5dd9b27833d00fd6e492cf9a3c680be2b1acbc0ccbfe61129732c3e048239'
         '33ed1f08a7deb42b471e63295fc96116600c37637f6f114e2993dc4d0925db4711e84caf9b49e460fd5f31bdb4c88236c39158b7b6f95ab9ed7054dc99793b04'
         '5a81e7f0ee2ef785cc2808b216a9f56d896f56d12f66075f1a83dcf421e1121bec38f7a9bf08beab49c744d635ca5ed2be07c5ecdf764f26a7274ef637750f73'
+        '981474f016eb9761ae690f38365b5996fbb17b72bfdd004d2b331e90470bfa907b1e2fd3df9ef5f0aca57e7221211f90c70e96e316eb223404c468ac5540e5c8'
+        '66a7cdcd52c3df8bf3375547587e624dfe5e8c4446a33e1d25615584af7011fe97b1e5287e0c67b84376c0039999e3d62fab760f95ff14360ad82ff6dd0e7485'
+        'f6aaf0f2720a91c46b21a7e3fb289e0467773c0b5c1bccc87bb350e25802c740344b3e0c2f955e7925873a1ab6a4019b1519cb9b7ed0856a4a28139bfe964b09'
+        'a361f44768da0ac544ecca908721b0a76e31c77329843321691daaa46f3a56177aafcf9ac5c8e3b65dfd6449cd31b24118ae39564331f512b6eb35b2ab7e2498'
         'c20b3b791715d02756742bfa34f4921bcaebeee62edf079fe15c89afdc11451a2656122f4f21335cd116676ff69c3b7eee80c6adfdcbfe838c0f1e9012ce0428'
         'df68cfd344b37cae25fa446c82c5897510de23c55761570969dc5a6f2a5bf4c11b31e50c1670a18bef1065af6597e72e0ed839e8fdbc0328cf2dcf34484e5758'
         '8bff27696075ec53ca042b0c9e0deae345712e652b3b66bab1da82c4deefdf35533d04c00d59de70cbf968380236131bc819e0eeaa8aa40edfd84df3bd0972ef'
@@ -1359,16 +1377,20 @@ b2sums=('9f05632883cefb669badf2ae32617303c2c03fd17f0c4b3f047a03f37436cecbce0423b
         '5ea6ea58f14ac52e93ba9c402cb8a33f4b7f0528b06ac95a610e944a45e9b678104a4ecddcca2e5c33822bc4d5636bafcee7ac564567949f4383e2e673b9cfd6'
         '01e80960f518edf1151f55608ab71396adeab97b8032bafd4b3e8b725a1520cb469c1b99f09bf9b605b7fe272ba8c730d33c040f7e74b62c096fb1ddcf39694f'
         '841154adbd751fae32ff110e5c38f76364003465c201e9fb65a3ea9b705fec9846cb63d4452c54f8a3c9c0cf331eec712978540f156ea4384935c294e188a897'
-        '9a6aa5c5f0becd6f492cb104d705f7bba8fbb7e8e59d233aac8689cbd8525fc3415af6b61e33786d65b71ac3f9aabb6e4107b70b1ce5ae58813c7dc9d70dd297'
+        '8cebef89115c16f6f78b7a660eb0998ab58bc1edfc5d28e63f4c44b9b3f7a8252eeec99576793dc963184ac3bcd18b6c2110e75b8d7ec8cf4c707fb3c53b90fc'
         '06e3d6899298804b8d74bb7872e27ff1ebaffbd273fe5515a9859f90c0b3ab9d8b1d08e81e8f593213ea86bd6cfd081291a2b7488a17cb8dcd8b3c2714b4964a'
         '47a10fb3342728b623677882d9f6c864c97c115cce888060dc0e793bac6c594a802c90dde7e36bbaea2fe2a9bd4976dfcedb4b4f1133b2f533cbdc829c64c095'
+        '4c9ff77a2f087a4c6c223aef7e9f73325b58efc28f7711be0b673cd725f3f485d2ab3d4c9fb1ff0840b9c0158362467a3b1a1226a75a655b444b50ed15016ae7'
+        '119009bf4345acf838b4ba724dc8e53bbe65c85b5cd00e320f38d9139c862f4992f144e2974212c9a56bf643737170a15a905244e35780937a766a846bf3078b'
+        'bdc7d6057986413e16c2398a93bd754a9ef49fb92bc67dba2bce485e2f44849177d02cb364774d80875d34b00c1022ab3389936ef2d1dd75c8f474b394baf6d6'
         '04fe6270d9e54b974ee745261575fd710e3af252c6e2b2788a082455c6eeccfd2ea944245f5f58a9f4de418eca3058aaae8a27f90173b254aac15036c7a95c49'
-        '1035e55f9929b7bc14c87682fbcc7c1007da24c76feaaf94e708d9eb982048236db5614b21ef384f26485d55d9490c60a5098a73e1ba902b955ab865d614b0d4'
+        '22a0b9cb17ba99fe808e3220da55ab2105d5a828e56fa69ad0d3fd98096c22c40517b118200b90853f43b2d4dfbb0acb8f4a6669514614d1bb518f90b6d7e361'
         'eb5b6994b1341e7c05c49ba79336febc87dffe40e5008a81a9afdf931c8d2c00fb69fcf4d70923ba999993dd2e8e9ebf768d5809ee219a22e94f632944553539'
         '5626968774bad1795494928621f43e19945a1ecbd26c4dccd432a329277c26f04fc4ae02fde5560c503aed0fcd9bfda219de5c47e29a226149723fa5a7dbb721'
         '147d5cd83a6b680ec8eb69ed93450e761bbac6c3b6ae0de6a9d946613f120cbbd022d33a94e78b06d49c491c5b2d82b78c1be8327c7d0523bef93644149f3abe'
         'a4c89c1fe2f5482f9b60b53911925201e1ddc8b2d2f0c9d351c72e2a961181a7bd9c2df9bed70476705f638b6699a725f7792b376a6305bc81adc2ad9ce1aa8f'
         '1c822d40a3f3a5e241843803418d0d458c6c858f5e65677191a58323a9ab4d331cfd4f45961b721d385e8eb002768e3095125bf91efacee162d5eb08009510c6'
+        '37daa9f29fe9afc4e9eda33590513e0b6afee63afaffee3d8226d16251175483a80b904af4467636218db09ede05ce6a0eb1e0bda1f09e54979d5e52c5f6bef4'
         '7e7ccb4c95afe84f6d507e5c6ecf32bb301ebf47a383634dd9bbfa8c6398c664b3824f61fd771b89c0e7a9c43fd9d82cf9618c230d236cd7f8d918e51b5ca1d8'
         'ad0c075b700fe4ca3380f0b1efa1a4853203255978bc2d4c046da3566ebb450f6fbbb2742f42f6c25c0fce44469b28d5820b0bbcf897295f7715e6551fabb9c7'
         '23d7a417944a3e00451c8263bf2bf4da9beef29965eb48b0a9ec471daf30ccdcb1fa4139b9c08a7c30d6b57a0ce09efc2f67c34ed0c3296cd4b063bda8d3e12e'
@@ -1383,7 +1405,7 @@ b2sums=('9f05632883cefb669badf2ae32617303c2c03fd17f0c4b3f047a03f37436cecbce0423b
         '4704e623764f0301b3e70d9c33174f2da9487d62feb9b93889c7c4ee073f254f6248f1011913fcfac9c10bae815184614ea841ce3c079744401ff3fe9ce766f5'
         'e48e088c5e7f4c894750a344591fdefdbe70cf7c2e305b6f4ae7be00af4dfd8e97af39db41b8629c4953cf584db82b45aadbb4122e331dad71a369525707a36d'
         'd24b2ae17003c1a287d38a2970ad9f79513fa7842de99500c3281b113a741eb738b1350c95afcb4a12e31001e192a4f57d2609f604f15771cdd1748c40f5da50'
-        '61ae98c6184315e943f77efe7920ad98c8da5c47fbcea3956bf7e04be5120a8b73b41cdee9000ba223a2c3652cca2c36391e71d39ec224a05c7f94e5f42238bf'
+        '3b6a174765ae4702764e5678a0d7a13994bc6703de21b6c3ef541ebf7d258104dc91b5f77f9770124a6093e593fa746395c689ae630f766df8fb4094efbd3f51'
         '9065ec476686e7fbbf4efdaffeff9e0edf9a0fb802c6749bcfe443102595fbaaadda0bde6fab5cfb3ead598035d40fa1fa9392ff69b1cf1b745d648e4b78d5d8'
         'c5c0e342bb7d9fca150172088aeffd53b6bfddd168a219e54838064226b0939d011857551ac33760be25917d4b48b43170f7dc0082bbe56380425864f566c5ba'
         '8ff929f644ca2de2e1a4145c5bdfd7e728f8c4f76f0deae9798d7a01ca6dcf1810348eca92d0d67923fc58ecf45dea43a3be4fd031f91eaf256e7ce95cc2135b'

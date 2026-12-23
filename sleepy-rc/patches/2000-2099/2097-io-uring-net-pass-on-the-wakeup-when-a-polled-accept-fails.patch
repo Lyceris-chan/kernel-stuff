@@ -1,0 +1,107 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Jens Axboe <axboe@kernel.dk>
+Date: Tue, 22 Dec 2026 14:19:17 -0700
+Subject: [PATCH] io_uring/net: pass on the wakeup when a polled accept fails
+Message-ID: <20ebd96a-e82f-4643-a3fe-79bf3a64df1f@kernel.dk>
+
+Accept arms its internal poll with EPOLLEXCLUSIVE, so when a connection
+arrives, only one accept request waiting on the listener is woken. If
+that request then fails without taking the connection, no other waiter
+is told about it, and it remains in the backlog until the next
+connection arrives. That happens when:
+
+1) The request is cancelled after the wakeup, but before the task_work
+   queued by the wakeup has run. With DEFER_TASKRUN that can be a long
+   time. The same goes for ring exit, and for task_work that's run
+   with tw.cancel set.
+
+2) The retry fails before the connection is dequeued: -EMFILE from the
+   fd allocation, or -ENFILE/-ENOMEM from do_accept() allocating the
+   new socket or its file.
+
+Add a ->fail() handler for accept which wakes the listener's waitqueue
+again, if the request was polled and the listener still has something
+to accept. io_req_defer_failed() calls it for a cancelled request, and
+for a oneshot or multishot retry that returns an error from task_work.
+For those, a multishot request has been removed from the waitqueue
+before ->fail() is called. A do_accept() error is completed with
+IOU_COMPLETE rather than through io_req_defer_failed(), call the handler
+directly for that. A multishot request is still on the waitqueue then,
+but it holds the poll ownership and hence io_poll_wake() doesn't claim
+the wakeup for it.
+
+Fixes: 52dd86406dfa ("io_uring: enable EPOLLEXCLUSIVE for accept poll")
+Closes: https://github.com/axboe/liburing/issues/1704
+Signed-off-by: Jens Axboe <axboe@kernel.dk>
+
+
+[sleepy] Regenerated against v7.3 from the posted patch (context only; code unchanged).
+---
+ io_uring/net.c   | 17 +++++++++++++++++
+ io_uring/net.h   |  1 +
+ io_uring/opdef.c |  3 +++
+ 3 files changed, 21 insertions(+)
+
+diff --git a/io_uring/net.c b/io_uring/net.c
+index f5f4f3ce6ef3..d3ce3b5086dc 100644
+--- a/io_uring/net.c
++++ b/io_uring/net.c
+@@ -1645,6 +1645,22 @@ int io_accept_prep(struct io_kiocb *req, const struct io_uring_sqe *sqe)
+ 	return 0;
+ }
+ 
++/*
++ * If an accept fails, it grabbed a wakeup that no other exclusive waiter was
++ * told about. Ensure we pass it on if there's something to accept.
++ */
++void io_accept_fail(struct io_kiocb *req)
++{
++	struct poll_table_struct pt = { ._key = EPOLLIN };
++	struct socket *sock;
++
++	if (!(req->flags & REQ_F_POLLED))
++		return;
++	sock = sock_from_file(req->file);
++	if (sock && vfs_poll(req->file, &pt) & EPOLLIN)
++		wake_up_interruptible_poll(&sock->wq.wait, EPOLLIN | EPOLLRDNORM);
++}
++
+ int io_accept(struct io_kiocb *req, unsigned int issue_flags)
+ {
+ 	struct io_accept *accept = io_kiocb_to_cmd(req, struct io_accept);
+@@ -1681,6 +1697,7 @@ int io_accept(struct io_kiocb *req, unsigned int issue_flags)
+ 
+ 		if (ret == -ERESTARTSYS)
+ 			ret = -EINTR;
++		io_accept_fail(req);
+ 	} else if (!fixed) {
+ 		fd_install(fd, file);
+ 		ret = fd;
+diff --git a/io_uring/net.h b/io_uring/net.h
+index 51fda715d3c0..d9d3bd5bbaca 100644
+--- a/io_uring/net.h
++++ b/io_uring/net.h
+@@ -42,6 +42,7 @@ void io_sendrecv_fail(struct io_kiocb *req);
+ 
+ int io_accept_prep(struct io_kiocb *req, const struct io_uring_sqe *sqe);
+ int io_accept(struct io_kiocb *req, unsigned int issue_flags);
++void io_accept_fail(struct io_kiocb *req);
+ 
+ int io_socket_prep(struct io_kiocb *req, const struct io_uring_sqe *sqe);
+ int io_socket(struct io_kiocb *req, unsigned int issue_flags);
+diff --git a/io_uring/opdef.c b/io_uring/opdef.c
+index cf3aa2242cd7..a3b0c305d9ec 100644
+--- a/io_uring/opdef.c
++++ b/io_uring/opdef.c
+@@ -651,6 +651,9 @@ const struct io_cold_def io_cold_defs[] = {
+ 	},
+ 	[IORING_OP_ACCEPT] = {
+ 		.name			= "ACCEPT",
++#if defined(CONFIG_NET)
++		.fail			= io_accept_fail,
++#endif
+ 	},
+ 	[IORING_OP_ASYNC_CANCEL] = {
+ 		.name			= "ASYNC_CANCEL",
+-- 
+2.34.1

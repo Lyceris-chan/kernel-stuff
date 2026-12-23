@@ -82,7 +82,8 @@ afterwards put the box back on 4096 with no warning.
 still re-asserts them per interface at boot; this drop-in only removes the
 footgun.
 
-Install it alongside the service:
+The package installs it to `/etc/sysctl.d/99-net-tune.conf` alongside the
+service. For a manual install:
 
 ```bash
 sudo install -Dm644 99-net-tune.conf /etc/sysctl.d/99-net-tune.conf

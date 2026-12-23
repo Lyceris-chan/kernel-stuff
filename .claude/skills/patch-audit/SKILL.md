@@ -73,7 +73,9 @@ GitLab REST/GraphQL access (never scrape `lore.kernel.org` web UI), see
    | `11xx` | AMD Display (DCN4/DCN401, FRL, colorops) |
    | `12xx` | AMD Power Management (amd-pstate, CPPC) |
    | `13xx` | GPU core follow-ups (KFD SMI/VM/ioctl validation, CS validation; opened 2026-10-21 when `10xx` filled; **1300–1399 full as of 2026-12-18** — open a new hundred-block + row for further GPU-core follow-ups; vacated numbers stay gaps, do not reuse) |
-   | `14xx` | AMD display follow-ups (VRR flip tracking, color LUT, HDMI RGB range; opened 2026-12-14 when `11xx` filled) |
+   | `14xx` | AMD display follow-ups (VRR flip tracking, color LUT, HDMI RGB range, MST/DSC/DMCUB, EDID, vblank; opened 2026-12-14 when `11xx` filled) |
+   | `15xx` | GPU core follow-ups II (amdkfd, SDMA firmware, debugger; opened 2026-12-23 when `13xx` was full) |
+   | `19xx` | Block / I/O follow-ups (io_uring; opened 2026-12-23) |
    | `20xx` | Block / I/O / net (bfq, mq-deadline, zram, io_uring, r8169) |
    | `21xx` | Memory management (zstd, `lru_cast` / CAST, MGLRU, gup batching, zswap) |
    | `22xx` | CPU idle (NAP governor) |
@@ -83,7 +85,7 @@ GitLab REST/GraphQL access (never scrape `lore.kernel.org` web UI), see
    | `26xx` | Time / timers — reserved |
    | `27xx` | zswap request stack — `sleepy-next/` preview only (absorbed by current snapshot; dir empty) |
    | `28xx` | Memory management follow-ups (swap, memcontrol, truncation) — opened when `21xx` filled |
-   | `29xx` | VFS / core filesystem (initramfs pinning, fs_struct) |
+   | `29xx` | VFS / core filesystem (initramfs pinning, fs_struct, splice FMODE_NOWAIT) |
    | `30xx` | Platform, USB and hwmon (PROM21 chipset temperature) |
    | `90xx` | agd5f staging + userq lifecycle backports |
    | `91xx` | Retry-fault handling v4 (agd5f staging) |

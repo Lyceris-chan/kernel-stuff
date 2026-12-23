@@ -15,11 +15,11 @@ moved, so the full ledger is not duplicated here.
 
 | | |
 |---|---|
-| Snapshot | `next-20261217`, commit `4ec6bc80cce1` (tag object `1f6b8c751c49`) |
-| Source | `https://git.kernel.org/pub/scm/linux/kernel/git/next/linux-next.git/snapshot/next-20261217.tar.gz` |
-| Snapshot tree `Makefile` | `7.4.0-rc7` — the base release, **deliberately not used in the release name** |
-| Kernel release | `2026.12.17-1-sleepy-next` |
-| Package | `linux-sleepy-next-2026.12.17-1` |
+| Snapshot | `next-20261221`, commit `742bc5bf1c12` (tag object `da58f0caf497`) |
+| Source | `https://git.kernel.org/pub/scm/linux/kernel/git/next/linux-next.git/snapshot/next-20261221.tar.gz` |
+| Snapshot tree `Makefile` | `7.4.0` — the base release, **deliberately not used in the release name** |
+| Kernel release | `2026.12.21-1-sleepy-next` |
+| Package | `linux-sleepy-next-2026.12.21-1` |
 
 ### Versioning: the snapshot date, not the base rc
 
@@ -3398,3 +3398,44 @@ upstream trees. Verdict: **keep the hybrid unchanged**. Full report:
   `_ember-audit/muse-wonder-2026-12-18/candidates/9244-candidate-userq-cross-device-fence-wait.patch`.
   It is inert on this single-GPU desktop; adopt only if upstream merges it or
   a second GPU is installed. Next free slot if adopted is `9244`.
+
+## Bump 2026-12-23 — `next-20261221`, 220 listed / 184 applied
+
+`next-20261221` (tag object `da58f0caf497f17db1ef075a89cf22f6f66499dd`,
+peeled commit `742bc5bf1c12d4ca86de3d45fc3347781332dd54`; snapshot `Makefile`
+`7.4.0`; tag dated 2026-12-21 and `next-20261222`/`next-20261223` snapshots
+were not published at sweep time). `_srctag` moves from `next-20261217`,
+`pkgrel` resets to 1, release **2026.12.21-1**; toolchain unchanged at
+kernel.org ClangBuiltLinux 23.1.7.
+
+### Series state
+
+**220 listed / 184 applied.** The 36 dry-run failures are exactly the previously
+baselined skips in `known-issues.json` (no new skip, no unexpected non-apply;
+cumulative apply confirms 184 applied / 36 skipped). Nine new shared carries
+were added to the preview series and all apply: `1247`, `1410`-`1413`,
+`2097`-`2099`, `2815`. Revisions carried here: `2085` v2, `2102` lru_cast
+v0.3.2 (ported to the 1221 mm layout), `2433` v3 (Tejun applied v3 to
+`sched_ext/for-7.5-fixes`; regenerated against `next-20261221`). The rc-only
+stable 7.3.10/7.3.11 backports (`1414`-`1421`, `1500`-`1503`, `1900`-`1903`,
+`2816`, `2817`, `2900`) are already in the 1221 base (7.4.0) and are not
+listed in the preview series.
+
+### Preview-specific notes
+
+- `2102` **lru_cast v0.3.2** ports the upstream `7.4-rc7` patch to the 7.4.0 /
+  linux-next mm layout (adapted context in `mm_inline.h`, `swap_ops.h`,
+  `filemap.c`, `memory.c`, `migrate.c`, `page_io.c`, `shmem.c`, `vmscan.h`,
+  `vmscan.c` 6-arg `trace_mm_vmscan_lru_isolate(sc, ...)` 7.4-final signature,
+  and `folio_memcg_zswap_writeback_enabled(folio)` in `kcompressd_store()`;
+  regenerated; see the `[sleepy]` note in the patch).
+- `2433` **v3** replaces v2; applies cleanly on the 1221 base.
+- `2085` **v2** replaces the 12-18 cobalt `rec_inv_sqrt` posting; carries the
+  same init fix plus the `drop_next` schedule recompute.
+- `1247` applies the posted 7.4 SMU patch as-is (the rc carries the v7.3 port).
+- `1410`-`1413` are the work-item/display fixes as posted (rc ports `1413`'s
+  dcn31 hunk for v7.3).
+
+### Verification
+
+See root `CHANGELOG.md` for build and `.BTF` verification results.

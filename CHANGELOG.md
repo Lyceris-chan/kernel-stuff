@@ -18,6 +18,154 @@ Two earlier artifacts are summarised at the end under
 `wannabe-7.3` preview tree. Both were removed from the working tree, and their
 full entries remain in git history.
 
+## [2026.12.21-1-sleepy-next]: 2026-12-23
+
+Base bump to `next-20261221` (tag object `da58f0caf497`, peeled commit
+`742bc5bf1c12`); the snapshot `Makefile` names `7.4.0` (`next-20261222` and
+`next-20261223` were not yet published when the bump was cut). 220 patches
+listed, 184 applied in `prepare()`, 36 documented skips.
+
+### Added
+
+- **Work-item crash fixes (shared):** `1247` rounds the SMU OD PPT percentage
+  up and clamps it to `OverDriveLimitsBasicMax.Ppt` (#6246; fixes 200 W -> 198 W
+  on SMU 14.0.2/14.0.3); `1410` moves the `dc_create_plane_state()` allocation
+  and error free outside `DC_FPU_{BEGIN,END}` so the 336 KiB phantom-plane
+  allocation can fall back to vmalloc (Bert Karwatzki, tested on RX 9070 XT);
+  `1411` stops skipping phantom streams whose plane allocation failed,
+  preventing the DCN 4.0.1 `dml21_program_dc_pipe()` NULL memcpy (Cooper Morgan,
+  Closes #6307); `1412` passes a new CRTC regamma via the stream update
+  (`Reviewed-by: Melissa Wen`; Gamescope HDR white-flash fix); `1413` v5 skips
+  the DPMS-off link teardown when another stream owns the link (Bart Verwilst).
+- **io_uring and swap (shared):** `2097` polled-accept wakeup loss on failure,
+  `2098` retry local task_work when a push gets in the way and `2099` announce
+  task_work left behind by a run (Matyas Hurtik, applied to io_uring-7.5), plus
+  `2815` masking the off-list bit when checking whether swap is full (Lian
+  Wang).
+
+### Changed
+
+- **Base bump to `next-20261221`:** 220 listed / 184 applied / 36 documented
+  skips, exactly matching the baselined `known-issues.json` set (no new skip,
+  no unexpected non-apply). All nine new shared carries apply.
+- **`2102` lru_cast v0.3.2** (Masahito S, 2026-12-23): ports the upstream
+  `7.4-rc7` posting to the 7.4-final / linux-next mm layout (`mm_inline.h`,
+  `swap_ops.h`, `filemap.c`, `memory.c`, `migrate.c`, `page_io.c`, `shmem.c`,
+  `vmscan.h`, 6-arg `trace_mm_vmscan_lru_isolate(sc, ...)` and
+  `folio_memcg_zswap_writeback_enabled()`); `[sleepy]` note in the file.
+- **`2433` v3** (sched_ext PM bypass balance across root replacement, Andrea
+  Righi) regenerated against `next-20261221`; **`2085` v2** carries the CAKE
+  cobalt full-interval first-drop wait plus the `drop_next` schedule recompute.
+- **rc-only stable backports not listed here:** the 7.3.10/7.3.11 fixes
+  (`1414`-`1421`, `1422`-`1423`, `1500`-`1503`, `1900`-`1903`, `2816`, `2817`,
+  `2900`) are already in the 7.4.0 base.
+- **Packaging fixes from the ACP audit:** `disable_configs.py` now fails
+  closed (stderr + exit 1, atomic replace) in both packages; the preview's
+  `backup=()` and SQM prompt are gated on `_ship_net_tune` (no unused net-tune
+  config or prompt when the rc owns net-tune).
+
+### Known open
+
+- `3001` (xHCI OS ownership; reverted upstream by `b8aedefa151e`) and `1183`
+  (RGBA8888 workaround superseded by stable 7.3.10 `7e3c6322940e` +
+  `3024a6cb596a`) were retired from `sleepy-rc` on 2026-12-23 after explicit
+  user approval; the rc carries the RGBA8888 support as `1422`/`1423` (this
+  preview base already has it).
+- Preview carries `1368`-`1370` (CWSR v7), whose patch 3/3 reverts `1354`;
+  the 36 absorbed/superseded skips are unchanged. CAST/NAP: CAST v0.3.2
+  adopted, NAP unchanged at v0.7.1.
+
+### Verification
+
+Built with kernel.org ClangBuiltLinux Clang/LLD 23.1.7 (`CC=clang LD=ld.lld
+LLVM=1 LLVM_IAS=1`). `prepare()` applied 184 of 220 patches; the 36 skipped
+patch numbers exactly match the baselined set in `known-issues.json`.
+`.BTF` (at `ffffffff82c54000`) and `.BTF_ids` (at `ffffffff831a8000`) verified
+in the installed `2026.12.21-1-sleepy-next` `vmlinux`;
+`CONFIG_DEBUG_INFO_DWARF5=y`, `CONFIG_DEBUG_INFO_BTF=y`,
+`CONFIG_TCP_CONG_BBR3=y`, `CONFIG_TCP_CONG_BBR` unset,
+`CONFIG_CPU_IDLE_GOV_NAP=y`, `CONFIG_LRU_CAST=y`, `CONFIG_R8169=y`. Installed
+`linux-sleepy-next`/`linux-sleepy-next-headers` `2026.12.21-1` with
+`pacman -U` (initramfs rebuilt); the running kernel remains
+`2026.12.17-1-sleepy-next` until the next reboot.
+
+## [7.3.0-36-sleepy-rc]: 2026-12-23
+
+2026-12-23 sweep release; **498 patches, 498/498 applying on `v7.3`** with no
+skips in `prepare()`. `pkgrel` moves 35 -> 36.
+
+### Added
+
+- **Work-item crash fixes (also preview):** `1247` SMU PPT OD cap precision
+  for `smu_v14_0_2` (Kenneth Feng, #6246; rc port keeps only the target SMU
+  14.0.2 hunk); `1410` DC_FPU guard root-cause fix for the `693c2e04e3f1`
+  kvmalloc IRQ-disabled bail (Bert Karwatzki), `1411` phantom-stream removal
+  (#6307, Cooper Morgan), `1412` CRTC regamma stream update (Rodrigo
+  Siqueira), and `1413` v5 DPMS-off link teardown (Bart Verwilst; rc adapts
+  the `dcn31_hwseq.c` hunk to v7.3's `forced_psr_active` branch).
+- **Stable 7.3.10/7.3.11 backports (rc-only; preview base has them):**
+  `1414`-`1419` display MST/DSC/DMCUB fixes (MST payload time slots, 64-bit
+  FRL MST DSC bandwidth, free MST time-slot accounting, per-link DSC fairness
+  vars, u32 `kbps_to_peak_pbn`, bounded DMCUB tracebuffer debugfs), `1420`
+  EDID DMT 1920x1080@60 sync polarity, `1421` vblank wait stop when vblank is
+  off, `1500`-`1503` amdkfd (NULL `kfd_process_device` in profiler,
+  secondary-context eviction after execve, full SDMA firmware version,
+  memory-violation data to debugger), `1900`-`1903` io_uring (dummy skip CQE
+  room, futex data cache on arm failure, cloned-buffer huge-page accounting,
+  waitid non-blocking pidfd `-EAGAIN`), `2816` `swap_header` badpages flexible
+  array, `2817` `MMF_HUGE_ZERO_FOLIO` test ordering, `2900` splice
+  `FMODE_NOWAIT` for io_uring splice/sendfile, and `1422`/`1423` RGBA8888
+  surface support and DCE crossbar (Harry Wentland, 7.3.10 cherry-picks of
+  `e111f3c7258d`/`e7ea5fde5017`; replaces the retired `1183` workaround).
+- **io_uring / mm (also preview):** `2097`-`2099` io_uring net/local task_work
+  fixes and `2815` swap off-list bit mask.
+
+### Changed
+
+- **Packaging fixes from the ACP audit:** net-tune now installs
+  `99-net-tune.conf` to `/etc/sysctl.d/` (backed up) so `sysctl --system`
+  cannot revert its backlog/busy-poll values, and the redundant `[Unit]
+  Wants=network-online.target` is dropped; `disable_configs.py` fails closed
+  (stderr + exit 1, atomic replace); docs updated to lru_cast v0.3.2.
+  `3001` (reverted upstream) and `1183` (superseded) were removed after
+  explicit user approval, replaced by `1422`/`1423`.
+- **`2085` v2** — CAKE cobalt waits a full interval before first drop (adds
+  the `drop_next` schedule recompute); renamed file, both packages.
+- **`2102` lru_cast v0.3.2** — upstream `7.3.10-lru_cast-v0.3.2` posting
+  regenerated against `v7.3`, with the `mm/rmap.c` look-around guard adapted
+  to `pte_present(ptep_get(pvmw.pte))` because v7.3 lacks the cached `pteval`
+  local that 7.3.10 has; huge upstream redesign (demand-driven walks/worker,
+  four-walk weighing, per-device wait costs, stale/deep word aging, worker W
+  trimming).
+- **Cast/NAP/sources:** CAST v0.3.2 adopted; NAP unchanged at v0.7.1 (`2200`,
+  upstream 2026-12-15 commit has identical code). Rejected/deferred: sched_ext
+  stable fixes needing 7.4-only APIs, FRL v4 rewrite (Sashiko findings),
+  UserQ deadlock series (Sashiko Critical/High), CAKE v20 cross-qdisc rework
+  (does not apply), work item `#5716` WIP, `#3200` eDP-only VSDB RFC.
+
+### Known open
+
+- `3001` (xHCI OS ownership; reverted upstream by `b8aedefa151e`, Mario
+  Limonciello, 2026-12-19, S5 warm resets, also in 7.3.11) and `1183`
+  (RGBA8888 workaround superseded by stable 7.3.10 `7e3c6322940e` +
+  `3024a6cb596a`) were removed from `sleepy-rc` on 2026-12-23 after explicit
+  user approval; `1422`/`1423` carry the RGBA8888 support.
+- Work items `#6246` and `#6307` are fixed by `1247`, `1410`, `1411`; the
+  remaining open items are watch/no-verified-fix or off-target.
+
+### Verification
+
+Built with kernel.org ClangBuiltLinux Clang/LLD 23.1.7 (`CC=clang LD=ld.lld
+LLVM=1 LLVM_IAS=1`); `prepare()` applied 498 of 498 patches with no skips.
+`.BTF` (at `ffffffff82c31000`) and `.BTF_ids` (at `ffffffff8315b000`) verified
+in the installed `7.3.0-36-sleepy-rc` `vmlinux`;
+`CONFIG_DEBUG_INFO_DWARF5=y`, `CONFIG_DEBUG_INFO_BTF=y`,
+`CONFIG_TCP_CONG_BBR3=y`, `CONFIG_TCP_CONG_BBR` unset,
+`CONFIG_CPU_IDLE_GOV_NAP=y`, `CONFIG_LRU_CAST=y`, `CONFIG_R8169=y`. Installed
+`linux-sleepy-rc`/`linux-sleepy-rc-headers` `7.3.0-36` with `pacman -U`
+(initramfs rebuilt); the running kernel remains `2026.12.17-1-sleepy-next`
+until the next reboot.
+
 ## [2026.12.17-1-sleepy-next]: 2026-12-18
 
 Base bump to `next-20261217` (tag object `1f6b8c751c49`, peeled commit

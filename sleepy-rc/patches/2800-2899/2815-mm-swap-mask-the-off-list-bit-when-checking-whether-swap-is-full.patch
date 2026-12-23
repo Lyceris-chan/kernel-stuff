@@ -1,0 +1,45 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Lian Wang <lianux.mm@gmail.com>
+Date: Sun, 20 Dec 2026 22:26:52 +0800
+Subject: [PATCH] mm/swap: mask the off-list bit when checking whether swap is full
+Message-ID: <20261220142710.2727-1-lianux.mm@gmail.com>
+
+If try_to_unuse() fails before freeing any slots on a full swap
+device, swapoff calls reinsert_swap_info() while the device is
+still full.
+
+add_to_avail_list() clears SWAP_USAGE_OFFLIST_BIT with
+atomic_long_fetch_and_relaxed(), which returns the old value with
+the bit still set. Comparing that value directly with si->pages
+puts the full device back on the available list, so subsequent
+allocations can keep trying a device with no free slots.
+
+Mask the state bit when comparing the page count. Keep the existing
+cmpxchg so that a concurrent free can still make the device available.
+
+Fixes: b228386cf237 ("mm, swap: clean up plist removal and adding")
+Link: https://lore.kernel.org/all/f53b388e1bcf6840457fe5041e989a3c0d0cc4df@linux.dev/
+Cc: stable@vger.kernel.org
+Acked-by: Chris Li <chrisl@kernel.org>
+Signed-off-by: Lian Wang <lianux.mm@gmail.com>
+
+[sleepy] Regenerated against v7.3 from the posted patch (context only; code unchanged).
+---
+ mm/swapfile.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/mm/swapfile.c b/mm/swapfile.c
+index 601979b97f95..e8036efbdc98 100644
+--- a/mm/swapfile.c
++++ b/mm/swapfile.c
+@@ -1257,7 +1257,7 @@ static void add_to_avail_list(struct swap_info_struct *si, bool swapon)
+ 	 * that updater happen to be here, just skip adding.
+ 	 */
+ 	pages = si->pages;
+-	if (val == pages) {
++	if ((val & SWAP_USAGE_COUNTER_MASK) == pages) {
+ 		/* Just like the cmpxchg in del_from_avail_list */
+ 		if (atomic_long_try_cmpxchg(&si->inuse_pages, &pages,
+ 					    pages | SWAP_USAGE_OFFLIST_BIT))
+-- 
+2.34.1

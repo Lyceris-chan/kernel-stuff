@@ -1,0 +1,83 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Matyas Hurtik <matyas.hurtik@cdn77.com>
+Date: Wed, 23 Dec 2026 03:14:33 +0100
+Subject: [PATCH 1/2] io_uring: retry running local task_work when a push gets in the way
+Message-ID: <31003f9b0389f1a59a6de0985d66f1925e448879.1797991871.git.matyas.hurtik@cdn77.com>
+
+mpscq_pop() returns NULL on an empty queue, and also when a push takes
+the tail while the last node is being detached. A run of local task_work
+stops popping on that NULL. If it has already run as many entries as it
+was asked to wait for, which may be none, it returns with the rest queued:
+
+  submitter                           producer
+  // work list: A; eventfd read
+  io_uring_enter()  // GETEVENTS, min_complete 0
+    mpscq_pop()  // head == A
+      READ_ONCE(head->next)  // NULL
+                                      io_req_local_work_add(B)
+                                        xchg(&q->tail, B)  // A
+                                        WRITE_ONCE(A->next, B)
+                                        // list not empty: no signal
+      try_cmpxchg(&q->tail, &head, &q->stub)  // fails; pop returns NULL
+    // nothing ran: no CQE, no eventfd signal
+  epoll_wait()  // on the eventfd
+
+On a DEFER_TASKRUN ring, a producer signals the eventfd and wakes
+ring pollers only when it adds to an empty queue. A task waiting for
+either before calling io_uring_enter() can sleep with work queued.
+
+Check whether the list is empty and retry the pop if it is not, as the
+other two mpscq_pop() callers do. Remove the now redundant outer
+cond_resched().
+
+Backports need commit 68a95c396889 ("io_uring/mpscq: disable preemption
+while pushing").
+
+Fixes: d46ab2c98aba ("io_uring: switch local task_work to a mpscq")
+Cc: stable@vger.kernel.org
+Assisted-by: Claude:claude-fable-5-2
+Signed-off-by: Matyas Hurtik <matyas.hurtik@cdn77.com>
+Closes: https://lore.kernel.org/r/20261223020859.321849-1-matyas.hurtik@cdn77.com
+
+[sleepy] Regenerated against v7.3 from the posted patch (context only; code unchanged).
+---
+ io_uring/tw.c | 17 +++++++----------
+ 1 file changed, 7 insertions(+), 10 deletions(-)
+
+diff --git a/io_uring/tw.c b/io_uring/tw.c
+index f9affd68dd26..13a3cbfdf962 100644
+--- a/io_uring/tw.c
++++ b/io_uring/tw.c
+@@ -295,8 +295,13 @@ static int __io_run_local_work_loop(struct io_ring_ctx *ctx,
+ 		struct llist_node *node = mpscq_pop(&ctx->work_list, &ctx->work_head);
+ 		struct io_kiocb *req;
+ 
+-		if (!node)
+-			break;
++		if (!node) {
++			if (mpscq_empty(&ctx->work_list))
++				break;
++			/* A concurrent push can make a nonempty queue look empty. */
++			cond_resched();
++			continue;
++		}
+ 		req = container_of(node, struct io_kiocb, io_task_work.node);
+ 		INDIRECT_CALL_2(req->io_task_work.func,
+ 				io_poll_task_func, io_req_rw_complete,
+@@ -318,14 +323,6 @@ static int __io_run_local_work(struct io_ring_ctx *ctx, io_tw_token_t tw,
+ 	if (ctx->flags & IORING_SETUP_TASKRUN_FLAG)
+ 		atomic_andnot(IORING_SQ_TASKRUN, &ctx->rings->sq_flags);
+ again:
+-	/*
+-	 * If the last loop made no progress while work is still pending,
+-	 * a producer has published a node but hasn't linked it into the
+-	 * queue yet (see mpscq_pop()). Give it a chance to finish rather
+-	 * than spinning on the queue.
+-	 */
+-	if (unlikely(loops && !ret))
+-		cond_resched();
+ 	tw.cancel = io_should_terminate_tw(ctx);
+ 	min_events -= ret;
+ 	ret = __io_run_local_work_loop(ctx, tw, max_events);
+-- 
+2.34.1
