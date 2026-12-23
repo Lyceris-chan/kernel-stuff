@@ -2,12 +2,12 @@
 
 `linux-sleepy-rc` is a custom Arch Linux kernel for one machine: an AMD
 Ryzen 7 7700 (Zen 4) desktop with a Radeon RX 9070 XT (Navi 48 / RDNA 4). It is
-built from **mainline Linux 7.3** plus a sanitized
-[CachyOS](https://github.com/CachyOS/linux-cachyos) patchset, in a 498-patch
+built from **mainline Linux 7.4** plus a sanitized
+[CachyOS](https://github.com/CachyOS/linux-cachyos) patchset, in a 190-patch
 series. It is not a general-purpose kernel.
 
-**Base version:** `7.3.0-36` · **Artifact:**
-`linux-sleepy-rc-7.3.0-36-x86_64.pkg.tar.zst`
+**Base version:** `7.4.0-1` · **Artifact:**
+`linux-sleepy-rc-7.4.0-1-x86_64.pkg.tar.zst`
 
 ## Target hardware
 
@@ -32,7 +32,10 @@ series. It is not a general-purpose kernel.
   stale/deep word aging and worker W trimming, with per-lruvec reclaim and a
   runtime switch at `/sys/kernel/mm/lru_cast/enabled`. Both packages carry
   v0.3.2; the preview applies a port of the same patch to the linux-next base.
-- **`mm/gup` folio batching** (Rik van Riel's series) for mTHP throughput.
+- **zswap request and writeback improvements** — separate compression and
+  decompression acomp requests, stack requests for synchronous decompression,
+  batched and plugged writeback, and swap-readahead bypass for zswap and shmem
+  (`2818`–`2826` with `2806`).
 - **BBR3** default + CAKE SQM via `net-tune`; ACPI CPPC hardening + per-core EPP
   boost for `amd-pstate`.
 - **DCN4 display work**: HDMI FreeSync/VRR/ALLM, colorops, and the upstream
@@ -124,7 +127,9 @@ fix lands.
 
 ## Patch series
 
-498 patches. `PATCH_SOURCES.md` is the authoritative per-patch ledger.
+190 patches after the Linux 7.4 rebase (the 7.4 base absorbed most of the
+previous 510-patch series; see `PATCH_SOURCES.md`). `PATCH_SOURCES.md` is the
+authoritative per-patch ledger.
 
 | Range | Category |
 |---|---|
@@ -135,17 +140,17 @@ fix lands.
 | `1100–1199` | AMD Display (DCN4, colorops) |
 | `1200–1299` | AMD PM (amd-pstate, ACPI CPPC) |
 | `1300–1399` | GPU core follow-ups (KFD SMI/VM/ioctl validation, CS validation) |
-| `1400–1499` | AMD display follow-ups (VRR, color LUT, HDMI RGB range, FRL wake, MST/DSC/DMCUB, EDID, vblank) |
+| `1400–1499` | AMD display follow-ups (VRR, color LUT, HDMI RGB range, DPMS, MST/DSC/DMCUB, EDID, vblank) |
 | `1500–1599` | GPU core follow-ups II (amdkfd, SDMA firmware, debugger) |
 | `1900–1999` | Block / I/O follow-ups (io_uring) |
 | `2000–2099` | Block / I/O / network (bfq, mq-deadline, NVMe, io_uring, CAKE) |
-| `2100–2199` | Memory and swap (zstd, lru_cast, gup, zswap) |
+| `2100–2199` | Memory and swap (zstd, lru_cast, zswap) |
 | `2200–2299` | CPU idle (NAP) |
 | `2300–2399` | Build system / kbuild |
 | `2400–2499` | Core scheduler (non-CachyOS) |
-| `2500–2599` | x86 / arch / PCI core |
+| `2500–2599` | x86 / arch / PCI / IOMMU core |
 | `2600–2699` | Time / timers |
-| `2800–2899` | Memory / swap follow-ups |
+| `2800–2899` | Memory / swap and zswap follow-ups |
 | `2900–2999` | VFS / core filesystem (initramfs pinning, fs_struct, splice) |
 | `3000–3099` | Platform / USB / hwmon (PROM21 chipset temperature) |
 | `9000–9099` | agd5f staging + userq lifecycle backports |

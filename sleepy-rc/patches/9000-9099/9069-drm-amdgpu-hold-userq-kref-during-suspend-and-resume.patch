@@ -23,19 +23,16 @@ Signed-off-by: Zhu Lingshan <lingshan.zhu@amd.com>
  1 file changed, 29 insertions(+), 6 deletions(-)
 
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_userq.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_userq.c
-index 1427ff175dab..0dab395ef0f4 100644
+index ad9ecc76f8d6..b7b4636e8895 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_userq.c
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_userq.c
-@@ -1493,23 +1493,35 @@ int amdgpu_userq_suspend(struct amdgpu_device *adev)
- 	u32 ip_mask = amdgpu_userq_get_supported_ip_mask(adev);
+@@ -1411,19 +1411,30 @@ int amdgpu_userq_suspend(struct amdgpu_device *adev)
+ {
  	struct amdgpu_usermode_queue *queue;
  	struct amdgpu_userq_mgr *uqm;
 -	unsigned long queue_id;
 +	unsigned long queue_id = 0;
  	int r;
- 
- 	if (!ip_mask)
- 		return 0;
  
 -	xa_for_each(&adev->userq_doorbell_xa, queue_id, queue) {
 +	queue = amdgpu_userq_xa_find(&adev->userq_doorbell_xa, &queue_id);
@@ -61,20 +58,15 @@ index 1427ff175dab..0dab395ef0f4 100644
 +		queue = amdgpu_userq_xa_find(&adev->userq_doorbell_xa,
 +					     &queue_id);
  	}
-+
  	return 0;
  }
- 
-@@ -1518,21 +1530,32 @@ int amdgpu_userq_resume(struct amdgpu_device *adev)
- 	u32 ip_mask = amdgpu_userq_get_supported_ip_mask(adev);
+@@ -1432,18 +1443,29 @@ int amdgpu_userq_resume(struct amdgpu_device *adev)
+ {
  	struct amdgpu_usermode_queue *queue;
  	struct amdgpu_userq_mgr *uqm;
 -	unsigned long queue_id;
 +	unsigned long queue_id = 0;
  	int r;
- 
- 	if (!ip_mask)
- 		return 0;
  
 -	xa_for_each(&adev->userq_doorbell_xa, queue_id, queue) {
 +	queue = amdgpu_userq_xa_find(&adev->userq_doorbell_xa, &queue_id);
@@ -101,5 +93,3 @@ index 1427ff175dab..0dab395ef0f4 100644
  	}
  
  	return 0;
--- 
-2.53.0

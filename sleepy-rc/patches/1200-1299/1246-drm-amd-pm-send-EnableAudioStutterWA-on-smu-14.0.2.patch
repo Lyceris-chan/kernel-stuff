@@ -16,18 +16,18 @@ diff --git a/drivers/gpu/drm/amd/pm/swsmu/inc/smu_types.h b/drivers/gpu/drm/amd/
 index 31b4ef025351..74156cdfd41d 100644
 --- a/drivers/gpu/drm/amd/pm/swsmu/inc/smu_types.h
 +++ b/drivers/gpu/drm/amd/pm/swsmu/inc/smu_types.h
-@@ -304,7 +304,8 @@
- 	__SMU_DUMMY_MAP(SetSoftMaxFclk), \
- 	__SMU_DUMMY_MAP(SetSoftMaxGl2clk), \
+@@ -307,7 +307,8 @@
  	__SMU_DUMMY_MAP(SetSoftMinGl2clk), \
--	__SMU_DUMMY_MAP(GetSystemMetricsVersion),
-+	__SMU_DUMMY_MAP(GetSystemMetricsVersion), \
+ 	__SMU_DUMMY_MAP(GetSystemMetricsVersion), \
+ 	__SMU_DUMMY_MAP(SetNpmLimit), \
+-	__SMU_DUMMY_MAP(PrepareNodeForUnload),
++	__SMU_DUMMY_MAP(PrepareNodeForUnload), \
 +	__SMU_DUMMY_MAP(EnableAudioStutterWA),
  
  #undef __SMU_DUMMY_MAP
  #define __SMU_DUMMY_MAP(type)	SMU_MSG_##type
 diff --git a/drivers/gpu/drm/amd/pm/swsmu/smu14/smu_v14_0_2_ppt.c b/drivers/gpu/drm/amd/pm/swsmu/smu14/smu_v14_0_2_ppt.c
-index 6459d5b7ed9b..8dac4bd28bd9 100644
+index 6a12d6f8c9dd..0aa4c346886a 100644
 --- a/drivers/gpu/drm/amd/pm/swsmu/smu14/smu_v14_0_2_ppt.c
 +++ b/drivers/gpu/drm/amd/pm/swsmu/smu14/smu_v14_0_2_ppt.c
 @@ -150,6 +150,7 @@ static struct cmn2asic_msg_mapping smu_v14_0_2_message_map[SMU_MSG_MAX_COUNT] =
@@ -66,7 +66,7 @@ index 6459d5b7ed9b..8dac4bd28bd9 100644
  static void smu_v14_0_2_init_msg_ctl(struct smu_context *smu)
  {
  	struct amdgpu_device *adev = smu->adev;
-@@ -3098,6 +3120,7 @@ static const struct pptable_funcs smu_v14_0_2_ppt_funcs = {
+@@ -3095,6 +3117,7 @@ static const struct pptable_funcs smu_v14_0_2_ppt_funcs = {
  	.enable_gfx_features = smu_v14_0_2_enable_gfx_features,
  	.set_mp1_state = smu_v14_0_2_set_mp1_state,
  	.set_df_cstate = smu_v14_0_2_set_df_cstate,

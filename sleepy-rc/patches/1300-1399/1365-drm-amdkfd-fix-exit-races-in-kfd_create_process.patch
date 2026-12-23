@@ -26,14 +26,14 @@ https://lore.kernel.org/all/20261208195337.14861-1-mason@kernel.org/
 
  drivers/gpu/drm/amd/amdkfd/kfd_chardev.c |  2 +-
  drivers/gpu/drm/amd/amdkfd/kfd_priv.h    |  3 ++-
- drivers/gpu/drm/amd/amdkfd/kfd_process.c | 36 ++++++++++++++++++++++----------
- 3 files changed, 28 insertions(+), 13 deletions(-)
+ drivers/gpu/drm/amd/amdkfd/kfd_process.c | 33 +++++++++++++++---------
+ 3 files changed, 24 insertions(+), 14 deletions(-)
 
 diff --git a/drivers/gpu/drm/amd/amdkfd/kfd_chardev.c b/drivers/gpu/drm/amd/amdkfd/kfd_chardev.c
-index 344da6c0e96a..0a2b087a3a20 100644
+index 15f2f30c1c4d..3bc420707017 100644
 --- a/drivers/gpu/drm/amd/amdkfd/kfd_chardev.c
 +++ b/drivers/gpu/drm/amd/amdkfd/kfd_chardev.c
-@@ -3347,7 +3347,7 @@ static int kfd_ioctl_create_process(struct file *filep, struct kfd_process *p, v
+@@ -3367,7 +3367,7 @@ static int kfd_ioctl_create_process(struct file *filep, struct kfd_process *p, v
  		return -EINVAL;
  	}
  
@@ -43,10 +43,10 @@ index 344da6c0e96a..0a2b087a3a20 100644
  		mutex_unlock(&kfd_processes_mutex);
  		return PTR_ERR(process);
 diff --git a/drivers/gpu/drm/amd/amdkfd/kfd_priv.h b/drivers/gpu/drm/amd/amdkfd/kfd_priv.h
-index 435bf2692968..6e412b979b33 100644
+index 74ea07fa5056..cc92eafe1dd3 100644
 --- a/drivers/gpu/drm/amd/amdkfd/kfd_priv.h
 +++ b/drivers/gpu/drm/amd/amdkfd/kfd_priv.h
-@@ -1105,7 +1105,8 @@ struct amdkfd_ioctl_desc {
+@@ -1114,7 +1114,8 @@ struct amdkfd_ioctl_desc {
  };
  bool kfd_dev_is_large_bar(struct kfd_node *dev);
  
@@ -57,7 +57,7 @@ index 435bf2692968..6e412b979b33 100644
  void kfd_process_destroy_wq(void);
  void kfd_cleanup_processes(void);
 diff --git a/drivers/gpu/drm/amd/amdkfd/kfd_process.c b/drivers/gpu/drm/amd/amdkfd/kfd_process.c
-index 0a7c1900da95..bf9be5782c1b 100644
+index b341bf563725..160cb12d5859 100644
 --- a/drivers/gpu/drm/amd/amdkfd/kfd_process.c
 +++ b/drivers/gpu/drm/amd/amdkfd/kfd_process.c
 @@ -66,8 +66,6 @@ static struct workqueue_struct *kfd_process_wq;
@@ -69,7 +69,7 @@ index 0a7c1900da95..bf9be5782c1b 100644
  static void kfd_process_ref_release(struct kref *ref);
  
  static void evict_process_worker(struct work_struct *work);
-@@ -963,9 +961,11 @@ static void kfd_process_free_id(struct kfd_process *process)
+@@ -966,9 +964,11 @@ static void kfd_process_free_id(struct kfd_process *process)
  struct kfd_process *kfd_create_process(struct task_struct *thread)
  {
  	struct kfd_process *process;
@@ -82,7 +82,7 @@ index 0a7c1900da95..bf9be5782c1b 100644
  		return ERR_PTR(-EINVAL);
  
  	/* If the process just called exec(3), it is possible that the
-@@ -996,13 +996,13 @@ struct kfd_process *kfd_create_process(struct task_struct *thread)
+@@ -999,13 +999,13 @@ struct kfd_process *kfd_create_process(struct task_struct *thread)
  	}
  
  	/* A prior open of /dev/kfd could have already created the process.
@@ -99,7 +99,7 @@ index 0a7c1900da95..bf9be5782c1b 100644
  		if (IS_ERR(process))
  			goto out;
  
-@@ -1022,7 +1022,7 @@ struct kfd_process *kfd_create_process(struct task_struct *thread)
+@@ -1025,7 +1025,7 @@ struct kfd_process *kfd_create_process(struct task_struct *thread)
  	}
  out:
  	mutex_unlock(&kfd_processes_mutex);
@@ -108,7 +108,7 @@ index 0a7c1900da95..bf9be5782c1b 100644
  
  	return process;
  }
-@@ -1658,7 +1658,8 @@ void kfd_process_set_trap_debug_flag(struct qcm_process_device *qpd,
+@@ -1684,7 +1684,8 @@ void kfd_process_set_trap_debug_flag(struct qcm_process_device *qpd,
   * On return the kfd_process is fully operational and will be freed when the
   * mm is released
   */
@@ -118,18 +118,19 @@ index 0a7c1900da95..bf9be5782c1b 100644
  {
  	struct kfd_process *process;
  	struct mmu_notifier *mn;
-@@ -1670,8 +1671,20 @@ struct kfd_process *create_process(const struct task_struct *thread, bool primar
+@@ -1696,13 +1697,20 @@ struct kfd_process *create_process(const struct task_struct *thread, bool primar
  
  	kref_init(&process->ref);
  	mutex_init(&process->mutex);
 -	process->mm = thread->mm;
 -	process->lead_thread = thread->group_leader;
 +	process->mm = mm;
-+	/*
-+	 * Take the reference on the lead thread before the process can be
-+	 * released through kfd_process_wq_release(), which drops it again.
+ 	/*
+ 	 * Take the reference on the lead thread before the process can be
+ 	 * released through kfd_process_wq_release(), which drops it again.
 +	 * A process that's being debugged can exit meanwhile.
-+	 */
+ 	 */
+-	get_task_struct(process->lead_thread);
 +	rcu_read_lock();
 +	if (pid_alive(thread))
 +		process->lead_thread = get_task_struct(READ_ONCE(thread->group_leader));
@@ -141,20 +142,14 @@ index 0a7c1900da95..bf9be5782c1b 100644
  	process->n_pdds = 0;
  	process->queues_paused = false;
  
-@@ -1737,7 +1750,6 @@ struct kfd_process *create_process(const struct task_struct *thread, bool primar
- 	}
- 
- 	kfd_unref_process(process);
--	get_task_struct(process->lead_thread);
- 
- 	INIT_WORK(&process->debug_event_workarea, debug_event_write_work_handler);
- 
-@@ -1756,6 +1768,8 @@ struct kfd_process *create_process(const struct task_struct *thread, bool primar
+@@ -1824,8 +1832,9 @@ struct kfd_process *create_process(const struct task_struct *thread, bool primar
  err_process_pqm_init:
  	kfd_event_free_process(process);
  err_event_init:
-+	put_task_struct(process->lead_thread);
+-	mutex_destroy(&process->mutex);
+ 	put_task_struct(process->lead_thread);
 +err_lead_thread:
- 	mutex_destroy(&process->mutex);
++	mutex_destroy(&process->mutex);
  	kfree(process);
  err_alloc_process:
+ 	return ERR_PTR(err);

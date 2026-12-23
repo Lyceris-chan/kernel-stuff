@@ -1,0 +1,51 @@
+From 07eb94ba8c9eb39288f6ed8a824c989ecccb5f3f Mon Sep 17 00:00:00 2001
+From: Herbert Xu <herbert@gondor.apana.org.au>
+Date: Sat, 17 Oct 2026 09:08:54 -0700
+Subject: [PATCH] crypto: acomp - enforce MAX_SYNC_COMP_REQSIZE
+
+Enforce the limit MAX_SYNC_COMP_REQSIZE when an acomp tfm is
+initialised.  All existing algorithms obey this limit.
+
+Signed-off-by: Herbert Xu <herbert@gondor.apana.org.au>
+Signed-off-by: Usama Arif <usama.arif@linux.dev>
+[sleepy] Ported to v7.3 from the 7.4 posting (step 2/9: unchanged crypto/acompress.c hunk).
+---
+diff --git a/crypto/acompress.c b/crypto/acompress.c
+--- a/crypto/acompress.c
++++ b/crypto/acompress.c
+@@ -92,10 +92,6 @@
+ 		if (IS_ERR(fb))
+ 			return PTR_ERR(fb);
+ 
+-		err = -EINVAL;
+-		if (crypto_acomp_reqsize(fb) > MAX_SYNC_COMP_REQSIZE)
+-			goto out_free_fb;
+-
+ 		tfm->fb = crypto_acomp_tfm(fb);
+ 	}
+ 
+@@ -105,15 +101,19 @@
+ 
+ 	acomp->base.exit = crypto_acomp_exit_tfm;
+ 
+-	if (!alg->init)
+-		return 0;
+-
+-	err = alg->init(acomp);
+-	if (err)
++	if (alg->init && ((err = alg->init(acomp))))
+ 		goto out_free_fb;
+ 
++	err = -EINVAL;
++	if (!acomp_is_async(acomp) &&
++	    crypto_acomp_reqsize(acomp) > MAX_SYNC_COMP_REQSIZE)
++		goto out_exit_tfm;
++
+ 	return 0;
+ 
++out_exit_tfm:
++	if (alg->exit)
++		alg->exit(acomp);
+ out_free_fb:
+ 	crypto_free_acomp(fb);
+ 	return err;

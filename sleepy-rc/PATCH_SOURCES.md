@@ -2,8 +2,8 @@
 
 Provenance for every patch in `source=()` of `sleepy-rc/PKGBUILD`.
 
-- **Base:** Linux `v7.3`
-- **Series:** 498 patches
+- **Base:** Linux `v7.4`
+- **Series:** 190 patches
 - **Companion documents:** `../CHANGELOG.md` records what changed in each
   release. `../LESSONS.md` records the traps. The authoritative range-to-source
   table is in the `patch-audit` skill.
@@ -19,30 +19,30 @@ are supplied by the generator instead, so every row below has a source.
 | Range | Category | Patches |
 |---|---|---|
 | `0001–0049` | Handmade local | 12 |
-| `0050–0099` | EDID and display mailing-list patches | 5 |
+| `0050–0099` | EDID and display mailing-list patches | 0 |
 | `0101–0113` | CachyOS branch squashes | 6 |
-| `1000–1099` | GPU core (GFX12, GMC, SDMA, PSP, TTM, TLB) | 30 |
-| `1300–1399` | GPU core follow-ups (KFD SMI/VM/ioctl validation, CS validation) | 87 |
-| `1400–1499` | AMD display follow-ups (VRR, color LUT, HDMI RGB range, FRL wake, DC_FPU/phantom/regamma/DPMS/MST-DSC, RGBA8888) | 21 |
-| `1500–1599` | GPU core follow-ups II (KFD VM/profiler/debug) | 4 |
-| `1100–1199` | AMD display (DCN4, colorops) | 45 |
-| `1200–1299` | AMD power management (amd-pstate, CPPC, SMU PPT) | 41 |
-| `1900–1999` | Block / I/O follow-ups (io_uring stable backports) | 4 |
-| `2000–2099` | Block, I/O, buffers and network (bfq, mq-deadline, zram, io_uring, r8169, NVMe, CAKE) | 80 |
-| `2100–2199` | Memory management and swap (zstd, LRU-MARIE, gup, zswap) | 50 |
+| `1000–1099` | GPU core (GFX12, GMC, SDMA, PSP, TTM, TLB) | 15 |
+| `1300–1399` | GPU core follow-ups (KFD SMI/VM/ioctl validation, CS validation) | 24 |
+| `1400–1499` | AMD display follow-ups (VRR, color LUT, HDMI RGB range, DPMS, MST/DSC, EDID, vblank) | 6 |
+| `1500–1599` | GPU core follow-ups II (KFD VM/profiler/debug) | 0 |
+| `1100–1199` | AMD display (DCN4, colorops) | 17 |
+| `1200–1299` | AMD power management (amd-pstate, CPPC, SMU PPT) | 16 |
+| `1900–1999` | Block / I/O follow-ups (io_uring stable backports) | 0 |
+| `2000–2099` | Block, I/O, buffers and network (bfq, mq-deadline, io_uring, r8169, NVMe, CAKE) | 36 |
+| `2100–2199` | Memory management and swap (zstd, lru_cast, zswap) | 7 |
 | `2200–2299` | CPU idle (NAP governor) | 1 |
-| `2300–2399` | Build system and kbuild | 21 |
-| `2400–2499` | Core scheduler and sched-ext | 16 |
-| `2500–2599` | x86, arch and PCI core | 5 |
+| `2300–2399` | Build system and kbuild | 10 |
+| `2400–2499` | Core scheduler and sched-ext | 0 |
+| `2500–2599` | x86, arch, PCI and IOMMU core | 4 |
 | `2600–2699` | Time and timers | 0 |
-| `2800–2899` | Memory management, second series (mm/swap follow-ups) | 16 |
-| `2900–2999` | VFS / core filesystem (splice) | 1 |
-| `3000–3099` | Platform, USB and hwmon (PROM21 chipset temperature) | 1 |
-| `9000–9099` | agd5f staging + userq lifecycle backports | 39 |
-| `9100–9199` | Retry-fault handling v4 (agd5f staging) | 11 |
+| `2800–2899` | Memory management, second series (mm/swap and zswap follow-ups) | 12 |
+| `2900–2999` | VFS / core filesystem (splice) | 0 |
+| `3000–3099` | Platform, USB and hwmon (PROM21 chipset temperature) | 0 |
+| `9000–9099` | agd5f staging + userq lifecycle backports | 22 |
+| `9100–9199` | Retry-fault handling v4 (agd5f staging) | 0 |
 | `9300–9399` | Local fixups (`9320`/`9321` UserQ wedge fix) | 2 |
 
-**Total: 498** patch files, all listed in `PKGBUILD`'s `source=()`.
+**Total: 190** patch files, all listed in `PKGBUILD`'s `source=()`.
 
 **`0900–0999` is preview-only (10 patches).** Natalie Vock's PRT
 explicit-sync series is carried in `sleepy-next/` after the base/0113 block and
@@ -14548,3 +14548,156 @@ mm/swap fix (carried in both packages):
 - **Salkim (all branches):** `kernel-salkim` `salkim-7.3` `a5179e4dbf` (2026-12-19), `kernel-salkim-74` `salkim-7.4` `a0d0c3a7f0cf` and `amdgpu-7.3` `c065b67ddaf7` (2026-12-22), `linux-salkim` `194f1ee` (7.4.0-1). Compared against the 2026-12-16 tips, the stack's own commit subjects are unchanged (no new salkim-authored fix); branches rebased onto 7.3.10 / 7.4.0 plus selftests/display-test updates; no hybrid-relevant change.
 - **CachyOS family:** `cachyos-linux` (7.3/7.4 fixes unchanged), `cachyos-kernel-patches` (7.3 `.10` patch refresh, BORE 7.0.4, hardened/handheld/r8125/NVIDIA-freeze; prjc/hardened/BORE/r8125 off-target), `sirlucjan-kernel-patches` unchanged, `cachymod` fair/SMU11/BORE off-target, `linux-tkg` BORE off-target, `pixelcluster` unchanged.
 - **Build/verification:** see root `CHANGELOG.md` for the final build and BTF results.
+
+## Follow-up 2026-12-23 — CachyOS 7.4 list and 7.5 PR picks (carried into 7.4.0-1)
+
+User-requested follow-up: CachyOS's Linux 7.4 performance list, the Linux 7.5
+IOMMU pull (`<aydw5zONqgN8AvbA@8bytes.org>`, merge `cc8191c138b4`) and the
+Kbuild/Kconfig pull (`<ayVNcc4lA-F1ZmQ0@levanger>`, merge `a3e4404bbb72`).
+These picks were prepared on the v7.3 series (a 7.3.0-37 build was made but
+never installed or committed) and then reconciled into the Linux 7.4 bump
+(`7.4.0-1`): `2511`/`2512` apply unchanged; `2818`–`2826` were rebased to
+v7.4; `1424` is already in v7.4 and was dropped as absorbed. The preview base
+`next-20261221` already carries the IOMMU, HDMI FRL-default, zswap and 7.5
+Kbuild changes, so its series is unchanged.
+
+### Adopted in sleepy-rc (12)
+
+| Patch | Subject | Author | Upstream id / source |
+|---|---|---|---|
+| `1424` | drm/amd/display: Enable HDMI FRL by default | Fangzhi Zuo | `5fd3b60d9b80` (from GitHub commit patch; `Reviewed-by: Harry Wentland`) |
+| `2511` | iommu/dma: restore flush queue use in dma_iova_destroy() | Marek Szyprowski | `a0aa8306adbb` (iommu-updates-v7.5) |
+| `2512` | iommu/dma: Skip iova_to_phys() on unmap when unneeded | Joe Damato | `413c5bae70a7` (iommu-updates-v7.5) |
+| `2818` | mm: zswap: use separate compression and decompression requests | Usama Arif | upstream `eb2cb0491cb0`; CachyOS `bae6af98ce57` |
+| `2819` | crypto: acomp - enforce MAX_SYNC_COMP_REQSIZE | Herbert Xu | upstream `4bdd2e0fa9a7`; CachyOS `07eb94ba8c9e` |
+| `2820` | mm: zswap: use stack requests for synchronous decompression | Usama Arif | upstream `a41343dfa93d`; CachyOS `e8304eb5980f` |
+| `2821` | mm/zswap: batch the writeback IO of consecutive entries | Alexandre Ghiti | upstream `009e93bf8592`; CachyOS `077256d7f30c` |
+| `2822` | mm/zswap: plug the writeback IO of an LRU walk | Alexandre Ghiti | upstream `dc411c25fcd7`; CachyOS `101f51e8d16a` |
+| `2823` | mm: bypass swap readahead for zswap | Alexandre Ghiti | upstream `69c4051921be`; CachyOS `266fe0ad68d1` |
+| `2824` | mm/shmem: bypass swap readahead for zswap | Usama Arif | upstream `14fb03427cd8`; CachyOS `5151bc644627` |
+| `2825` | mm/zswap: validate dlen and normalize comp_ret on compression success | Suseendran Bhaskaran | upstream `40cfea1322fd`; CachyOS `425d58b52a10` |
+| `2826` | zswap: do not free the entry if its pool is NULL | Sergey Senozhatsky | upstream `4761a6f86aa4`; CachyOS `be747de8761e` |
+
+- **IOMMU 7.5 NVMe throughput fix:** `2511` restores queued IOTLB invalidation
+  (DMA-FQ flush queue) in `dma_iova_destroy()` so `iommu.strict=0` works for
+  NVMe's `blk_rq_dma_map()` path again (regression since `1acce29926d9` in v7.3;
+  `Fixes:` + `Cc: stable`); `2512` skips the `iova_to_phys()` page-table walk in
+  `iommu_dma_unmap_phys()` for coherent devices without SWIOTLB. Both apply
+  cleanly to `v7.3`, to Linux 7.4, and to the rc series; `next-20261221`
+  already contains both.
+  The AMD identity-mode fixes from the same pull (`18886e37a23d` dGPU ROM BAR,
+  `7f24f90d33af` VFs) are also already present in the `next-20261221` base
+  (`quirks_force_identity_mapping()` checks `is_virtfn` and `gpu_has_rom_bar`).
+- **HDMI 2.1 FRL default:** `1424` sets `DC_FRL_MASK` in the default
+  `amdgpu_dc_feature_mask` and updates the mask comment. The preview base
+  (Linux 7.4) already runs the same default; the rc had kept FRL off after the
+  earlier 240 Hz MAG251RX flicker bisect (`1144` dropped 2026-09-14). It was
+  adopted for the 7.3 follow-up but is absorbed by Linux 7.4, so it was dropped
+  in the 7.4.0-1 bump; `amdgpu.dcfeaturemask=2` remains the runtime fallback if
+  the 240 Hz flicker returns.
+- **zswap series:** `2818`-`2826` are CachyOS's 7.4 backports of the upstream
+  zswap request/writeback/readahead work. They were rebased onto Linux 7.4 +
+  CAST in the 7.4.0-1 bump (the earlier v7.3 ports were replaced); `2806`
+  carries the equivalent of CachyOS `8c5bf293d521` (drop stale zswap entry of a
+  zero folio). `next-20261221` already contains all of them.
+- **Kbuild/Kconfig 7.5 pull:** already carried as kbuild v8 (`2309`, `2310`,
+  `2313`, `2314`, `2315`, `2319`, `2320`). Patch-id comparison against CachyOS
+  7.4/fixes: `2309`/`2310`/`2319`/`2320` are identical to the merged 7.5 /
+  v8 postings; `2313`/`2314`/`2315` carry the v8 updates on top of the merged
+  v6 commits (CachyOS `3d0412e96183`); `next-20261221` already has the merged
+  7.5 commits (its `2309`/`2313`/`2314`/`2315` are in the documented skip set).
+  No new rc or preview patch is needed for the pull.
+
+### CachyOS 7.4 list triage (not adopted)
+
+- **New AutoFDO profile:** a build-profile artifact (merged profiles of two
+  training machines), not a kernel patch and not published in the CachyOS git
+  repositories; existing packages keep Clang ThinLTO `-O3 -march=znver4`.
+- **EEVDF optimizations for multi-CCD CPUs:** CachyOS `CACHYMOD` commits
+  `21cc3bcb089c` (restrict `NI_RANDOM` throttling to `!SD_SHARE_LLC` domains)
+  and `d7acc9e6c2d6` (512-call `newidle_ratio` window) target multi-LLC/multi-CCD
+  designs; this Ryzen 7 7700 is a single-CCD part and the active scheduler is
+  `scx_cake` (full-switch), so fair.c/EEVDF paths are inert here. Not adopted.
+- **MGLRU-FG:** MGLRU is disabled while CAST (`2102`) owns aging, and the series
+  overlaps the CAST rewrite of `mm/vmscan.c`; inert/conflicting, not adopted
+  (same verdict as the 2026-10-04 RFC review).
+- **zram improvements:** 15 upstream/CachyOS zram patches are not useful on
+  this machine: no zram swap/device is configured (swap is zswap + swapfile).
+  The zswap half of the list is adopted above (`2818`-`2826`, plus `2806`).
+- **Experimental NAP:** already carried as `2200` v0.7.1; CachyOS's 0.7.1
+  import (`4720e4756b72`, upstream `f2988364f0e5`) and opt-in rating change are
+  unnecessary because our built-in cmdline explicitly selects
+  `cpuidle.governor=nap`.
+- **HDMI 2.1 FRL by default:** `1424` was absorbed by the Linux 7.4 base and
+  dropped in the 7.4.0-1 bump; preview base already has it.
+  **IOMMU pull:** adopted `2511`/`2512`; Linux 7.4 and preview base already
+  have them.
+  **Kbuild pull:** already carried (see above).
+
+## Bump 2026-12-23 — Linux 7.4 (`7.4.0-1`, 190 patches)
+
+`sleepy-rc` moves from `v7.3` (`7.3.0-36`) to the Linux `v7.4` final
+(`87b69755cfd3`); `_srctag=linux-7.4`, `pkgrel` resets to 1, release
+**7.4.0-1**. The 7.3.0-37 follow-up build was never installed or committed.
+The source tarball is `https://git.kernel.org/torvalds/t/linux-7.4.tar.gz`
+(`b2sums` refreshed with `updpkgsums`). `linux-next` had no snapshot newer than
+`next-20261221` at bump time (`next-20261222`/`next-20261223` were not
+published), so `sleepy-next` remains on `2026.12.21-1` (220 listed / 184
+applied / 36 documented skips).
+
+### Reconciliation
+
+**510 -> 190 patches; all 190 apply cumulatively and cleanly to pristine
+v7.4** (`audit_series.py --repo repos/torvalds --tag v7.4`; zero failures, zero
+`Skipping patch`, zero `Reversed`). Drops were made under the user's explicit
+approval to drop unneeded, dropped or superseded patches.
+
+| Class | Count | Notes |
+|---|---:|---|
+| `Skipping patch` on v7.4 | 250 | Change already present in v7.4 (includes `1424`, HDMI FRL default). |
+| Failed, absorbed/superseded upstream | 58 | Exact or equivalent upstream commits in v7.4; see list below. |
+| Failed, off-target | 1 | `1403` Samsung TV wake quirk (Samsung QE65Q80T); panel-specific hardware not in the target set and not applying to v7.4. Preview keeps its v2 copy. |
+| `mm/gup` batching `2120`–`2127` | 8 | Incompatible with the v7.4 `mm/gup.c` rework (`flag` type and `follow_page_mask()`/`follow_pud_mask()` rework); preview already dropped the series. Revisit only when a 7.4-based revision is posted. |
+| Applied cleanly but duplicate of v7.4 | 3 | `1191` (FRL polling cleanup block already in `amdgpu_dm_fini()`), `1371` (`amdgpu_vm_flush_entities()` already in `amdgpu_device.c`; caught by the v7.4 compile redefinition), `9060` (`svm_range_window_resident()` already in `kfd_migrate.c`). Dropped as duplicates. |
+
+Dropped failed-carry numbers (58 absorbed/superseded + `1403`):
+
+`0059, 0061, 1063, 1098, 1136, 1152, 1154, 1168, 1171, 1211, 1212, 1214,
+1215, 1216, 1217, 1221, 1227, 1233, 1304, 1320, 1332, 1342, 1345, 1375,
+1403, 2005, 2009, 2017, 2018, 2022, 2024, 2027, 2028, 2046, 2057, 2062,
+2064, 2140, 2150, 2152, 2154, 2169, 2170, 2173, 2190, 2196, 2302, 2303,
+2304, 2311, 2312, 2400, 2423, 9035, 9038, 9072, 9075, 9088, 9089`
+
+The three duplicate-applied carries (`1191`, `1371`, `9060`) were found only
+after applying cleanly on v7.4 (the first build failed on `1371`'s duplicate
+function; a duplicate-block/symbol audit found the other two).
+
+The `Skipping patch` set covers the 7.3 stable backports absorbed by 7.4
+(`1414`–`1423`, `1500`–`1503`, `1900`–`1903`, `2816`, `2817`, `2900`), the
+retry-fault v4 series (`9100`–`9110`), the HDMI/VRR/ALLM/FRL display carries,
+the CPPC/amd-pstate hardening, the kbuild/kallsyms v6 work (`2302`–`2322`),
+the sched_ext fixes, and other upstream-absorbed carries. `1424` (FRL default)
+is in v7.4 and was dropped.
+
+### Rebased / replaced (28 patch files)
+
+| Patch | Change |
+|---|---|
+| `0101` | Regenerated against v7.4 from CachyOS `origin/7.4/bbr3` (`0bb7e33c343e`, `52d4c20f2804`); 17 files, identical changed lines to the CachyOS combined diff. |
+| `1008` | Rebased to v7.4's new `amdgpu_sdma_types.h` (`struct amdgpu_buffer_funcs` moved by `ce23f00eb12b`) and the `amdgpu_emit_tlb_inv()` macro in `amdgpu_sdma.h`. |
+| `1058` | Rebased onto the v7.4 `amdgpu_vm` state machine (`adev` call sites; declaration moved to the top of `amdgpu_vm_bo_update()`). |
+| `1413` | Rebased for v7.4's forced-PSR branch in `dcn10`/`dcn20`/`dcn31` `reset_back_end_for_pipe()`. |
+| `2049`, `2050` | Ported to v7.4's `io_uring_cmd_set_res32()` / `__io_uring_cmd_done()` completion API (`11773ae6da9c` moved status/result off the NVMe PDU into the `io_kiocb`); preserve an earlier NVMe error and report the unmap error otherwise. |
+| `2102` | Replaced the v7.3 port with the upstream `7.4-rc7-lru_cast-v0.3.2` posting (`3a9a40e743c3`, Masahito S); renamed `2102-mm-7.4-lru_cast-v0.3.2.patch`. Applies cleanly to v7.4. |
+| `2036` | Rebased from the preview copy onto pristine v7.4; kept v7.4's `__sk_mem_raise_allocated()` API instead of the preview's `__sk_mem_raise_allocated_reason()` adaptation (that API is newer than 7.4 final and failed to compile on 7.4). |
+| `1070`, `1195`, `1196`, `1202`, `1243`, `1246`, `1247`, `1302`, `1365`, `2037`, `9069` | Rebased from the preview copies onto pristine v7.4; changed-line sets identical (offsets/context only). |
+| `2806`, `2818`, `2820`, `2821`, `2822`, `2823`, `2824`, `2825`, `2826` | Rebased from CachyOS `origin/7.4/zswap` (commits `8c5bf293d521`, `bae6af98ce57`, `e8304eb5980f`, `077256d7f30c`, `101f51e8d16a`, `266fe0ad68d1`, `5151bc644627`, `425d58b52a10`, `be747de8761e`; `2819` is `07eb94ba8c9e` and needed no rebase) onto v7.4 final + CAST; `2806`/`2823`/`2824` adapted to CAST's `mm/page_io.c`, `mm/memory.c` and `mm/shmem.c` context. |
+
+Also adapted for v7.4: `1319` now unwinds with `amdgpu_jpeg_cancel_idle_work()`
+(v7.4's `b31014971d84` replaced `amdgpu_jpeg_suspend()`, which the v7.3-port
+version called). Unchanged and still applying cleanly: `2511`/`2512` (IOMMU
+7.5 fixes) and `2819` (crypto acomp check, already applying to v7.4).
+
+### Verification
+
+Build and BTF results are recorded in root `CHANGELOG.md` under `7.4.0-1`.

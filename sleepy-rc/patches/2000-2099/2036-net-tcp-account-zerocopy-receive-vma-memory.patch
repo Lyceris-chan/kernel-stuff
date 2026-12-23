@@ -60,10 +60,10 @@ Signed-off-by: Ren Wei <weir@nebusec.ai>
  4 files changed, 103 insertions(+), 5 deletions(-)
 
 diff --git a/include/net/sock.h b/include/net/sock.h
-index 51185222aac2..cf19055a9c40 100644
+index de23cdc89477..5aab618352ed 100644
 --- a/include/net/sock.h
 +++ b/include/net/sock.h
-@@ -1556,6 +1556,7 @@ void __sk_mem_reclaim(struct sock *sk, int amount);
+@@ -1560,6 +1560,7 @@ void __sk_mem_reclaim(struct sock *sk, int amount);
  
  #define SK_MEM_SEND	0
  #define SK_MEM_RECV	1
@@ -86,10 +86,10 @@ index b5310439536e..0f10b92c118c 100644
  /* enums need to be exported to user space */
  #undef EM
 diff --git a/net/core/sock.c b/net/core/sock.c
-index fa60b7494c58..3d85c138e1c7 100644
+index 5ed63d2d8976..aa180bcd6fe7 100644
 --- a/net/core/sock.c
 +++ b/net/core/sock.c
-@@ -3380,7 +3380,7 @@ int __sk_mem_raise_allocated(struct sock *sk, int size, int amt, int kind)
+@@ -3464,7 +3464,7 @@ int __sk_mem_raise_allocated(struct sock *sk, int size, int amt, int kind)
  		if (atomic_read(&sk->sk_rmem_alloc) < sk_get_rmem0(sk, prot))
  			return 1;
  
@@ -99,10 +99,10 @@ index fa60b7494c58..3d85c138e1c7 100644
  
  		if (sk->sk_type == SOCK_STREAM) {
 diff --git a/net/ipv4/tcp.c b/net/ipv4/tcp.c
-index 562752352afe..5cc2bfc8a90d 100644
+index f4a0afa862ba..d0a3355d8e90 100644
 --- a/net/ipv4/tcp.c
 +++ b/net/ipv4/tcp.c
-@@ -267,6 +267,7 @@
+@@ -268,6 +268,7 @@
  #include <linux/errqueue.h>
  #include <linux/static_key.h>
  #include <linux/btf.h>
@@ -110,7 +110,7 @@ index 562752352afe..5cc2bfc8a90d 100644
  
  #include <net/icmp.h>
  #include <net/inet_common.h>
-@@ -1860,23 +1861,118 @@ void tcp_set_rcvbuf(struct sock *sk, int val)
+@@ -1892,23 +1893,118 @@ void tcp_set_rcvbuf(struct sock *sk, int val)
  }
  
  #ifdef CONFIG_MMU
@@ -230,21 +230,12 @@ index 562752352afe..5cc2bfc8a90d 100644
  static skb_frag_t *skb_advance_to_frag(struct sk_buff *skb, u32 offset_skb,
  				       u32 *offset_frag)
  {
-@@ -2173,7 +2269,7 @@ static struct vm_area_struct *find_tcp_vma(struct mm_struct *mm,
- 	struct vm_area_struct *vma = lock_vma_under_rcu(mm, address);
+@@ -2208,7 +2304,7 @@ static struct vm_area_struct *find_tcp_vma(struct mm_struct *mm,
+ 	if (!vma)
+ 		return NULL;
  
- 	if (vma) {
--		if (vma->vm_ops != &tcp_vm_ops) {
-+		if (!tcp_zc_vma_valid(vma, mm)) {
- 			vma_end_read(vma);
- 			return NULL;
- 		}
-@@ -2183,7 +2279,7 @@ static struct vm_area_struct *find_tcp_vma(struct mm_struct *mm,
- 
- 	mmap_read_lock(mm);
- 	vma = vma_lookup(mm, address);
--	if (!vma || vma->vm_ops != &tcp_vm_ops) {
-+	if (!vma || !tcp_zc_vma_valid(vma, mm)) {
- 		mmap_read_unlock(mm);
+-	if (vma->vm_ops != &tcp_vm_ops) {
++	if (!tcp_zc_vma_valid(vma, mm)) {
+ 		vma_end_read(vma);
  		return NULL;
  	}

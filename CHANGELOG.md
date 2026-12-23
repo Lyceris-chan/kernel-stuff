@@ -18,6 +18,68 @@ Two earlier artifacts are summarised at the end under
 `wannabe-7.3` preview tree. Both were removed from the working tree, and their
 full entries remain in git history.
 
+## [7.4.0-1-sleepy-rc]: 2026-12-23
+
+Base bump from Linux `v7.3` (`7.3.0-36`) to Linux **`v7.4`** final
+(`87b69755cfd3`); `_srctag=linux-7.4`, `pkgrel` resets to 1, release
+**7.4.0-1**. **190 patches, all 190 apply in `prepare()`** (no skips).
+
+### Changed
+
+- **Base bump to Linux 7.4:** 510 -> 190 patches. The v7.4 base absorbs 250
+  carries (`Skipping patch`: 7.3 stable backports, retry-fault v4, display
+  HDMI/VRR/ALLM/FRL, CPPC hardening, kbuild/kallsyms and sched_ext fixes,
+  among others) and supersedes 58 failed carries (exact or equivalent
+  upstream commits for ACPI CPPC, amdgpu/KFD, io_uring/sched, zswap rework,
+  kbuild, etc.). `1424` (HDMI FRL default) is already in 7.4 and was dropped. Three carries
+  that applied cleanly but duplicated changes already in v7.4 were also
+  dropped: `1191` (FRL polling cleanup), `1371` (`amdgpu_vm_flush_entities()`,
+  which broke the first v7.4 build as a duplicate definition) and `9060`
+  (`svm_range_window_resident()`).
+- **Rebased or replaced 28 patches for 7.4:** `0101` (CachyOS bbr3 regenerated
+  from `origin/7.4/bbr3`), `1008` (`amdgpu_sdma_types.h` move), `1058` (v7.4
+  VM state machine), `1413` (forced-PSR context), `2049`/`2050` (ported to
+  the v7.4 `io_uring_cmd_set_res32()` completion API), `2102` (lru_cast
+  v0.3.2 upstream `7.4-rc7` posting; renamed
+  `2102-mm-7.4-lru_cast-v0.3.2.patch`), the 12 shared preview carries
+  (`1070`, `1195`, `1196`, `1202`, `1243`, `1246`, `1247`, `1302`, `1365`,
+  `2036`, `2037`, `9069`), and the zswap series (`2806`, `2818`,
+  `2820`-`2826`) rebased from CachyOS `origin/7.4/zswap` onto v7.4 + CAST.
+  `2511`/`2512` (IOMMU 7.5 fixes) and `2819` apply unchanged. `1319` calls
+  v7.4's `amdgpu_jpeg_cancel_idle_work()` instead of the removed
+  `amdgpu_jpeg_suspend()`.
+- **Dropped as incompatible or off-target:** `mm/gup` batching `2120`-`2127`
+  (v7.4 reworked `mm/gup.c`; the preview already dropped the series; revisit
+  when a 7.4-based posting exists) and `1403` (Samsung QE65Q80T wake quirk;
+  not target hardware and not applying to 7.4). `2036` was kept and ported
+  back to v7.4's `__sk_mem_raise_allocated()` API after the preview copy's
+  `__sk_mem_raise_allocated_reason()` call failed to compile on 7.4.
+- **CachyOS 7.4 performance list / 7.5 PRs:** zswap request/writeback and
+  readahead improvements (`2818`-`2826`, with `2806`), IOMMU 7.5 fixes
+  (`2511`/`2512`); HDMI 2.1 FRL default is now upstream in 7.4. AutoFDO
+  profile, multi-CCD EEVDF, MGLRU-FG and zram remain not adopted (build
+  artifact not published, single-CCD + `scx_cake`, inert under CAST, no zram
+  device).
+- **`sleepy-next` unchanged:** the latest linux-next tag is still
+  `next-20261221` (no `next-20261222`/`next-20261223` published); the preview
+  stays at `2026.12.21-1` (220 listed / 184 applied / 36 skips).
+
+### Verification
+
+Built with kernel.org ClangBuiltLinux Clang/LLD 23.1.7 (`CC=clang LD=ld.lld
+LLVM=1 LLVM_IAS=1`). `prepare()` applied all 190 patches (no skips).
+`.BTF` (at `ffffffff82c46000`) and `.BTF_ids` (at `ffffffff83188000`) verified
+in the installed `7.4.0-1-sleepy-rc` `vmlinux`;
+`CONFIG_DEBUG_INFO_DWARF5=y`, `CONFIG_DEBUG_INFO_BTF=y`,
+`CONFIG_LTO_CLANG_THIN=y`, `CONFIG_TCP_CONG_BBR3=y`, `CONFIG_TCP_CONG_BBR`
+unset, `CONFIG_CPU_IDLE_GOV_NAP=y`, `CONFIG_LRU_CAST=y`, `CONFIG_R8169=y`,
+`CONFIG_MZEN4=y`, `CONFIG_CC_OPTIMIZE_FOR_PERFORMANCE_O3=y`,
+`CONFIG_MQ_IOSCHED_KYBER=y`, `CONFIG_USB_VIDEO_CLASS=m`,
+`CONFIG_SENSORS_PROM21_XHCI=m`. Installed `linux-sleepy-rc` and
+`linux-sleepy-rc-headers` `7.4.0-1` with `pacman -U` (initramfs rebuilt,
+sdboot entries updated); the running kernel remains
+`2026.12.17-1-sleepy-next` until the next reboot.
+
 ## [2026.12.21-1-sleepy-next]: 2026-12-23
 
 Base bump to `next-20261221` (tag object `da58f0caf497`, peeled commit

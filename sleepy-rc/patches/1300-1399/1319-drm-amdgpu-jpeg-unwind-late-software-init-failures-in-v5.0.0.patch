@@ -45,7 +45,7 @@ index dcdb089b4308..1567a4b9129a 100644
 +	return 0;
  
 +err_jpeg:
-+	amdgpu_jpeg_suspend(adev);
++	amdgpu_jpeg_cancel_idle_work(adev);
 +	amdgpu_jpeg_sw_fini(adev);
  	return r;
  }

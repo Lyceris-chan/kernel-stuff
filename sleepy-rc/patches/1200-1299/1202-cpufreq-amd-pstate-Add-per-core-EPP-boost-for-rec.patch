@@ -101,7 +101,7 @@ Signed-off-by: David Vernet <void@manifault.com>
  2 files changed, 224 insertions(+), 4 deletions(-)
 
 diff --git a/drivers/cpufreq/amd-pstate.c b/drivers/cpufreq/amd-pstate.c
-index 5d7debb5a35c..771a74e04f86 100644
+index 4bedfbfc18b6..49d332527b62 100644
 --- a/drivers/cpufreq/amd-pstate.c
 +++ b/drivers/cpufreq/amd-pstate.c
 @@ -27,6 +27,7 @@
@@ -112,9 +112,9 @@ index 5d7debb5a35c..771a74e04f86 100644
  #include <linux/sched.h>
  #include <linux/cpufreq.h>
  #include <linux/compiler.h>
-@@ -262,6 +263,10 @@ static int msr_update_perf(struct cpufreq_policy *policy, u8 min_perf,
- 	if (value == prev)
- 		return 0;
+@@ -318,6 +319,10 @@ static int msr_update_perf(struct cpufreq_policy *policy, u8 min_perf,
+ 			return ret;
+ 	}
  
 +	/*
 +	 * Must come before MSR write to ensure amd_pstate_epp_boost_release()
@@ -122,16 +122,16 @@ index 5d7debb5a35c..771a74e04f86 100644
 +	 */
  	WRITE_ONCE(cpudata->cppc_req_cached, value);
  
- 	if (fast_switch) {
-@@ -314,6 +319,7 @@ static int msr_set_epp(struct cpufreq_policy *policy, u8 epp)
- 	if (value == prev)
- 		return 0;
+ 	return 0;
+@@ -636,6 +641,7 @@ static int shmem_update_perf(struct cpufreq_policy *policy, u8 min_perf,
+ 	if (ret)
+ 		return ret;
  
 +	/* Must update cached value prior to wrmsrq -- see msr_update_perf() */
  	WRITE_ONCE(cpudata->cppc_req_cached, value);
  
- 	ret = wrmsrq_on_cpu(cpudata->cpu, MSR_AMD_CPPC_REQ, value);
-@@ -1877,6 +1883,187 @@ static bool amd_pstate_acpi_pm_profile_undefined(void)
+ 	return 0;
+@@ -1957,6 +1963,187 @@ static bool amd_pstate_acpi_pm_profile_undefined(void)
  	return false;
  }
  
@@ -168,7 +168,7 @@ index 5d7debb5a35c..771a74e04f86 100644
 +		return;
 +
 +	cached &= ~AMD_CPPC_EPP_PERF_MASK;
-+	cached |= FIELD_PREP(AMD_CPPC_EPP_PERF_MASK, AMD_CPPC_EPP_PERFORMANCE);
++	cached |= FIELD_PREP(AMD_CPPC_EPP_PERF_MASK, 0);
 +
 +	wrmsrq(MSR_AMD_CPPC_REQ, cached);
 +}
@@ -319,7 +319,7 @@ index 5d7debb5a35c..771a74e04f86 100644
  static int amd_pstate_epp_cpu_init(struct cpufreq_policy *policy)
  {
  	struct amd_cpudata *cpudata;
-@@ -1970,6 +2157,8 @@ static int amd_pstate_epp_cpu_init(struct cpufreq_policy *policy)
+@@ -2050,6 +2237,8 @@ static int amd_pstate_epp_cpu_init(struct cpufreq_policy *policy)
  
  	current_pstate_driver->adjust_perf = NULL;
  
@@ -328,7 +328,7 @@ index 5d7debb5a35c..771a74e04f86 100644
  	return 0;
  
  free_cpudata1:
-@@ -1989,6 +2178,8 @@ static void amd_pstate_epp_cpu_exit(struct cpufreq_policy *policy)
+@@ -2069,6 +2258,8 @@ static void amd_pstate_epp_cpu_exit(struct cpufreq_policy *policy)
  		if (cpudata->dynamic_epp)
  			amd_pstate_clear_dynamic_epp(policy);
  
@@ -337,7 +337,7 @@ index 5d7debb5a35c..771a74e04f86 100644
  		/* Reset CPPC_REQ MSR to the BIOS value */
  		amd_pstate_update_perf(policy, perf.bios_min_perf, 0U, 0U, 0U, false);
  		amd_pstate_set_floor_perf(policy, cpudata->bios_floor_perf);
-@@ -2057,7 +2248,13 @@ static int amd_pstate_cpu_online(struct cpufreq_policy *policy)
+@@ -2149,7 +2340,13 @@ static int amd_pstate_cpu_online(struct cpufreq_policy *policy)
  		return ret;
  
  	cached_floor_perf = freq_to_perf(perf, cpudata->nominal_freq, cpudata->floor_freq);
@@ -352,7 +352,7 @@ index 5d7debb5a35c..771a74e04f86 100644
  }
  
  static int amd_pstate_cpu_offline(struct cpufreq_policy *policy)
-@@ -2066,6 +2263,8 @@ static int amd_pstate_cpu_offline(struct cpufreq_policy *policy)
+@@ -2158,6 +2355,8 @@ static int amd_pstate_cpu_offline(struct cpufreq_policy *policy)
  	union perf_cached perf = READ_ONCE(cpudata->perf);
  	int ret;
  
@@ -361,7 +361,7 @@ index 5d7debb5a35c..771a74e04f86 100644
  	/*
  	 * Reset CPPC_REQ MSR to the BIOS value, this will allow us to retain the BIOS specified
  	 * min_perf value across kexec reboots. If this CPU is just onlined normally after this, the
-@@ -2088,6 +2287,8 @@ static int amd_pstate_suspend(struct cpufreq_policy *policy)
+@@ -2180,6 +2379,8 @@ static int amd_pstate_suspend(struct cpufreq_policy *policy)
  	union perf_cached perf = READ_ONCE(cpudata->perf);
  	int ret;
  
@@ -370,7 +370,7 @@ index 5d7debb5a35c..771a74e04f86 100644
  	/*
  	 * Reset CPPC_REQ MSR to the BIOS value, this will allow us to retain the BIOS specified
  	 * min_perf value across kexec reboots. If this CPU is just resumed back without kexec,
-@@ -2134,10 +2335,9 @@ static int amd_pstate_epp_resume(struct cpufreq_policy *policy)
+@@ -2226,10 +2427,9 @@ static int amd_pstate_epp_resume(struct cpufreq_policy *policy)
  	struct amd_cpudata *cpudata = policy->driver_data;
  	union perf_cached perf = READ_ONCE(cpudata->perf);
  	u8 cached_floor_perf;
@@ -382,7 +382,7 @@ index 5d7debb5a35c..771a74e04f86 100644
  		/* enable amd pstate from suspend state*/
  		ret = amd_pstate_epp_update_limit(policy, false);
  		if (ret)
-@@ -2147,7 +2347,13 @@ static int amd_pstate_epp_resume(struct cpufreq_policy *policy)
+@@ -2239,7 +2439,13 @@ static int amd_pstate_epp_resume(struct cpufreq_policy *policy)
  	}
  
  	cached_floor_perf = freq_to_perf(perf, cpudata->nominal_freq, cpudata->floor_freq);
@@ -398,7 +398,7 @@ index 5d7debb5a35c..771a74e04f86 100644
  
  static struct cpufreq_driver amd_pstate_driver = {
 diff --git a/drivers/cpufreq/amd-pstate.h b/drivers/cpufreq/amd-pstate.h
-index 99532595150e..0408fc331633 100644
+index 422188c639b1..186c7df43ab7 100644
 --- a/drivers/cpufreq/amd-pstate.h
 +++ b/drivers/cpufreq/amd-pstate.h
 @@ -10,6 +10,7 @@
@@ -407,9 +407,9 @@ index 99532595150e..0408fc331633 100644
  #include <linux/platform_profile.h>
 +#include <linux/sched/cpufreq.h>
  
- /*********************************************************************
-  *                        AMD P-state INTERFACE                       *
-@@ -96,6 +97,12 @@ struct amd_aperf_mperf {
+ #include <asm/processor.h>
+ 
+@@ -105,6 +106,12 @@ struct amd_aperf_mperf {
   * @current_profile: Currently selected platform profile option
   * @ppdev: Device registered with the platform profile handler
   * @profile_name: Name under which @ppdev is registered
@@ -422,10 +422,10 @@ index 99532595150e..0408fc331633 100644
   *
   * The amd_cpudata is key private data for each CPU thread in AMD P-State, and
   * represents all the attributes and goals that AMD P-State requests at runtime.
-@@ -139,6 +146,13 @@ struct amd_cpudata {
- 	enum platform_profile_option current_profile;
- 	struct device *ppdev;
+@@ -150,6 +157,13 @@ struct amd_cpudata {
  	char *profile_name;
+ 
+ 	enum x86_topology_cpu_type cpu_type;
 +
 +	/* per-core EPP boost (active mode, MSR systems only) */
 +	struct	update_util_data epp_boost_update_util;
@@ -436,6 +436,3 @@ index 99532595150e..0408fc331633 100644
  };
  
  /*
--- 
-2.53.0
-

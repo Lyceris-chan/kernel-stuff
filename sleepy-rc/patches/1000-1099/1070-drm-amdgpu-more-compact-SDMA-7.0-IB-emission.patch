@@ -28,10 +28,10 @@ Signed-off-by: Tvrtko Ursulin <tvrtko.ursulin@igalia.com>
 Assisted-by: Claude <noreply@anthropic.com>
 ---
 diff --git a/drivers/gpu/drm/amd/amdgpu/sdma_v7_0.c b/drivers/gpu/drm/amd/amdgpu/sdma_v7_0.c
-index 69cb89298a3e..03f1d4da3a3c 100644
+index 50bc3a58da30..914438944faf 100644
 --- a/drivers/gpu/drm/amd/amdgpu/sdma_v7_0.c
 +++ b/drivers/gpu/drm/amd/amdgpu/sdma_v7_0.c
-@@ -1059,19 +1059,22 @@ static void sdma_v7_0_vm_copy_pte(struct amdgpu_ib *ib,
+@@ -1066,19 +1066,22 @@ static void sdma_v7_0_vm_copy_pte(struct amdgpu_ib *ib,
  				  uint64_t pe, uint64_t src,
  				  unsigned count)
  {
@@ -64,7 +64,7 @@ index 69cb89298a3e..03f1d4da3a3c 100644
  
  }
  
-@@ -1090,18 +1093,21 @@ static void sdma_v7_0_vm_write_pte(struct amdgpu_ib *ib, uint64_t pe,
+@@ -1097,18 +1100,21 @@ static void sdma_v7_0_vm_write_pte(struct amdgpu_ib *ib, uint64_t pe,
  				   uint64_t value, unsigned count,
  				   uint32_t incr)
  {
@@ -93,7 +93,7 @@ index 69cb89298a3e..03f1d4da3a3c 100644
  }
  
  /**
-@@ -1121,17 +1127,21 @@ static void sdma_v7_0_vm_set_pte_pde(struct amdgpu_ib *ib,
+@@ -1128,17 +1134,21 @@ static void sdma_v7_0_vm_set_pte_pde(struct amdgpu_ib *ib,
  				     uint64_t addr, unsigned count,
  				     uint32_t incr, uint64_t flags)
  {
@@ -125,10 +125,10 @@ index 69cb89298a3e..03f1d4da3a3c 100644
  }
  
  /**
-@@ -1145,18 +1155,22 @@ static void sdma_v7_0_vm_set_pte_pde(struct amdgpu_ib *ib,
- static void sdma_v7_0_ring_pad_ib(struct amdgpu_ring *ring, struct amdgpu_ib *ib)
+@@ -1153,18 +1163,22 @@ static void sdma_v7_0_ring_pad_ib(struct amdgpu_ring *ring, struct amdgpu_ib *ib
  {
  	struct amdgpu_sdma_instance *sdma = amdgpu_sdma_get_instance_from_ring(ring);
+ 	const bool burst_nop = sdma->burst_nop;
 +	u32 *ptr = &ib->ptr[ib->length_dw];
  	u32 pad_count;
  	int i;
@@ -138,7 +138,7 @@ index 69cb89298a3e..03f1d4da3a3c 100644
 +		return;
 +
  	for (i = 0; i < pad_count; i++)
- 		if (sdma && sdma->burst_nop && (i == 0))
+ 		if (i == 0 && burst_nop)
 -			ib->ptr[ib->length_dw++] =
 -				SDMA_PKT_COPY_LINEAR_HEADER_OP(SDMA_OP_NOP) |
 -				SDMA_PKT_NOP_HEADER_COUNT(pad_count - 1);
@@ -153,7 +153,7 @@ index 69cb89298a3e..03f1d4da3a3c 100644
  }
  
  /**
-@@ -1757,31 +1771,34 @@ static void sdma_v7_0_emit_copy_buffer(struct amdgpu_ib *ib,
+@@ -1747,31 +1761,34 @@ static void sdma_v7_0_emit_copy_buffer(struct amdgpu_ib *ib,
  				       uint32_t copy_flags)
  {
  	uint32_t num_type, data_format, max_com, write_cm;
@@ -200,7 +200,7 @@ index 69cb89298a3e..03f1d4da3a3c 100644
  }
  
  /**
-@@ -1799,12 +1816,16 @@ static void sdma_v7_0_emit_fill_buffer(struct amdgpu_ib *ib,
+@@ -1789,12 +1806,16 @@ static void sdma_v7_0_emit_fill_buffer(struct amdgpu_ib *ib,
  				       uint64_t dst_offset,
  				       uint32_t byte_count)
  {

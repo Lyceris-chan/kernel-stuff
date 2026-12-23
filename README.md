@@ -9,14 +9,14 @@ the preview applies a port of the same patch to the linux-next base.
 
 | Directory | Package | Base |
 |---|---|---|
-| [`sleepy-rc/`](sleepy-rc/) | `linux-sleepy-rc` | mainline **`v7.3`** |
+| [`sleepy-rc/`](sleepy-rc/) | `linux-sleepy-rc` | mainline **`v7.4`** |
 | [`sleepy-next/`](sleepy-next/) | `linux-sleepy-next` | linux-next snapshot **`next-20261221`** |
 
 They are deliberately installable **side by side**: each sets its own
 `_pkgsuffix`, which drives both `pkgbase` and the kernel release, so the module
 directories (`/usr/lib/modules/*-sleepy-rc/` and `…-sleepy-next/`), the boot
 artefacts and the pacman package names never collide. `sleepy-rc` tracks the
-mainline release candidates; `sleepy-next` is the preview that carries the
+mainline releases (now Linux 7.4); `sleepy-next` is the preview that carries the
 incoming merge-window content early.
 
 This is not a general-purpose kernel; the configuration is opinionated for the

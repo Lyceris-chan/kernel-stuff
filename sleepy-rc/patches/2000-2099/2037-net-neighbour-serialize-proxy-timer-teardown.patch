@@ -58,10 +58,10 @@ Signed-off-by: Runyu Xiao <runyu.xiao@seu.edu.cn>
  2 files changed, 8 insertions(+)
 
 diff --git a/include/net/neighbour.h b/include/net/neighbour.h
-index 8860cc2175fc1..15107c00b4df4 100644
+index d6d691fec124..504bc8c17d87 100644
 --- a/include/net/neighbour.h
 +++ b/include/net/neighbour.h
-@@ -239,6 +239,8 @@ struct neigh_table {
+@@ -240,6 +240,8 @@ struct neigh_table {
  	struct list_head	gc_list;
  	struct list_head	managed_list;
  	spinlock_t		lock;
@@ -71,24 +71,23 @@ index 8860cc2175fc1..15107c00b4df4 100644
  	struct neigh_statistics	__percpu *stats;
  	struct neigh_hash_table __rcu *nht;
 diff --git a/net/core/neighbour.c b/net/core/neighbour.c
-index 1349c0eedb642..1ea794a541efb 100644
+index ae2db3912454..0e1e0c6a5757 100644
 --- a/net/core/neighbour.c
 +++ b/net/core/neighbour.c
-@@ -471,10 +471,13 @@ static int __neigh_ifdown(struct neigh_table *tbl, struct net_device *dev,
+@@ -479,9 +479,12 @@ static int __neigh_ifdown(struct neigh_table *tbl, struct net_device *dev,
  	spin_unlock_bh(&tbl->lock);
  
  	pneigh_ifdown(tbl, dev, skip_perm);
 +	/* The callback does not take this lock, so sync deletion can wait for it. */
 +	spin_lock_bh(&tbl->proxy_timer_lock);
- 	pneigh_queue_purge(&tbl->proxy_queue, dev ? dev_net(dev) : NULL,
- 			   tbl->family);
+ 	pneigh_queue_purge(&tbl->proxy_queue, tbl->family);
  	if (skb_queue_empty_lockless(&tbl->proxy_queue))
  		timer_delete_sync(&tbl->proxy_timer);
 +	spin_unlock_bh(&tbl->proxy_timer_lock);
  	return 0;
  }
  
-@@ -1729,6 +1732,7 @@ void pneigh_enqueue(struct neigh_table *tbl, struct neigh_parms *p,
+@@ -1753,6 +1756,7 @@ void pneigh_enqueue(struct neigh_table *tbl, struct neigh_parms *p,
  	NEIGH_CB(skb)->sched_next = sched_next;
  	NEIGH_CB(skb)->flags |= LOCALLY_ENQUEUED;
  
@@ -96,19 +95,19 @@ index 1349c0eedb642..1ea794a541efb 100644
  	spin_lock(&tbl->proxy_queue.lock);
  	if (timer_delete(&tbl->proxy_timer)) {
  		if (time_before(tbl->proxy_timer.expires, sched_next))
-@@ -1740,6 +1744,7 @@ void pneigh_enqueue(struct neigh_table *tbl, struct neigh_parms *p,
+@@ -1764,6 +1768,7 @@ void pneigh_enqueue(struct neigh_table *tbl, struct neigh_parms *p,
  	p->qlen++;
  	mod_timer(&tbl->proxy_timer, sched_next);
  	spin_unlock(&tbl->proxy_queue.lock);
 +	spin_unlock_bh(&tbl->proxy_timer_lock);
  }
- EXPORT_SYMBOL(pneigh_enqueue);
  
-@@ -1858,6 +1863,7 @@ void neigh_table_init(int index, struct neigh_table *tbl)
- 		WARN_ON(tbl->entry_size % NEIGH_PRIV_ALIGN);
+ static inline struct neigh_parms *lookup_neigh_parms(struct neigh_table *tbl,
+@@ -1877,6 +1882,7 @@ static int neigh_table_init(struct net *net, struct neigh_table *tbl)
  
+ 	refcount_set(&tbl->entries, 1);
  	spin_lock_init(&tbl->lock);
 +	spin_lock_init(&tbl->proxy_timer_lock);
  	mutex_init(&tbl->phash_lock);
- 
- 	INIT_DEFERRABLE_WORK(&tbl->gc_work, neigh_periodic_work);
+ 	skb_queue_head_init_class(&tbl->proxy_queue,
+ 				  &neigh_table_proxy_queue_class);

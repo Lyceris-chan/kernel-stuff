@@ -13,10 +13,22 @@ Signed-off-by: Alex Deucher <alexander.deucher@amd.com>
  1 file changed, 18 insertions(+)
 
 diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_sdma.h b/drivers/gpu/drm/amd/amdgpu/amdgpu_sdma.h
-index 2bf3656..8be9663 100644
+index 51dc52757f48..3e382f6e33f8 100644
 --- a/drivers/gpu/drm/amd/amdgpu/amdgpu_sdma.h
 +++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_sdma.h
-@@ -183,6 +183,23 @@ struct amdgpu_buffer_funcs {
+@@ -50,6 +50,7 @@ int amdgpu_sdma_reset_queue_legacy(struct amdgpu_ring *ring,
+ 
+ #define amdgpu_emit_copy_buffer(adev, ib, s, d, b, t) (adev)->mman.buffer_funcs->emit_copy_buffer((ib),  (s), (d), (b), (t))
+ #define amdgpu_emit_fill_buffer(adev, ib, s, d, b) (adev)->mman.buffer_funcs->emit_fill_buffer((ib), (s), (d), (b))
++#define amdgpu_emit_tlb_inv(adev, ib, v, h, e, f, x) (adev)->mman.buffer_funcs->emit_tlb_inv((adev), (ib), (v), (h), (e), (f), (x))
+ 
+ static inline struct amdgpu_sdma_instance *
+ amdgpu_sdma_get_instance_from_ring(struct amdgpu_ring *ring)
+diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_sdma_types.h b/drivers/gpu/drm/amd/amdgpu/amdgpu_sdma_types.h
+index 1360db74d8b7..028858f2a044 100644
+--- a/drivers/gpu/drm/amd/amdgpu/amdgpu_sdma_types.h
++++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_sdma_types.h
+@@ -158,6 +158,23 @@ struct amdgpu_buffer_funcs {
  				 uint64_t dst_offset,
  				 /* number of byte to fill */
  				 uint32_t byte_count);
@@ -39,15 +51,4 @@ index 2bf3656..8be9663 100644
 +			     u32 xcc_inst);
  };
  
- int amdgpu_sdma_reset_engine(struct amdgpu_device *adev, uint32_t instance_id,
-@@ -190,6 +207,7 @@ int amdgpu_sdma_reset_engine(struct amdgpu_device *adev, uint32_t instance_id,
- 
- #define amdgpu_emit_copy_buffer(adev, ib, s, d, b, t) (adev)->mman.buffer_funcs->emit_copy_buffer((ib),  (s), (d), (b), (t))
- #define amdgpu_emit_fill_buffer(adev, ib, s, d, b) (adev)->mman.buffer_funcs->emit_fill_buffer((ib), (s), (d), (b))
-+#define amdgpu_emit_tlb_inv(adev, ib, v, h, e, f, x) (adev)->mman.buffer_funcs->emit_tlb_inv((adev), (ib), (v), (h), (e), (f), (x))
- 
- struct amdgpu_sdma_instance *
- amdgpu_sdma_get_instance_from_ring(struct amdgpu_ring *ring);
--- 
-2.55.0
-
+ #endif
