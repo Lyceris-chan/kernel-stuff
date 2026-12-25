@@ -1,68 +1,33 @@
-# Configuration and packaging reference
+# Configuration and packaging
 
-Detail doc for `kernel-build`. Read before modifying `prepare()`,
-`scripts/config`, version strings, or `net-tune`.
+Read the selected `PKGBUILD` from `_set_build_flags` through `prepare()`,
+`build()` and `_package-headers()`. Check the final config extracted from
+the matching headers. Use `/proc/config.gz` only for the running kernel.
 
-## Contents
+## Configuration traps
 
-- [Authoritative config source (`PKGBUILD`)](#authoritative-config-source-pkgbuild)
-- [Config traps (`olddefconfig` and `make all`)](#config-traps-olddefconfig-and-make-all)
-- [Version string](#version-string)
-- [net-tune](#net-tune)
-- [Why not `ld.mold`](#why-not-ldmold)
+- Trace the package's `config`, `disable_configs.py` and `scripts/config`
+  before and after `olddefconfig`. Check the symbol exists and its dependencies.
+  A removed `DEFAULT_IOSCHED` silently does nothing. Inspect the live block
+  queue and udev rules. `select` can restore `RESCTRL_FS`, `SND_INTEL_NHLT`
+  and `PCI_TSM` during `syncconfig`.
+- Keep explicit `DEBUG_INFO_DWARF5` and `DEBUG_INFO_BTF`. Disable toolchain
+  default DWARF. Disable `TCP_CONG_BBR` again after `olddefconfig` because
+  `tcp_bbr.c` and `tcp_bbr3.c` share `tcp_bbr_check_kfunc_ids`.
+- Check `MZEN4`, ThinLTO, `CACHY` hooks, sched_ext, BPF and tracing in the
+  resulting config. Verify the built-in command line alongside bootloader
+  overrides. Check NAP in `/sys/devices/system/cpu/cpuidle/current_governor`
+  and active sched_ext state. CAST can take over reclaim with MGLRU built in.
+- `CONFIG_AUTOFDO_CLANG=y` proves support only. To claim profile use, identify
+  the profile, source, applicable base, compiler and actual profile-use flags.
+  A different distribution's training file is a separate experiment.
 
-## Authoritative config source (`PKGBUILD`)
+## Release and shaping
 
-Read `sleepy-rc/PKGBUILD` (`prepare()`) and `sleepy-next/PKGBUILD` directly for
-exact `scripts/config` flags and the built-in cmdline:
-
-```bash
-rg -n 'scripts/config|disable_configs' sleepy-rc/PKGBUILD sleepy-next/PKGBUILD
-```
-
-Subsystem rationale:
-
-- **MM (`lru_cast`) & CPUIdle (`NAP`)**: `lru_cast` runs active by default and
-  claims reclaim (MGLRU stays inactive at runtime so both never run together);
-  `NAP` needs explicit cmdline activation alongside its Kconfig toggle.
-- **TCP congestion (`BBR3`)**: legacy `BBR` and `BBR3` share
-  `BTF_KFUNCS_START(tcp_bbr_check_kfunc_ids)`, so `prepare()` disables legacy
-  `TCP_CONG_BBR` both before and after `olddefconfig`.
-- **Target hardware, tracers, CAKE SQM**: `MZEN4`, ThinLTO, `-O3`, `CACHY`
-  (`0110`), bloat removal via `disable_configs.py`, BPF/ftrace symbols, and
-  `ifb`/`u32`/`mirred`/ingress for CAKE shaping.
-- **BTF & DWARF5**: `prepare()` forces `DEBUG_INFO_DWARF5` explicitly (not
-  toolchain default) and passes `LLVM=1` with the PKGBUILD LLVM `bin/` on `$PATH`.
-
-## Config traps (`olddefconfig` and `make all`)
-
-- **`--set-str` on removed symbols silently no-ops.** `DEFAULT_IOSCHED` was
-  removed in blk-mq (NVMe uses udev `60-ioschedulers.rules`), and `MQ_IOSCHED_ADIOS`
-  has no in-tree source without a patch adding `block/adios.c`. Search the tree
-  with `rg` before trusting a `scripts/config` toggle.
-- **`select`ed symbols return during `make all` (`syncconfig`).** Verify the
-  **packaged** `.config` (headers pkg or `/proc/config.gz`), not only the saved
-  pre-build config: platform selectors restore `SND_INTEL_NHLT` and `RESCTRL_FS`,
-  and `CRYPTO_DEV_SP_PSP=y` selects `PCI_TSM`.
-- **Any `.patch` edit changes its BLAKE2 checksum** — always run `updpkgsums`.
-
-## Version string
-
-```bash
-echo "-$pkgrel" > localversion.10-pkgrel
-echo "-${pkgbase#linux-}" > localversion.20-pkgname
-scripts/config --set-str LOCALVERSION ""
-```
-
-Produces `<version>-<pkgrel>-sleepy-rc` (or dotted-date
-`YYYY.MM.DD-<pkgrel>-sleepy-next` so `depmod` and `mkinitcpio` see leading
-dotted decimal notation).
-
-## `net-tune`
-
-See `sleepy-rc/net-tune/README.md` for the CAKE SQM service and live checks.
-
-## Why not `ld.mold`
-
-`ld.mold` crashes on kernel vDSO linker scripts (`unknown linker script token`).
-Keep `LD=ld.lld`.
+- Reconcile `localversion.10-pkgrel`, `localversion.20-pkgname`, empty
+  `LOCALVERSION` and `version`. Keep a dotted date for `sleepy-next` so
+  `depmod` and `mkinitcpio` recognize the release.
+- Check `net-tune/net-tune.conf` and its README. A noninteractive build
+  (`AUTO_BUILD` or no TTY) can ship SQM enabled by default. Inspect the
+  packaged values and verify CAKE, ifb, ingress, u32 and mirred support.
+  Preserve user settings during upgrades.

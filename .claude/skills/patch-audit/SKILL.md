@@ -1,141 +1,77 @@
 ---
 name: patch-audit
-description: >
-  Ingests or upgrades one named kernel patch — adds a commit or series, swaps a revision, and verifies provenance, symbol existence, and that it applies cleanly. Use when given a specific patch, commit, or series to bring into the tree, or to audit an existing entry. For the periodic all-source sweep, use patch-sweep instead.
+description: Audits, adds or replaces a named kernel patch, commit or series. Checks provenance, upstream reversions, duplicate code, dependencies and applicability at the correct series position.
 ---
 
-> Targets **`sleepy-rc/`** unless stated otherwise (`CLAUDE.md` → Two packages).
+# Audit a specific patch
 
-# Patch Audit & Ingestion
+## Establish the baseline
 
-## Reference tree
-
-Run apply checks and symbol greps against a clean detached worktree of
-`repos/linux-next` at the PKGBUILD `_srctag` (`linux-7.3` → `v7.3`,
-`next-YYYYMMDD` → `next-YYYYMMDD`; keep worktrees under `repos/`, never `/tmp`):
-
-```bash
-git -C repos/linux-next worktree add --detach "$PWD/repos/_ref" <git-base-tag>
-# Remove when done:
-git -C repos/linux-next worktree remove --force "$PWD/repos/_ref"
-```
-
-Pass absolute `$PWD/...` paths because `git -C` changes CWD. A tree that
-already has the series applied is the wrong target for a forward check (reset
-with `git checkout -- . && git clean -fdq` or use a fresh worktree).
-
-## Source access
-
-For upstream repo URLs, fetch/search commands, mailing-list/lore extraction, and
-GitLab REST/GraphQL access (never scrape `lore.kernel.org` web UI), see
-[`../patch-sweep/references/sources.md`](../patch-sweep/references/sources.md).
-
-## Ingestion & validation workflow
-
-1. **Verify target hardware**: Confirm the patch targets hardware in `CLAUDE.md` →
-   Target hardware. Reject non-target hardware (`i915`, `xe`, `nouveau`, WiFi,
-   Bluetooth, laptop audio).
-2. **Check symbol & dependency presence**:
-   ```bash
-   rg -n "<symbol_or_member>" <base-tree>/drivers/gpu/drm/amd/
-   ```
-   Check **every** referenced function, macro, and `->field`/`.member` in the
-   clean base `.h`/`.c` files. Absent symbols/members (or missing `amdgpu_dm`
-   split files like `amdgpu_dm_connector.c` / `amdgpu_dm_freesync.c`) mean the
-   patch targets staging/newer code — DROP and defer; do not backport a
-   prerequisite series during a bump. If context depends on an earlier carried
-   backport (e.g., `1152` after `1151`), number it **after** that dependency
-   and test sequentially.
-3. **Forward apply check** — must pass **both** (capture real exit status,
-   never through `| head`):
-   ```bash
-   git -C <base-tree> apply --check "$PWD/<patch>"
-   (cd <base-tree> && patch -p1 --forward --dry-run) < "$PWD/<patch>"
-   ```
-   `exit 0` with no `Skipping patch` / `Reversed` → proceed. `git apply --check`
-   and GNU `patch` disagree on ambiguous context, missing files, or stripped
-   headers — always run both.
-4. **Already-applied / duplicate check**:
-   ```bash
-   git -C <base-tree> apply --check -R "$PWD/<patch>"
-   ```
-   Reverse-apply is only a fast hint: confirm recent hits with `git log` /
-   diff compare; if it fails on older commits, search distinctive symbols (`rg -n`)
-   and check `base + 1` counts before assuming unmerged.
-5. **Number assignment**: Match the category prefix and use the next unused number
-   (add a new range row here if creating one):
-   | Prefix | Category |
-   |--------|----------|
-   | `00xx` | Local / hand-selected (0001–0049) or EDID/display ML (0050–0099) |
-   | `01xx` | CachyOS branch squashes (0101–0113; carried set in `patch-cachy-branches`) |
-   | `09xx` | amdgpu VM update context / PRT explicit-sync (Natalie Vock) — `sleepy-next/` preview only, applied before the GPU carries |
-   | `10xx` | GPU core (GFX12, GMC, SDMA, PSP, TTM, TLB) |
-   | `11xx` | AMD Display (DCN4/DCN401, FRL, colorops) |
-   | `12xx` | AMD Power Management (amd-pstate, CPPC) |
-   | `13xx` | GPU core follow-ups (KFD SMI/VM/ioctl validation, CS validation; opened 2026-10-21 when `10xx` filled; **1300–1399 full as of 2026-12-18** — open a new hundred-block + row for further GPU-core follow-ups; vacated numbers stay gaps, do not reuse) |
-   | `14xx` | AMD display follow-ups (VRR flip tracking, color LUT, HDMI RGB range, MST/DSC/DMCUB, EDID, vblank; opened 2026-12-14 when `11xx` filled) |
-   | `15xx` | GPU core follow-ups II (amdkfd, SDMA firmware, debugger; opened 2026-12-23 when `13xx` was full) |
-   | `19xx` | Block / I/O follow-ups (io_uring; opened 2026-12-23) |
-   | `20xx` | Block / I/O / net (bfq, mq-deadline, zram, io_uring, r8169) |
-   | `21xx` | Memory management (zstd, `lru_cast` / CAST, MGLRU, gup batching, zswap) |
-   | `22xx` | CPU idle (NAP governor) |
-   | `23xx` | Build system / kbuild (the build-speedup series) |
-   | `24xx` | Core scheduler, non-CachyOS (`sched_ext`; BORE retired) |
-   | `25xx` | x86 / arch / PCI core |
-   | `26xx` | Time / timers — reserved |
-   | `27xx` | zswap request stack — `sleepy-next/` preview only (absorbed by current snapshot; dir empty) |
-   | `28xx` | Memory management follow-ups (swap, memcontrol, truncation) — opened when `21xx` filled |
-   | `29xx` | VFS / core filesystem (initramfs pinning, fs_struct, splice FMODE_NOWAIT) |
-   | `30xx` | Platform, USB and hwmon (PROM21 chipset temperature) |
-   | `90xx` | agd5f staging + userq lifecycle backports |
-   | `91xx` | Retry-fault handling v4 (agd5f staging) |
-   | `92xx` | salkim userq lifecycle series — `sleepy-next/` preview only (VA-batch block replaced by `09xx` PRT) |
-   | `93xx` | Local fixups to carried series (PRT v2 fixups preview-only; `9320`/`9321` UserQ wedge fix carried in both packages), applied last |
-   ```bash
-   cp <source.patch> patches/<range>/NNNN-short-description.patch
-   ```
-6. **Document provenance**: Update the target package's `PATCH_SOURCES.md`
-   (`sleepy-rc/PATCH_SOURCES.md`, or `sleepy-next/PATCH_SOURCES.md` for
-   preview-only deltas) **BEFORE** editing `PKGBUILD` (file name, author,
-   subject, source URL or commit hash; Google doc style:
-   `.claude/style-guides/google-docguide/`).
-7. **Update PKGBUILD & checksums**: Insert `patches/<range>/NNNN-....patch` into
-   `source=()` in numeric order, run `updpkgsums` (also refreshes root symlinks),
-   then hand off to `kernel-build`.
-
-## Auditing the whole series
+- Read the target `PKGBUILD` and ledger. Find the original commit or mail,
+  revision, author, trailers, review thread and later reverts. See
+  [upstream sources](../patch-sweep/references/sources.md).
+- Resolve `linux-X.Y[-rcN]` to `vX.Y[-rcN]` or keep the exact `next-YYYYMMDD`
+  tag. Use `repos/torvalds` for mainline or `repos/linux-next` for preview.
+  Set `repo`, `tag`, an unused absolute `tree` under `repos/` and an absolute
+  `candidate` path. Protect existing scratch trees.
 
 ```bash
-python3 .claude/skills/kernel-build/scripts/audit_series.py   # or --pkg sleepy-next
+git -C "${repo:?}" rev-parse --verify "${tag:?}^{commit}"
+git -C "$repo" worktree add --detach "${tree:?}" "$tag"
 ```
 
-See `kernel-build` for flags and worktree behavior. `Skipping patch` / `Reversed`
-means already in base (inert no-op → drop); `FAILED` means rebase or drop.
+Check the new worktree's root, HEAD and Makefile. Compare the clean tag to
+the patch and inspect every touched symbol, member, caller and config guard.
+Trace missing prerequisites. A staging-only file can mean a later API.
+Check [hardware and hybrid constraints](../patch-sweep/references/triage.md).
 
-### Dead carries (the blind spot)
+## Prove the change
 
-If an upstream absorption leaves anchor lines intact, `git apply` inserts a
-**second copy** (historical case: removed `9007` re-inserted `DB_RING_CONTROL`)
-and the audit still prints `ok`. Automated reverse-apply, presence, count, and
-sliding-window checks
-all gave false results — verify by counting the patch's distinctive symbol with
-`rg -n <symbol> <tree>` against the base (`base + 1` expected; `base + 2` = duplicate).
-
-**Rebasing a large subsystem patch (`lru_cast`, legacy `LRU-MARIE`)**: see
-[`references/marie-rebase.md`](references/marie-rebase.md).
-
-## Replacing / upgrading an existing patch
-
-Run from the target package directory (`sleepy-rc/` or `sleepy-next/`).
-`repos/_ref` must exist per *Reference tree* above:
+Replay preceding entries in order in the scratch tree. For a replacement,
+stop before the old revision. Check both tools at the actual insertion point.
 
 ```bash
-cp ~/Downloads/<new-revision>.patch patches/<range>/NNNN-short-description.patch
-updpkgsums
-git -C ../repos/_ref apply --check "$PWD/patches/<range>/NNNN-short-description.patch"
-python3 ../.claude/skills/kernel-build/scripts/audit_series.py   # add --pkg sleepy-next for preview
-rm -rf src && makepkg -o
+test -f "${tree:?}/Makefile" && git -C "$tree" apply --check "${candidate:?}"
+(cd "${tree:?}" && test -f Makefile && patch -p1 --forward -F2 --dry-run < "${candidate:?}")
 ```
 
-Update `PATCH_SOURCES.md` with the new revision, date (`**v4** (YYYY-MM-DD)`),
-and summary of changes.
+Read both statuses and full diagnostics. Investigate fuzz, rejects,
+`Reversed` or `Skipping patch` before accepting a new carry. Check reverse
+applicability as a clue. Search both series for related symbols, subjects
+and authors. A clean forward check once duplicated `DB_RING_CONTROL`.
+Compare actual definitions, call sites and resulting behavior against
+the clean base and earlier carries. A miscounted hunk can silently omit
+the rest of a file. Verify the last intended change in the applied tree.
+
+For large subsystem ports, follow [host-hook rebasing](references/marie-rebase.md).
+Never invent a diff, sign-off or missing prerequisite.
+
+## Number and record an approved change
+
+Use the next unused ID in the category. Inspect both ledgers and history
+for retired gaps. Preserve the existing number for a revision.
+
+| Range | Purpose |
+|---|---|
+| `0001–0049`, `0050–0099` | Local patches, then EDID and display mail |
+| `01xx` | CachyOS squashes and singles |
+| `09xx`, `92xx` | Preview PRT before GPU carries, then Salkim UserQ |
+| `10xx`, `13xx`, `15xx` | GPU core and follow-ups |
+| `11xx`, `14xx`, `12xx` | Display, display follow-ups, AMD power management |
+| `19xx`, `20xx` | Block and I/O follow-ups, block and networking |
+| `21xx`, `28xx`, `27xx` | Memory, follow-ups, preview zswap history |
+| `22xx`, `23xx`, `24xx` | CPU idle, kbuild, core scheduler |
+| `25xx`, `26xx` | x86 and PCI, reserved timers |
+| `29xx`, `30xx` | VFS, platform and USB |
+| `90xx`, `91xx`, `93xx` | Staging and UserQ, retry faults, local fixups last |
+
+Keep upstream `From`, `Date`, `Subject` and `Signed-off-by` intact. For
+authentic locally authored patches follow the project's human author and
+matching sign-off convention (`Sleepy <sleepy@localhost>`). Include
+`Assisted-by: Claude <noreply@anthropic.com>` for Claude assistance and
+omit series numbering in local subjects. Verify authorization for sign-off.
+
+Record provenance in `PATCH_SOURCES.md` before inserting the real path
+`patches/<range>/NNNN-description.patch` in `source=()`. Refresh checksums.
+Repeat the full cumulative audit and fast checks. Remove only the worktree
+created for this audit when finished.

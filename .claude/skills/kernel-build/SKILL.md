@@ -1,102 +1,81 @@
 ---
 name: kernel-build
-description: >
-  Builds sleepy-kernel with makepkg and verifies the result — BTF, net-tune, and the built-in cmdline. Use when asked to build the kernel, when a build fails on a patch or hunk, or to verify BTF/vmlinux after a build.
+description: Builds sleepy-rc or sleepy-next with makepkg and diagnoses skipped patches, LLVM linker errors, BTF failures and incorrect kernel or headers artifacts.
 ---
 
-> Targets **`sleepy-rc/`** unless stated otherwise (`CLAUDE.md` → Two packages).
+# Build a kernel package
 
-# Kernel build
+From the repository root, set `pkg=sleepy-rc` for mainline or `pkg=sleepy-next`
+for the preview.
+Read [configuration and packaging](reference.md) for config, version or SQM changes.
 
-## Build
+## Prepare a clean build
 
-```bash
-cd sleepy-rc            # or sleepy-next/ when targeting preview
-rm -rf src pkg
-updpkgsums              # after any source=() change or patch-file edit
-makepkg -f -s -c
-sudo pacman -U linux-sleepy-*.pkg.tar.zst   # name exact files if older builds stay in dir
-```
-
-Verify artifact sizes stay within normal kernel/headers bounds — abnormal bloat
-usually means `disable_configs.py` did not run in `prepare()`. Confirm in-kernel
-`r8169` (no `r8125` package), `uvcvideo`, and `net-tune` (CAKE SQM + latency tuning).
-
-Read `_jobs` directly from the PKGBUILD. Serial stages dominate wall-clock time,
-so prefer rebuilding over tuning `_jobs`; run in background and watch for
-`Finished making` / `ERROR:`.
-
-Compile flags are fixed: `CC=clang LD=ld.lld LLVM=1 LLVM_IAS=1` (see
-`reference.md` for why `ld.mold` breaks).
-
-## Patch application mechanics
-
-- ALL patches — including GPU/userq ranges — apply through `patch -Np1 --forward`
-  in `prepare()`. Never add a `git apply` or reverse-apply bypass (`1164` and
-  other revert patches apply forward; if reverse-apply is needed, series order is wrong).
-- Patches live in `patches/<range>/NNNN-*.patch`. When sourced, the PKGBUILD
-  auto-creates gitignored root symlinks (`NNNN-*.patch -> patches/<range>/...`)
-  for makepkg 7.1.0 basename resolution. If makepkg reports a patch "not found in
-  the build directory", run `updpkgsums`. Never commit root `*.patch` files.
-
-## Series audit before building
-
-Run the bundled cumulative audit before building — it is faster than a failed build:
+1. Read `$pkg/PKGBUILD`, including the toolchain flags, `_jobs`, source URL,
+   patch order and `prepare()`. Run `(cd "$pkg" && updpkgsums)` after source
+   or patch changes. This also refreshes the makepkg basename symlinks.
+2. Run the cumulative audit for this target. It sources the local PKGBUILD
+   and creates a detached scratch worktree. Use the exact clone containing
+   the tag. The script derives the tag from `_srctag`.
 
 ```bash
-python3 .claude/skills/kernel-build/scripts/audit_series.py                # sleepy-rc
-python3 .claude/skills/kernel-build/scripts/audit_series.py --pkg sleepy-next
+(
+  case "${pkg:?}" in
+    sleepy-rc) repo=repos/torvalds ;;
+    sleepy-next) repo=repos/linux-next ;;
+    *) exit 2 ;;
+  esac
+  python3 .claude/skills/kernel-build/scripts/audit_series.py --pkg "$pkg" --repo "$repo"
+)
 ```
 
-Exits `0` clean, `1` failed/skipped, `2` environment error. Flags: `--pkg`,
-`--pkgbuild`, `--repo`, `--tag`, `--worktree`, `--keep`, `--quiet`.
-
-- Default runs delete the scratch worktree on exit — pass `--keep --worktree
-  repos/<name>` to inspect it, and always assert the directory exists before
-  running follow-up commands.
-- Both `git apply --check` (false negatives) and standalone `patch --forward`
-  (returns 0 on inert `Skipping patch`) miss real failures that `audit_series.py` catches.
-
-## Failure triage (in order)
-
-### 1. Patch failures
-- Read rejects first: `find src -name "*.rej" -exec head -n 60 {} +`
-- "Already applied" → drop conflicting patch and update `PATCH_SOURCES.md`.
-- Context shifted → regenerate from source (`patch-audit`).
-- Test independently against the clean base tree (capture exit code directly,
-  never through `| head`):
-  ```bash
-  git -C repos/linux-next apply --check "$PWD/<patch>"
-  (cd repos/linux-next && patch -p1 --forward --dry-run) < "$PWD/<patch>"   # matches prepare()
-  ```
-
-### 2. BTF failures (`Failed to generate BTF for vmlinux`)
-1. **Duplicate BTF kfunc symbol**: `tcp_bbr.c` and `tcp_bbr3.c` both define
-   `BTF_KFUNCS_START(tcp_bbr_check_kfunc_ids)`, making `resolve_btfids` exit 255
-   silently. Disable legacy BBR after `olddefconfig`:
-   ```bash
-   scripts/config -d TCP_CONG_BBR
-   ```
-2. **DWARF mismatch**: Clang toolchain default can emit DWARF `pahole` rejects:
-   ```bash
-   scripts/config -d DEBUG_INFO_DWARF_TOOLCHAIN_DEFAULT -e DEBUG_INFO_DWARF5
-   ```
-3. **LLVM path vs boolean**: set `LLVM=1` (never a path) and prepend LLVM `bin/` to `$PATH`.
-4. **Missing pahole**: `sudo pacman -S pahole`.
-
-### 3. Linker failures
-- `ld.mold` error → force back to `ld.lld`.
-- `ld.lld: error: undefined symbol` in vDSO → ensure PKGBUILD's LLVM `bin/` is on `$PATH`.
-
-## Post-build verification
-
-Run from the extracted tree (`src/<_srcname>`, `_srcname` from the PKGBUILD):
+   Exit 1 means at least one failure or skip. Compare each to the ledger
+   and `.claude/skills/kernel-verify/known-issues.json`. Exit 2 means the
+   check could not run.
+   Use `--keep --worktree repos/UNUSED_NAME` to inspect a fresh result.
+3. Check disk and memory pressure and inspect `$pkg/src` and `$pkg/pkg` for
+   local work. Start clean with `makepkg -C`. Keep builds serial across
+   packages because both overwrite `/tmp/sleepy-patch.log`. Run as the
+   build user. Use `-s` only when dependency installation is in scope.
 
 ```bash
-cd sleepy-rc/src/<_srcname>      # e.g. linux-7.3; next: next-YYYYMMDD
-scripts/config --state <OPT>     # n/y/m/undef; compare against PKGBUILD prepare()
-file vmlinux | rg BTF            # confirm BTF is present
+(cd "$pkg" && makepkg -C -f -c)
 ```
 
-Read `reference.md` in this skill directory before modifying `prepare()`,
-`scripts/config` calls, version strings, or `net-tune`.
+## Diagnose failures
+
+- Keep the full log and actual exit status. Pair every `SKIPPED` with its
+  preceding `Applying patch`. The next patch overwrites the log and
+  `prepare()` deletes rejects. Reproduce in a separate tree at that position.
+  Use `patch-audit` to check hunk counts and resulting code even after exit 0.
+  Apply reverts forward in order. Never add a reverse-apply bypass.
+- Use the PKGBUILD's kernel.org LLVM `bin/` first in `PATH` and
+  `CC=clang LD=ld.lld LLVM=1 LLVM_IAS=1`. A path as `LLVM` breaks
+  `resolve_btfids`. `ld.mold` fails on the vDSO linker script.
+- For BTF failures check `pahole`, explicit DWARF5 and legacy BBR after
+  `olddefconfig`. Enabling BBR and BBR3 together duplicates a BTF symbol.
+  Measure the stage of a freeze before touching `_jobs`.
+
+## Verify the actual outputs
+
+`-c` removes the prepared tree. Select the exact new headers archive in
+`headers`. Set `release` to the expected kernel release including suffix.
+
+```bash
+(
+  set -euo pipefail
+  scratch=$(mktemp -d)
+  trap 'rm -rf -- "$scratch"' EXIT
+  member="usr/lib/modules/${release:?}/build"
+  bsdtar -xOf "${headers:?}" "$member/vmlinux" > "$scratch/vmlinux"
+  readelf -SW "$scratch/vmlinux" | rg '\.BTF[[:space:]]'
+  bsdtar -xOf "$headers" "$member/.config" > "$scratch/config"
+  rg 'CONFIG_(DEBUG_INFO_(BTF|DWARF5)|TCP_CONG_BBR3?|R8169|USB_VIDEO_CLASS)\b' "$scratch/config"
+)
+```
+
+Expect BTF, DWARF5, BBR3 and `r8169` enabled, legacy BBR off and UVC present.
+Check kernel contents for the matching release and net-tune files. If asked
+to install, use exact matching kernel and headers archives, verify package
+versions, module path and initramfs hooks, then report `uname -r` separately.
+A same-version rebuild requires comparing bytes or build IDs too.

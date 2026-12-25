@@ -1,73 +1,24 @@
-# Version sweep: bringing carried patches to their latest revision
+# Compare carried and upstream revisions
 
-Compares every carried patch against newer postings in the mirrors and filters
-out draft history, resends, and incompatible bases.
-
-## Contents
-
-- [Match on the subject, not the index](#match-on-the-subject-not-the-index)
-- [Filter 1: already merged upstream](#filter-1-already-merged-upstream)
-- [Filter 2: content-identical](#filter-2-content-identical)
-- [Filter 3: written against a different base](#filter-3-written-against-a-different-base)
-- [Reporting](#reporting)
-
-## Match on the subject, not the index
-
-Identify postings by **normalised subject** and `vN` revision in `[PATCH vN …]`.
-**Ignore `n/m` denominators** (a resized series renumbers every patch, which
-previously hid ACPI CPPC v7 when `N/15` became `N/20`). Skip `Re:` replies:
-
-```python
-def norm(s):                      # strip [PATCH ...] and punctuation
-    return re.sub(r'[^a-z0-9]', '', re.sub(r'\[PATCH[^\]]*\]', '', s).strip().lower())
-
-def ver(s):                       # the vN, defaulting to 1
-    m = re.search(r'\[PATCH[^\]]*\bv(\d+)\b', s)
-    return int(m.group(1)) if m else 1
-```
-
-Check the posting **date** as well as `vN` — older postings can carry higher `vN`
-numbers (e.g., `1151` had an older "v4").
-
-## Filter 1: already merged upstream
-
-If the carried patch came from a merged commit, a newer mailing-list posting is
-draft history. Test commit presence directly (`torvalds` vs `linux-next` can
-differ on hashes/subjects):
-
-```bash
-git -C repos/torvalds cat-file -e <sha> 2>/dev/null && echo merged
-```
-
-## Filter 2: content-identical
-
-Higher `vN` postings are often plain resends/rebases. Compare changed lines as a
-set — **never hash the diff body** (shifted hunk offsets change hashes):
-
-```python
-def lset(t):
-    return sorted(l for l in t.split('\n')
-                  if l[:1] in '+-' and not l.startswith(('+++', '---')))
-
-delta = set(lset(newer)) - set(lset(ours))
-```
-
-Empty `delta` → resend with no semantic change; ignore. Non-empty → Filter 3.
-
-## Filter 3: written against a different base
-
-Test both directions against the **series-applied** tree per `patch-sweep`
-Step 5 (never a plain source copy without `.git`, or `git -C` walks up to the
-enclosing repo):
-
-| Result | Meaning |
-|---|---|
-| reverse clean | already carried — no action |
-| forward clean | adoptable |
-| **neither clean** | targets post-base API — keep current patch and defer to next version bump |
-
-## Reporting
-
-For every hit record: carried number, both `vN` versions, posting date and list,
-changed-line delta, and which filter decided it. Never report an unfiltered
-"N updates available" count.
+1. Identify the carry by subject, author, changed paths and distinctive
+   function. Normalize `[PATCH …]` prefixes and punctuation. Ignore `n/m`
+   numbering when matching. A CPPC series grew from 15 to 20 entries.
+   Keep revision, date and Message-ID separately. Separate original mail
+   from replies and read the review thread for objections or withdrawal.
+2. Check the actual target tag for the change. A local object can exist
+   only on an unrelated branch. Verify ancestry with sufficient history
+   and compare the file contents at the tag. A higher-numbered posting
+   can be older draft history for a merged commit.
+3. Compare both additions **and removals**. Inspect file paths, context,
+   ordering and repeated lines. A one-way set difference misses deleted
+   behavior. Use `git range-diff` for comparable commit series, then read
+   changed hunks. Force-pushed Salkim branches have changed hashes while
+   preserving behavior.
+4. Test at the insertion point with the old revision absent. Verify the
+   full chain, including local fixups, after swapping in the candidate.
+   A reverse match can indicate a resend. Failure both ways can mean
+   partial absorption, a missing prerequisite, API drift or a real conflict.
+   Resolve the cause before proposing a drop.
+5. For each hit record the carried ID, old and new revisions and dates,
+   source, relevant change and verdict per package. Retain the current
+   patch while a newer version depends on an unavailable API.

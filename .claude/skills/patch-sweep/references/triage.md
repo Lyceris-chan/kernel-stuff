@@ -1,99 +1,47 @@
-# Triage: what disqualifies a candidate
+# Decide whether a change applies
 
-Ways a patch that applies cleanly can still do nothing or cause harm.
+## Match the active machine
 
-## Contents
+Check the matching GPU's `ip_discovery` nodes under `/sys/class/drm/`,
+the current boot log and the base's IP dispatch. Generic family labels
+can select a different implementation.
 
-- [This machine's IP blocks](#this-machines-ip-blocks)
-- [Wrong-chip traps](#wrong-chip-traps)
-- [Inert-under-config](#inert-under-config)
-- [Upstream reverts](#upstream-reverts)
-- [Provenance](#provenance)
-- [Apply checking](#apply-checking)
-- [Base mismatch](#base-mismatch)
-
-## This machine's IP blocks
-
-Verify via hardware IP discovery and `amdgpu_smu.c` dispatch — dmesg's generic
-`<smu_v14_0_0>` label is the family block name, not the PowerPlay table version:
-
-```bash
-head -n1 /sys/class/drm/card*/device/ip_discovery/die/0/*/*/0/{major,minor,revision}
-sudo dmesg | rg -i 'detected ip block'
-```
-
-| Block | This machine | Not this machine |
+| Block | Match on this desktop | Common false match |
 |---|---|---|
-| GPU core | `gfx_v12_0_0` (GC 12.0.1) | `gfx_v12_1` (GC 12.1), `gfx_v9_4_2` (CDNA) |
-| Display | **DCN 4.0.1** (`dcn401`) | `dcn42`/`dcn42b`, `dcn50`, `dcn60`, `dcn30` |
-| SMU | **`smu_v14_0_2`** (`MP1 14.0.3`, `SMUIO 14.0.2`, shared `smu_v14_0.c`) | `smu_v14_0_0` (Strix Halo), `smu_v14_0_1` |
-| PSP | `psp_v14_0_0` (`MP0 14.0.3`) | — |
-| SDMA | `sdma_v7_0_1` | `sdma_v7_1` |
-| VCN | `vcn_v5_0_0` | `vcn_v4_*` |
-| CPU | Zen 4, `amd-pstate` on CPPC | Intel, ARM/SoC |
+| Navi 48 | GC 12.0.1, `gfx_v12_0.c` | GC 12.1 and datacenter ASICs |
+| Display | DCN 4.0.1, `dcn401` | DCN30, DCN42, DCN42B and DCN60 |
+| Power | MP1 14.0.3 selects `smu_v14_0_2_set_ppt_funcs` | generic `smu_v14_0_0` log label |
+| Engines | MP0 14.0.3, SDMA 7.0.1, VCN 5.0 | SDMA 7.1 or VCN 4 |
+| CPU | single-CCD Zen 4, CPPC and AMD P-state | multi-CCD scheduling and laptop quirks |
 
-Reject datacenter files (`aqua_vanjaram.c`, `soc_v1_0.c`, `gfx_v9_4_2.c`,
-`kfd_int_process_v9.c`).
+Inspect the packaged config and running state. Full `scx_cake` switching,
+CAST reclaim, disabled ASPM or an absent zram device change the value of
+a candidate. Follow shared code paths too. Check `select` dependencies,
+built-in versus runtime command lines, and overrides in carried patches.
 
-## Wrong-chip traps
+## Check the preview PRT and Salkim combination
 
-Patches targeting a sibling IP file pass apply checks, compile, and never execute:
+Read the latest hybrid audit and open holds in `sleepy-next/PATCH_SOURCES.md`.
+PRT `0900–0909` owns the VM update context, rollback and VA2. Kept Salkim
+`92xx` patches supply UserQ lifecycle work. The competing VA_BATCH state
+machine was removed. Trace every dependency and writer. A reader of
+`completed_bind_seq` was useless without the omitted completion path.
+Re-evaluate against upstream VM_BIND developments before lifting the hold.
+Keep preview-specific fixups separate from mainline.
 
-- `dcn30_apply_idle_power_optimizations()` (DCN 3.0) vs `dcn401_apply_idle_power_optimizations()` (`dcn401_init.c`).
-- `smu_v14_0_0_ppt.c` (IP `14.0.0`/`14.0.1`, Strix Halo) or `amdgpu_sriov_vf()` guards vs `smu_v14_0_2_ppt.c` (`smu_v14_0_2_set_ppt_funcs()`) and shared `smu_v14_0.c`.
-- `gfx_v12_1.c` vs `gfx_v12_0.c`.
-- `dcn42_hwseq.c` (Strix APUs under `AMDGPU_FAMILY_GC_11_5_0`).
+## Check a teardown hang
 
-Verify `drivers/gpu/drm/amd/` targets against dispatch before adopting:
+A bounded fence wait in `9311` left a second failure. After SIGKILL,
+`amdgpu_flush` could stop VM entities while UserQ restore was still
+submitting work. `9320` guards restore and `9321` completes late submissions
+under the scheduler lock. Recheck both halves after rebasing. Inspect
+`vm->last_seq_flush`, TLB flush and TTM waiters. Separate a stuck teardown
+from a GPU reset. Verify the actual boot and loaded code before calling
+a hang fixed. Use a disposable reproducer only when testing is authorized.
 
-```bash
-rg -n 'IP_VERSION\(12, 0|IP_VERSION\(14, 0, [23]\)' \
-  repos/torvalds/drivers/gpu/drm/amd/amdgpu/amdgpu_smu.c \
-  repos/torvalds/drivers/gpu/drm/amd/amdgpu/amdgpu_discovery.c
-```
+## Check upstream intent
 
-## Inert-under-config
-
-| Subsystem | Status here | Consequence |
-|---|---|---|
-| `kernel/sched/ext/` (`scx_cake`) | **live** scheduler (`switch_all=1`); BORE retired | `sched_ext` is live; `fair.c` EEVDF paths do not run while `scx_cake` owns tasks |
-| MGLRU (`mm/vmscan.c` `lru_gen`) | inert while `lru_cast` (`2102`) runs active | `mm/mglru` patches do nothing unless `lru_cast` is off |
-| ASPM | `pcie_aspm=off` on cmdline | ASPM refactors are inert |
-| SME | `CONFIG_AMD_MEM_ENCRYPT=y`, SME inactive | `mem_encrypt.c` fixes unreachable |
-| `select`ed symbols | `RESCTRL_FS`, `SND_INTEL_NHLT`, `PCI_TSM` (`CRYPTO_DEV_SP_PSP=y`) | re-enabled by `make all` even if disabled in `prepare()` |
-| `--set-str` on removed symbol | — | silently no-ops |
-
-## Upstream reverts
-
-```bash
-git -C repos/torvalds log --all --oneline --grep='Revert' --since=<date>
-zcat /tmp/amd-gfx-*.txt.gz 2>/dev/null | rg '^Subject:.*Revert' | sort -u
-```
-
-If AMD reverts its own fix (as with DCN4 flip-schedule `9051`/`9052`), drop the
-carried copy too.
-
-## Provenance
-
-Require a named human author, `Signed-off-by`, and traceable commit SHA or
-Message-ID (`Assisted-by:` / `Co-developed-by:` allowed; never fabricate diffs).
-Maintainer `Signed-off-by` (e.g., Alex Deucher, Mario Limonciello) signals
-upstream readiness.
-
-## Apply checking
-
-Follow `patch-audit` steps 3–4 (both `git apply --check` and GNU `patch`;
-read full output — `Skipping patch` / `Reversed …` is an inert no-op).
-Triage-specific traps: a missing `<tree>` makes `patch` print `Can't change to
-directory` and exit `0` — assert `<tree>` exists first. If a patch touches a
-file absent from the base, strip that file's hunks + stats line and record it in
-`PATCH_SOURCES.md`.
-
-## Base mismatch
-
-Test both directions before adopting a newer revision:
-
-- Fails **both** directions → targets post-base API changes (e.g., `gso_segment`
-  signature changes, `in_nmi()` kfunc guards); keep current patch and defer to
-  the next version bump.
-- Reverse-applies cleanly → already carried (resend under a higher `vN` label).
+Look for maintainers' objections and explicit reverts in commits and mail.
+A newer posting or a clean reverse apply is inconclusive. Confirm hardware,
+dependencies and actual code on the target tag. Document missing files or
+prerequisites and defer unverified ports. Never silently omit a failed hunk.

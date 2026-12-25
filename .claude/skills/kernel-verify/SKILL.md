@@ -1,66 +1,49 @@
 ---
 name: kernel-verify
-description: >
-  Runs the sleepy-kernel verification suite — patch hygiene, checksums, provenance, documented claims, skill-spec compliance, the cumulative apply, plus checkpatch and sparse in the deep tier. Use before committing or releasing, when asked to verify the series or the packaging, or when a change to patches, PKGBUILD, or docs needs checking.
+description: Checks sleepy-kernel patch lists, checksums, ledgers, packaged claims, skill files and cumulative applies before a commit or release. Interprets known preview skips and deep kernel tool results.
 ---
 
-> Checks **both `sleepy-rc/` and `sleepy-next/`** by default (`--pkg all`); pass `--pkg sleepy-rc` or `--pkg sleepy-next` to narrow.
+# Verify both packages
 
-# Verify the series and the packaging
-
-```bash
-python3 .claude/skills/kernel-verify/scripts/verify.py            # fast tier (both packages)
-python3 .claude/skills/kernel-verify/scripts/verify.py --pkg sleepy-rc
-python3 .claude/skills/kernel-verify/scripts/verify.py --tier series
-python3 .claude/skills/kernel-verify/scripts/verify.py --tier deep --tree <prepared-tree>
-python3 .claude/skills/kernel-verify/scripts/verify.py --tier tools
-python3 .claude/skills/kernel-verify/scripts/verify.py --tier all --tree <tree>
-```
-
-Exits `0` clean, `1` failed, `2` unusable environment (`--json` emits machine output).
-Reviewed pre-existing exceptions in `known-issues.json` report `KNOWN` (not `PASS`).
-
-## Tiers
-
-| Tier | Cost | Needs | Checks |
-|---|---|---|---|
-| `fast` | seconds | nothing | `source=()` vs `patches/` parity; unique patch numbers; positional `b2sums`; `From:`/`Date:`/`Subject:` (`0001–0049` also enforces `Signed-off-by` and no `[PATCH n/N]`); unified-diff hunk/header syntax; valid commit/Message-ID shape; `PATCH_SOURCES.md` provenance; `docs/README.md` counts/versions/`_srctag` match PKGBUILD; Agent Skills spec; no dangling symlinks |
-| `series` | minutes | `repos/linux-next` | cumulative series apply to base tag (via `audit_series.py`) |
-| `deep` | minutes | prepared `--tree` | `checkpatch.pl --strict` on `0001–0049`; `coccinelle` availability; `sparse` (`make C=1`) and `make W=1` over touched dirs |
-
-Missing optional tools or missing `repos/linux-next` under `--tier all` record
-`SKIP` with reason, never a silent pass. Explicit `--tier series` without
-`repos/linux-next` exits `2`.
-
-## Kernel tooling (never `cppcheck`)
-
-Never run `cppcheck` on the kernel — it chokes on kernel macros/headers and
-floods false positives. Use kernel tooling:
-
-| Tool | Role | Availability here |
-|---|---|---|
-| `checkpatch.pl` | style & commit conformance | extracted from source tarball to `/tmp/kverify` |
-| `sparse` | semantic checker (`make C=1`) | installed (`pacman -S sparse` elsewhere) |
-| `scan-build` | clang static analyzer | installed |
-| `coccinelle` (`spatch`) | `scripts/coccinelle/` semantic checks | not installed (`pacman -S coccinelle`) |
-| `smatch` | deeper static analyzer | external (`smatch.kernel.org`) |
-
-## Why these checks exist
-
-- **`b2sums` / `PATCH_SOURCES.md` / `docs/README.md` drift** — catches forgotten `updpkgsums`, undocumented carries, and stale README counts/versions.
-- **Duplicate numbers** — set-based checks miss collisions (e.g., two `1140` patches).
-- **Identifier shape & dangling symlinks** — catches `From nobody`/placeholder IDs and stale `NNNN-*.patch` symlinks after drops.
-- **Cumulative apply & own-range `checkpatch`** — single-patch dry-runs give false negatives (`kernel-build`); limiting `checkpatch` to `0001–0049` avoids upstream backport noise.
-
-## Deep tier setup
-
-`--tree` needs a configured/built tree so `sparse` and `make W=1` have headers and `.config`:
+From the repository root start with the local fast tier. It covers both
+packages by default. Narrow it with `--pkg sleepy-rc` or `--pkg sleepy-next`.
 
 ```bash
-cd sleepy-rc && rm -rf src pkg && makepkg -o
-python3 .claude/skills/kernel-verify/scripts/verify.py --tier deep --tree sleepy-rc/src/linux-7.3
-# <_srcname> comes from the PKGBUILD (linux-7.3 for rc, next-YYYYMMDD for preview).
+python3 .claude/skills/kernel-verify/scripts/verify.py --tier fast
 ```
 
-Run `--tier all` before a release; the commit gate (`.claude/settings.json`
-PreToolUse hook → `commit-gate.sh`) runs `fast` automatically.
+- Check source parity, unique numbers, positional BLAKE2 sums, patch headers
+  and hunk syntax, provenance, README counts and versions, symlinks and
+  skill structure. The commit hook runs this tier only.
+- Read every `WARN`, `KNOWN` and `SKIP`. An identifier warning still needs a
+  provenance check. A baselined hunk error still needs a correct re-export.
+  Retire exceptions after verifying a repair. Never broaden the baseline to
+  make an unexpected failure green.
+- Exit 0 means no required check failed. Exit 1 means failures and exit 2
+  means an unusable environment. Use `--json` for structured results.
+
+## Additional checks after patch or base changes
+
+1. Run `python3 .claude/skills/kernel-verify/scripts/verify.py --tier series`.
+   Both tags must exist in `repos/linux-next` for this wrapper. If mainline is
+   missing, run the direct audit with `--repo repos/torvalds` per `kernel-build`
+   and disclose the wrapper limitation. The direct script flags every skip.
+2. Compare the exact set of failed IDs, their reasons and the resulting code
+   to `.claude/skills/kernel-verify/known-issues.json` and the selected ledger.
+   The wrapper accepts subsets
+   of known preview skips. Investigate a vanished skip as well as a new one.
+   Recheck absorbed and conflicting patches at every tag.
+3. Use `--tier tools` to see installed analyzers. For deep checks prepare
+   the matching tree with `(cd "$pkg" && makepkg -C -o)` after checking for
+   local changes under `src/`. Set `tree` to the actual `$pkg/src/$_srcname`
+   from the recipe and confirm the Makefile and configured headers exist.
+
+```bash
+python3 .claude/skills/kernel-verify/scripts/verify.py --tier deep --pkg "${pkg:?}" --tree "${tree:?}"
+```
+
+Use kernel `checkpatch.pl` on local patches, `sparse` and `W=1` on touched
+directories. Avoid `cppcheck` for kernel macros. Deep checks can compile code.
+Run `--tier all` for release verification with the proper tree for each
+package. A single `--tree` covers only one deep build. Report omitted tools,
+skipped checks and the separate packaged BTF check from `kernel-build`.
