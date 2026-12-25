@@ -1,0 +1,87 @@
+From 56077dbc85d0f998062d59b2ae44ca01bcfbe7d4 Mon Sep 17 00:00:00 2001
+From: Quinn Valencia Cecil <qnncecil@gmail.com>
+Date: Fri, 11 Dec 2026 12:33:41 -0600
+Subject: [PATCH] drm/vblank: Fix vblank count jumps from early restore
+ timestamps
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+drm_vblank_restore() estimates how many vblanks were missed while vblank
+interrupts were off from the difference between the current vblank
+timestamp and the last recorded one. That difference is kept in a u64,
+so a negative value wraps around and DIV_ROUND_CLOSEST_ULL() turns it
+into a huge frame count. The vblank counter then jumps forward by
+billions of frames (e.g. 2875957030 at 165 Hz).
+
+A negative difference happens on Intel hardware with PSR. When PSR stops
+the timing generator, the scanline counter stalls and then jumps back to
+just before the start of active. The last timestamp, sampled just after
+vblank, gets adjusted forward to the next start of active, while the one
+sampled when vblank is enabled again gets adjusted backwards to the
+previous start of active. The difference can be almost a full frame
+negative.
+
+Userspace waiting for a specific vblank, such as the X server's Present
+extension under a compositor with vsync, then never gets its event
+because the counter has jumped far past the target, and the display
+freezes.
+
+Do the division signed. A result of -1 is expected in the case above and
+means no vblanks were missed. Anything more negative is unexpected, so
+warn once and treat it as 0 as well.
+
+Fixes: d0bb96b4be69 ("drm/vblank: Restoring vblank counts after device PM events.")
+Reported-by: Aaron Erhardt <aer@tuxedocomputers.com>
+Closes: https://gitlab.freedesktop.org/drm/i915/kernel/-/issues/15621
+Suggested-by: Ville Syrjälä <ville.syrjala@linux.intel.com>
+Cc: stable@vger.kernel.org
+Signed-off-by: Quinn Valencia Cecil <qnncecil@gmail.com>
+Signed-off-by: Ville Syrjälä <ville.syrjala@linux.intel.com>
+Link: https://patch.msgid.link/20261211-vblank-restore-signed-v1-1-577106b6ecd7@gmail.com
+---
+ drivers/gpu/drm/drm_vblank.c | 21 ++++++++++++++++++---
+ 1 file changed, 18 insertions(+), 3 deletions(-)
+
+diff --git a/drivers/gpu/drm/drm_vblank.c b/drivers/gpu/drm/drm_vblank.c
+index a3544e6b913a..6b19ab089beb 100644
+--- a/drivers/gpu/drm/drm_vblank.c
++++ b/drivers/gpu/drm/drm_vblank.c
+@@ -1563,7 +1563,7 @@ static void drm_vblank_restore(struct drm_device *dev, unsigned int pipe)
+ 	ktime_t t_vblank;
+ 	struct drm_vblank_crtc *vblank;
+ 	int framedur_ns;
+-	u64 diff_ns;
++	s64 diff_ns;
+ 	u32 cur_vblank, diff = 1;
+ 	u32 max_vblank_count = drm_max_vblank_count(dev, pipe);
+ 
+@@ -1583,8 +1583,23 @@ static void drm_vblank_restore(struct drm_device *dev, unsigned int pipe)
+ 					 &t_vblank, false);
+ 
+ 	diff_ns = ktime_to_ns(ktime_sub(t_vblank, vblank->time));
+-	if (framedur_ns)
+-		diff = DIV_ROUND_CLOSEST_ULL(diff_ns, framedur_ns);
++	if (framedur_ns) {
++		s64 frames = DIV_S64_ROUND_CLOSEST(diff_ns, framedur_ns);
++
++		/*
++		 * The timestamp computed from the scanline position can be up
++		 * to about a frame too early, e.g. when PSR has stopped the
++		 * timing generator and the scanline counter has jumped
++		 * backwards. A diff of -1 thus means no vblanks were missed.
++		 * Anything more negative is unexpected.
++		 */
++		if (frames == -1)
++			frames = 0;
++		else if (drm_WARN_ON_ONCE(dev, frames < 0))
++			frames = 0;
++
++		diff = frames;
++	}
+ 
+ 
+ 	drm_dbg_vbl(dev,
+-- 
+2.98.0
+

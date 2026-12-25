@@ -182,7 +182,7 @@ _rcver=
 
 pkgver=7.4.0
 _tagrel=1
-pkgrel=1
+pkgrel=2
 #_stable=${_major}.${_minor}
 #_stable=${_major}
 _stable=${_major}.${_minor}
@@ -357,6 +357,14 @@ source=(
   "patches/1400-1499/1411-drm-amd-display-remove-phantom-streams-that-have-no-plane.patch"
   "patches/1400-1499/1412-drm-amd-display-only-apply-a-new-CRTC-regamma-in-a-stream-update.patch"
   "patches/1400-1499/1413-drm-amd-display-dont-tear-down-a-link-again-for-a-DPMS-off-stream.patch"
+  "patches/1400-1499/1425-drm-vblank-fix-vblank-count-jumps-from-early-restore-timestamps.patch"
+  "patches/1500-1599/1504-drm-sched-preserve-entity-rq-when-no-schedulers-are-ready.patch"
+  "patches/1500-1599/1505-drm-amdkfd-add-checkpoint-callbacks-for-GFX12.0-MQDs.patch"
+  "patches/1500-1599/1506-drm-amdkfd-free-queue-in-procfs_queue_type-kobject-release-callback.patch"
+  "patches/1900-1999/1904-net-sched-sch_cake-only-update-tin_deficit-in-unlimited-mode.patch"
+  "patches/1900-1999/1905-io_uring-defer-request-file-release-for-task-completions.patch"
+  "patches/1900-1999/1906-io_uring-dont-get-stuck-on-a-32b-CQE-in-a-2-entry-CQE_MIXED-ring.patch"
+  "patches/1900-1999/1907-io_uring-timeout-post-the-CQE-before-starting-the-next-link.patch"
 
   "patches/2000-2099/2000-block-mq-deadline-pass-in-queue-directly-to-dd_inser.patch"
   "patches/2000-2099/2001-block-mq-deadline-skip-expensive-merge-lookups-if-co.patch"
@@ -428,6 +436,7 @@ source=(
   "patches/2500-2599/2509-x86-mce-amd-dont-poll-unpopulated-smca-banks.patch"
   "patches/2500-2599/2511-iommu-dma-restore-flush-queue-use-in-dma_iova_destroy.patch"
   "patches/2500-2599/2512-iommu-dma-skip-iova_to_phys-on-unmap-when-unneeded.patch"
+  "patches/2500-2599/2513-x86-mm-remove-the-zapped-entry-checks.patch"
   "patches/9000-9099/9034-drm-amdgpu-fix-VM-update-overrun-on-non-4K-page-kernels.patch"
   "patches/9000-9099/9039-drm-amdgpu-userq-bound-the-eviction-fence-rearm-retry-loop.patch"
   "patches/9000-9099/9040-drm-amdgpu-free-userptr-HMM-ranges-on-the-CS-error-path.patch"
@@ -1188,6 +1197,14 @@ b2sums=('45b3405ac09e597095adb62517abe96117a3a8b31e21c6ae49b577de7780c5f4bc8a897
         'cda057d01469f64da6599c4e48f615bc84cdc61adb12ce1ac177e6b92e20122441c0f548aa5013f0a94fb83cc50925dd15c82027652511acc39675099c7d968e'
         'f699145ad4444dff3bf89f612e749cd9280147b38edf3b5708b7ce51c91a4b99b0ad144299651952618650c726856006b88dff7efdc5db0ea9c510a3174ce197'
         '5da4e3c26e421cd474b8bec0968ba5679888798ba63d0d1094ca84be561f34eae336fdede3cc3934b01722031bc46ad939f0b059c167cabc6851f2266f7fa701'
+        'e9345967a398b24317aefe242c47ae52d16cbcdf5d69537594a9131f1fcadfa4323dcdc5b89e5471c1a40784967363270f0c1f810cffb7daff81755894bf092b'
+        '6c1c884e1cd0cc7f362fb50adbf5bf97861f6ab7b5e8030ec1d280dc6d2b87eb5affff05f9aa0565b760d3f5ca6a3a188c68f80c18783051395942550a0add5e'
+        '649756aaa1f9a52c6156a4ee9dd1b82f6a9d64d399ab0562ce74f1fa56a3a0210de94f06f6cf47a217bb72430d975f00c7d904a86f5b7405848e2ab0cc57cd5f'
+        'f0304709975459bf7f0eebda68650c7048a5bac2a48033e1c61b09af448e61eb26aa63a78417d9e02472feaab0bad3afa666d20bd20ebf59cb07a775de6addb3'
+        'a77a6584abe9a1c69c30898c3e6e6d04e0f6b78f18bf15ba311af0c58b642398eacaacf269bbb5b2334a1b03043f640227fe306c33a89306078ce4f08a63603b'
+        'c4b213d93e9e2f7210a1256908e4db4482cfae66e98f09afaaaac7f62176ef84b591fd1576d5ad336da1ecf887a75feabacce5ecdd040aeee26f5a32df42f3a5'
+        '3485fa0ab7edc65a251d8693b36353b3278e3925297aff657b550344cf9ba203627fc2aa74fc5d40474fe73bdbb30b30dc5fae40a3ba84be29fa880e01227fed'
+        'cffb959bc84301d6197f3b4453e16813ba35b33a55eb4c161e0641d48d598d4f9635da74aca305b7476b98d49a8e36de77a3cd4b158ee962e30611d9856c04d2'
         'c20b3b791715d02756742bfa34f4921bcaebeee62edf079fe15c89afdc11451a2656122f4f21335cd116676ff69c3b7eee80c6adfdcbfe838c0f1e9012ce0428'
         'df68cfd344b37cae25fa446c82c5897510de23c55761570969dc5a6f2a5bf4c11b31e50c1670a18bef1065af6597e72e0ed839e8fdbc0328cf2dcf34484e5758'
         '8bff27696075ec53ca042b0c9e0deae345712e652b3b66bab1da82c4deefdf35533d04c00d59de70cbf968380236131bc819e0eeaa8aa40edfd84df3bd0972ef'
@@ -1258,6 +1275,7 @@ b2sums=('45b3405ac09e597095adb62517abe96117a3a8b31e21c6ae49b577de7780c5f4bc8a897
         '8ff929f644ca2de2e1a4145c5bdfd7e728f8c4f76f0deae9798d7a01ca6dcf1810348eca92d0d67923fc58ecf45dea43a3be4fd031f91eaf256e7ce95cc2135b'
         '088bdc8ccf190f0a31048e292cc478e45337eb074f6f0bab9a2de134974ad2366c664f5a45355c5cbdc47202b45e71dc9fa1332715a63cdc512755737bbf8e92'
         '0dee80a18452990f2d1915495859c2f720c449708bd431accff1a951b2be3460de6f7c4dcedc5b1c9422507f0e666fafae2239902b79940406ebe07bf4db9ed7'
+        'cfeda96dcee2db58d55eab50df16d3cf43285ade412af01ca7781ecd6161c522d921a77e1e0a25c4629c4401b8652f71317718160a6d205ae155d860538ee1e3'
         '0c25491212274500756b31955cafa5f757480985f21d616ab179df8773f1d8a869ab5eb319add233c5f998ec286e12e0fbaf40c1f01cc4f6d577c799cd0a40a7'
         '21ca802919183021abd12cfc782de48a895daddfa9b401700e4bef50e750537183bc3c7157e723bcae769d2bd72f9efd34e677d80d63d74eaa7344b8205eb1fe'
         'f409b3525bfd04fa1b77adfcafb5d701e28c707619b6d71472d521b34926c40496b47a49b1c2c2404e83333a58a369d1be47517e99df1b1631d5a84a05e102b6'

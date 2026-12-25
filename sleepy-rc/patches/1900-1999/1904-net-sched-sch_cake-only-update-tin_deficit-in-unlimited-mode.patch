@@ -1,0 +1,117 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Baiting Jiang <jbt24@mails.tsinghua.edu.cn>
+Date: Thu, 24 Dec 2026 02:12:49 +0800
+Subject: [PATCH net] net/sched: sch_cake: only update tin_deficit in unlimited mode
+Message-ID: <20261223181249.372508-1-jbt24@mails.tsinghua.edu.cn>
+
+cake_dequeue() only checks and refills s32 b->tin_deficit in
+unlimited mode (!q->rate_ns). In shaped mode, b->tin_deficit is
+neither used nor refilled.
+
+However, without checking the mode, cake_dequeue() subtracts the packet
+length from b->tin_deficit on both the normal dequeue and the
+CAKE_FLAG_INGRESS AQM drop path. In shaped mode, b->tin_deficit
+decreases monotonically on every packet and underflows INT_MIN
+after ~2 GiB of traffic on a tin.
+
+If the qdisc is later switched to unlimited mode, the stale tin_deficit
+causes scheduling regressions:
+
+1. When tin_deficit is deeply negative, the DRR loop refills it by
+   b->tin_quantum per pass. For the Bulk tin in
+   diffserv3/diffserv4, each time only adds 64. This leads to tens of
+   millions of iterations under qdisc_lock with BH disabled on a
+   single dequeue.
+2. When tin_deficit underflows INT_MIN and wraps to a large positive
+   value, the tin gains ~2 GiB of DRR credit and starves other tins.
+
+Guard both b->tin_deficit -= len updates with if (!q->rate_ns) so
+tin_deficit is only debited in unlimited mode.
+
+Found by a formal verification tool under development and reproduced in
+a QEMU/KVM guest without kernel changes or error injection:
+
+1. Before wraparound (~1.97 GiB shaped Bulk -> unlimited):
+
+  ip netns add t
+  ip -n t link add d0 type dummy
+  ip -n t link set d0 mtu 65535 up
+  ip -n t addr add 10.78.0.1/24 dev d0
+  tc -n t qdisc add dev d0 root cake bandwidth 1000gbit diffserv3 \
+    no-split-gso
+  ip netns exec t ping -q -Q 0x20 -l 33000 -c 33000 -w 3 -s 64000 \
+    10.78.0.2
+  tc -n t qdisc change dev d0 root cake unlimited diffserv3
+  time ip netns exec t ping -q -Q 0x20 -c 1 -W 0.01 -s 64 10.78.0.2
+  ip netns del t
+
+Before the fix, the final single-packet ping stalls while
+cake_dequeue() spins to refill b->tin_deficit. In a QEMU/KVM test,
+it dropped from ~290 ms before the fix to ~50 ms,
+matching a fresh unlimited qdisc.
+
+2. After wraparound (~2.03 GiB shaped Bulk -> unlimited):
+
+  ip netns add t
+  ip -n t link add d0 type dummy
+  ip -n t link set d0 mtu 65535 up
+  ip -n t addr add 10.78.0.1/24 dev d0
+  tc -n t qdisc add dev d0 root handle 1: htb default 1
+  tc -n t class add dev d0 parent 1: classid 1:1 htb rate 1000gbit \
+    ceil 1000gbit
+  tc -n t qdisc add dev d0 parent 1:1 handle 10: cake \
+    bandwidth 1000gbit diffserv3 no-split-gso
+  ip netns exec t ping -q -Q 0x20 -l 34000 -c 34000 -w 3 -s 64000 \
+    10.78.0.2
+  tc -n t qdisc change dev d0 parent 1:1 handle 10: cake unlimited \
+    diffserv3
+  tc -n t class change dev d0 parent 1: classid 1:1 htb rate 500kbit \
+    ceil 500kbit burst 1600 cburst 1600
+  ip netns exec t ping -q -Q 0x20 -f -w 1 -s 1000 10.78.0.2 &
+  ip netns exec t ping -q -Q 0x00 -f -w 1 -s 1000 10.78.0.2 &
+  wait
+  tc -n t -s qdisc show dev d0
+  ip netns del t
+
+Before the fix, Bulk dominates the 1-second window and starves Best
+Effort. In a QEMU/KVM test, Bulk sent ~90 new packets and drained its
+backlog, while Best Effort only sent ~6 packets with backlog still
+queued. After the fix, Best Effort takes its normal share, sending ~88
+packets and draining its backlog while Bulk sends ~16 new packets.
+
+Fixes: 046f6fd5daef ("sched: Add Common Applications Kept Enhanced (cake) qdisc")
+Fixes: 7298de9cd725 ("sch_cake: Add ingress mode")
+Signed-off-by: Baiting Jiang <jbt24@mails.tsinghua.edu.cn>
+---
+AI tools assisted with the reproducer and polishing English
+changelog. I reviewed the fix and verified the reproducer above.
+
+ net/sched/sch_cake.c | 6 ++++--
+ 1 file changed, 4 insertions(+), 2 deletions(-)
+
+diff --git a/net/sched/sch_cake.c b/net/sched/sch_cake.c
+index c1652c0506..32a1683ccc 100644
+--- a/net/sched/sch_cake.c
++++ b/net/sched/sch_cake.c
+@@ -2247,7 +2247,8 @@ static struct sk_buff *cake_dequeue(struct Qdisc *sch)
+ 			len = cake_advance_shaper(q, b, skb,
+ 						  now, true);
+ 			WRITE_ONCE(flow->deficit, flow->deficit - len);
+-			b->tin_deficit -= len;
++			if (!q->rate_ns)
++				b->tin_deficit -= len;
+ 		}
+ 		WRITE_ONCE(flow->dropped, flow->dropped + 1);
+ 		WRITE_ONCE(b->tin_dropped, b->tin_dropped + 1);
+@@ -2274,7 +2275,8 @@ static struct sk_buff *cake_dequeue(struct Qdisc *sch)
+ 
+ 	len = cake_advance_shaper(q, b, skb, now, false);
+ 	WRITE_ONCE(flow->deficit, flow->deficit - len);
+-	b->tin_deficit -= len;
++	if (!q->rate_ns)
++		b->tin_deficit -= len;
+ 
+ 	if (ktime_after(q->time_next_packet, now) && sch->q.qlen) {
+ 		u64 next = min(ktime_to_ns(q->time_next_packet),
+-- 
+2.43.0

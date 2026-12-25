@@ -1,0 +1,51 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Sidong Yang <sidong.yang@furiosa.ai>
+Date: Fri, 25 Dec 2026 12:21:31 +0900
+Subject: [PATCH 2/2] io_uring/timeout: post the CQE before starting the next link
+Message-ID: <20261225032131.1539912-2-sidong.yang@furiosa.ai>
+
+If a linked timeout fires, it takes a reference to the request that it
+times out, and holds it until io_req_task_link_timeout() has run. If that
+request completes in the meantime, io_req_task_complete() sees the
+additional reference and leaves the completion to the last put. For a
+linked timeout that is io_put_req(), which starts the next link first and
+only then has io_free_req() complete the request.
+
+With a chain of A -> LINK_TIMEOUT -> B, B can hence be issued, and its CQE
+posted, before the CQE of A. For NOPs with a timeout that expires while
+the completion of A is pending, the CQEs come in as LINK_TIMEOUT, B, A.
+
+io_wq_put_work() deals with the same case by checking REQ_F_CQE_SKIP, which
+is set if the CQE has been posted already. Do the same in io_put_req(). If
+the CQE is still pending, the next link is started when the request is
+freed after posting it.
+
+Fixes: 5530a5102e3c ("io_uring: post io-wq completions from the last request reference")
+Cc: stable@vger.kernel.org # 7.4
+Assisted-by: Claude:claude-opus-5-6
+Signed-off-by: Sidong Yang <sidong.yang@furiosa.ai>
+---
+ io_uring/timeout.c | 8 +++++++-
+ 1 file changed, 7 insertions(+), 1 deletion(-)
+
+diff --git a/io_uring/timeout.c b/io_uring/timeout.c
+index 8be4627831ed..b5408ba44257 100644
+--- a/io_uring/timeout.c
++++ b/io_uring/timeout.c
+@@ -88,7 +88,13 @@ static inline bool io_is_timeout_noseq(struct io_kiocb *req)
+ static inline void io_put_req(struct io_kiocb *req)
+ {
+ 	if (req_ref_put_and_test(req)) {
+-		io_queue_next(req);
++		/*
++		 * Only continue the link from here if the completion has been
++		 * posted. If not, io_free_req() completes the request, and the
++		 * next link follows after the CQE.
++		 */
++		if (req->flags & REQ_F_CQE_SKIP)
++			io_queue_next(req);
+ 		io_free_req(req);
+ 	}
+ }
+-- 
+2.43.0

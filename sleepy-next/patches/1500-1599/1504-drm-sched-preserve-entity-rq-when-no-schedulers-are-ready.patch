@@ -1,0 +1,70 @@
+From eb161a4bea1e1e638a6a3f16ebe59b6eb590307c Mon Sep 17 00:00:00 2001
+From: Li Sheng <wirsbf@gmail.com>
+Date: Mon, 7 Dec 2026 19:29:59 +0800
+Subject: [PATCH] drm/sched: Preserve entity->rq when no schedulers are ready
+
+Commit 6d602e031103 ("drm/sched: move calling
+drm_sched_entity_select_rq") moved drm_sched_entity_select_rq() into
+drm_sched_job_arm() immediately before dereferencing entity->rq->sched.
+Later, commit 2df5efb45425 ("drm/sched: Remove redundant entity->rq
+initialization and checks") also removed the !entity->rq checks from
+drm_sched_entity_kill(), drm_sched_entity_flush(), and
+drm_sched_job_init() under the assumption that entity->rq can never be
+NULL once an entity is initialized.
+
+However, when drm_sched_entity_select_rq() is called and all
+schedulers in entity->sched_list have !sched->ready (for example when
+amdgpu marks rings not ready during reset or teardown),
+drm_sched_pick_best() returns NULL and drm_sched_entity_select_rq()
+overwrites entity->rq with NULL. Immediately afterwards,
+drm_sched_job_arm() dereferences entity->rq->sched unconditionally, and
+drm_sched_entity_push_job(), drm_sched_entity_kill(),
+drm_sched_entity_flush(), and drm_sched_entity_wakeup() likewise assume
+entity->rq is non-NULL.
+
+Keep the existing entity->rq (and entity->sched_list) when
+drm_sched_pick_best() returns NULL, preserving the entity->rq != NULL
+invariant and ensuring that a pending single-scheduler switch via
+drm_sched_entity_modify_sched() can still take effect once the target
+scheduler becomes ready.
+
+Fixes: 6d602e031103 ("drm/sched: move calling drm_sched_entity_select_rq")
+Fixes: 2df5efb45425 ("drm/sched: Remove redundant entity->rq initialization and checks")
+Cc: stable@vger.kernel.org
+Signed-off-by: Li Sheng <wirsbf@gmail.com>
+Reviewed-by: Tvrtko Ursulin <tvrtko.ursulin@igalia.com>
+Signed-off-by: Philipp Stanner <phasta@kernel.org>
+Link: https://patch.msgid.link/20261207112959.1981265-1-wirsbf@gmail.com
+---
+ drivers/gpu/drm/scheduler/sched_entity.c | 14 ++++++++------
+ 1 file changed, 8 insertions(+), 6 deletions(-)
+
+diff --git a/drivers/gpu/drm/scheduler/sched_entity.c b/drivers/gpu/drm/scheduler/sched_entity.c
+index 03e68b4102d5..326f6a4cdc54 100644
+--- a/drivers/gpu/drm/scheduler/sched_entity.c
++++ b/drivers/gpu/drm/scheduler/sched_entity.c
+@@ -596,13 +596,15 @@ void drm_sched_entity_select_rq(struct drm_sched_entity *entity)
+ 
+ 	sched = drm_sched_pick_best(entity->sched_list, entity->num_sched_list);
+ 	rq = sched ? sched->sched_rq[entity->rq_priority] : NULL;
+-	if (rq != entity->rq) {
+-		drm_sched_rq_remove_entity(entity->rq, entity);
+-		entity->rq = rq;
+-	}
++	if (rq) {
++		if (rq != entity->rq) {
++			drm_sched_rq_remove_entity(entity->rq, entity);
++			entity->rq = rq;
++		}
+ 
+-	if (entity->num_sched_list == 1)
+-		entity->sched_list = NULL;
++		if (entity->num_sched_list == 1)
++			entity->sched_list = NULL;
++	}
+ 
+ 	spin_unlock(&entity->lock);
+ }
+-- 
+2.98.0
+

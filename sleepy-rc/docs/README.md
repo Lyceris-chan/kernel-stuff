@@ -3,11 +3,11 @@
 `linux-sleepy-rc` is a custom Arch Linux kernel for one machine: an AMD
 Ryzen 7 7700 (Zen 4) desktop with a Radeon RX 9070 XT (Navi 48 / RDNA 4). It is
 built from **mainline Linux 7.4** plus a sanitized
-[CachyOS](https://github.com/CachyOS/linux-cachyos) patchset, in a 190-patch
+[CachyOS](https://github.com/CachyOS/linux-cachyos) patchset, in a 199-patch
 series. It is not a general-purpose kernel.
 
-**Base version:** `7.4.0-1` · **Artifact:**
-`linux-sleepy-rc-7.4.0-1-x86_64.pkg.tar.zst`
+**Base version:** `7.4.0-2` · **Artifact:**
+`linux-sleepy-rc-7.4.0-2-x86_64.pkg.tar.zst`
 
 ## Target hardware
 
@@ -127,7 +127,7 @@ fix lands.
 
 ## Patch series
 
-190 patches after the Linux 7.4 rebase (the 7.4 base absorbed most of the
+199 patches after the Linux 7.4 rebase (the 7.4 base absorbed most of the
 previous 510-patch series; see `PATCH_SOURCES.md`). `PATCH_SOURCES.md` is the
 authoritative per-patch ledger.
 
@@ -141,14 +141,14 @@ authoritative per-patch ledger.
 | `1200–1299` | AMD PM (amd-pstate, ACPI CPPC) |
 | `1300–1399` | GPU core follow-ups (KFD SMI/VM/ioctl validation, CS validation) |
 | `1400–1499` | AMD display follow-ups (VRR, color LUT, HDMI RGB range, DPMS, MST/DSC/DMCUB, EDID, vblank) |
-| `1500–1599` | GPU core follow-ups II (amdkfd, SDMA firmware, debugger) |
-| `1900–1999` | Block / I/O follow-ups (io_uring) |
+| `1500–1599` | GPU core follow-ups II (drm/sched, amdkfd checkpoint/procfs, debugger) |
+| `1900–1999` | Block / I/O follow-ups (io_uring, CAKE) |
 | `2000–2099` | Block / I/O / network (bfq, mq-deadline, NVMe, io_uring, CAKE) |
 | `2100–2199` | Memory and swap (zstd, lru_cast, zswap) |
 | `2200–2299` | CPU idle (NAP) |
 | `2300–2399` | Build system / kbuild |
 | `2400–2499` | Core scheduler (non-CachyOS) |
-| `2500–2599` | x86 / arch / PCI / IOMMU core |
+| `2500–2599` | x86 / arch / PCI / IOMMU core (x86/mm SafeRET) |
 | `2600–2699` | Time / timers |
 | `2800–2899` | Memory / swap and zswap follow-ups |
 | `2900–2999` | VFS / core filesystem (initramfs pinning, fs_struct, splice) |

@@ -1,0 +1,81 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Perry Yuan <perry.yuan@amd.com>
+Date: Fri, 25 Dec 2026 16:40:18 +0800
+Subject: [PATCH] drm/amdkfd: Add checkpoint callbacks for GFX12.0 MQDs
+Message-ID: <20261225084018.125027-1-perry.yuan@amd.com>
+
+CRIU cannot dump a process that has a KFD queue on GFX12.0. The restore
+callbacks were added by "drm/amdkfd: implement restore_mqd callbacks for
+GFX12/12.1", which left checkpoint_mqd to a follow-up. GFX12.1 got its
+callbacks since, GFX12.0 did not, so AMDKFD_IOC_CRIU_OP CHECKPOINT fails:
+
+  amdgpu: Failed checkpoint queue_mqd (-95)
+  amdgpu: Failed to dump CRIU ret:-95
+
+Add checkpoint_mqd for the compute and SDMA queues, as on GFX11. The
+control stack is part of the CWSR area in user memory, which CRIU saves
+with the process, so get_checkpoint_info is not needed.
+
+Fixes: b1f9601237d0 ("drm/amdkfd: implement restore_mqd callbacks for GFX12/12.1")
+Signed-off-by: Perry Yuan <perry.yuan@amd.com>
+---
+ .../gpu/drm/amd/amdkfd/kfd_mqd_manager_v12.c  | 23 +++++++++++++++++++
+ 1 file changed, 23 insertions(+)
+
+diff --git a/drivers/gpu/drm/amd/amdkfd/kfd_mqd_manager_v12.c b/drivers/gpu/drm/amd/amdkfd/kfd_mqd_manager_v12.c
+index 1d9b4890909f..55cc2b5f02cc 100644
+--- a/drivers/gpu/drm/amd/amdkfd/kfd_mqd_manager_v12.c
++++ b/drivers/gpu/drm/amd/amdkfd/kfd_mqd_manager_v12.c
+@@ -381,6 +381,15 @@ static int debugfs_show_mqd_sdma(struct seq_file *m, void *data)
+ 
+ #endif
+ 
++static void checkpoint_mqd(struct mqd_manager *mm, void *mqd, void *mqd_dst, void *ctl_stack_dst)
++{
++	struct v12_compute_mqd *m;
++
++	m = get_mqd(mqd);
++
++	memcpy(mqd_dst, m, sizeof(struct v12_compute_mqd));
++}
++
+ static void restore_mqd(struct mqd_manager *mm, void **mqd,
+ 			 struct kfd_mem_obj *mqd_mem_obj, uint64_t *gart_addr,
+ 			 struct queue_properties *qp, const void *mqd_src,
+@@ -414,6 +423,18 @@ static void restore_mqd(struct mqd_manager *mm, void **mqd,
+ 	qp->is_active = 0;
+ }
+ 
++static void checkpoint_mqd_sdma(struct mqd_manager *mm,
++				void *mqd,
++				void *mqd_dst,
++				void *ctl_stack_dst)
++{
++	struct v12_sdma_mqd *m;
++
++	m = get_sdma_mqd(mqd);
++
++	memcpy(mqd_dst, m, sizeof(struct v12_sdma_mqd));
++}
++
+ static void restore_mqd_sdma(struct mqd_manager *mm, void **mqd,
+ 			      struct kfd_mem_obj *mqd_mem_obj, uint64_t *gart_addr,
+ 			      struct queue_properties *qp,
+@@ -467,6 +488,7 @@ struct mqd_manager *mqd_manager_init_v12(enum KFD_MQD_TYPE type,
+ 		mqd->mqd_size = sizeof(struct v12_compute_mqd);
+ 		mqd->get_wave_state = get_wave_state;
+ 		mqd->mqd_stride = kfd_mqd_stride;
++		mqd->checkpoint_mqd = checkpoint_mqd;
+ 		mqd->restore_mqd = restore_mqd;
+ #if defined(CONFIG_DEBUG_FS)
+ 		mqd->debugfs_show_mqd = debugfs_show_mqd;
+@@ -514,6 +536,7 @@ struct mqd_manager *mqd_manager_init_v12(enum KFD_MQD_TYPE type,
+ 		mqd->is_occupied = kfd_is_occupied_sdma;
+ 		mqd->mqd_size = sizeof(struct v12_sdma_mqd);
+ 		mqd->mqd_stride = kfd_mqd_stride;
++		mqd->checkpoint_mqd = checkpoint_mqd_sdma;
+ 		mqd->restore_mqd = restore_mqd_sdma;
+ #if defined(CONFIG_DEBUG_FS)
+ 		mqd->debugfs_show_mqd = debugfs_show_mqd_sdma;
+-- 
+2.34.1

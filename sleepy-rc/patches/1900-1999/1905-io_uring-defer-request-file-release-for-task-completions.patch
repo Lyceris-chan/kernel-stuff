@@ -1,0 +1,56 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Ruofan Zhu <zhuruofan.zrf@alibaba-inc.com>
+Date: Thu, 24 Dec 2026 09:27:15 +0800
+Subject: [PATCH v2] io_uring: defer request file release for task completions
+Message-ID: <179807563564.84257.4255806979003968176@mail.gmail.com>
+
+__io_submit_flush_completions() holds ctx->uring_lock and calls
+io_req_put_file(req, true), which can invoke __fput_sync() and block in
+a file's ->release while still holding uring_lock.  For FUSE with
+writeback cache, fuse_release() waits for writeback and the FUSE daemon
+needs uring_lock to process the ring, creating an ABBA deadlock.
+
+Keep the synchronous release for SQPOLL, where deferred task work would
+delay the release until after the completion is visible to userspace.
+For task submitters use deferred fput in the completion flush paths so
+->release runs after uring_lock is dropped.
+
+Fixes: aa001b5a2660 ("io_uring: put request files before posting the completions")
+
+Signed-off-by: Ruofan Zhu <zhuruofan.zrf@alibaba-inc.com>
+
+[sleepy] Ported to v7.4 from the v2 posting/applied io_uring-7.5 commit d8d90e5c1d36: v7.4 has a different completion flush layout (a single file-release loop), so the same sync_fput/SQPOLL logic and comment update are applied there; code semantics unchanged.
+---
+
+ io_uring/io_uring.c | 9 ++++++---
+ 1 file changed, 6 insertions(+), 3 deletions(-)
+
+diff --git a/io_uring/io_uring.c b/io_uring/io_uring.c
+index e04c8690157a..53727821a68d 100644
+--- a/io_uring/io_uring.c
++++ b/io_uring/io_uring.c
+@@ -1247,10 +1247,13 @@ void __io_submit_flush_completions(struct io_ring_ctx *ctx)
+ 	struct io_submit_state *state = &ctx->submit_state;
+ 	struct io_wq_work_node *node;
+ 	bool drain_done = false;
++	bool sync_fput = !!(ctx->flags & IORING_SETUP_SQPOLL);
+ 
+ 	/*
+-	 * Drop the files before the CQEs are posted, so they're released by
+-	 * the time the completions are visible. Not for requests that are
++	 * Drop the files before the CQEs are posted.  SQPOLL needs the
++	 * release done before the completion becomes visible, but for task
++	 * submitters defer it so a blocking ->release (e.g. FUSE writeback)
++	 * runs after uring_lock is dropped.  Not for requests that are
+ 	 * requeued or still referenced, those aren't freed below.
+ 	 */
+ 	__wq_list_for_each(node, &state->compl_reqs) {
+@@ -1258,7 +1261,7 @@ void __io_submit_flush_completions(struct io_ring_ctx *ctx)
+ 					    comp_list);
+ 
+ 		if (!io_req_shared(req))
+-			io_req_put_file(req, true);
++			io_req_put_file(req, sync_fput);
+ 	}
+ 
+ 	__io_cq_lock(ctx);

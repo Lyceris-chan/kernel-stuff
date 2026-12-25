@@ -1,0 +1,55 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Sidong Yang <sidong.yang@furiosa.ai>
+Date: Fri, 25 Dec 2026 12:21:30 +0900
+Subject: [PATCH 1/2] io_uring: don't get stuck on a 32b CQE in a 2 entry CQE_MIXED ring
+Message-ID: <20261225032131.1539912-1-sidong.yang@furiosa.ai>
+
+A 32b CQE doesn't fit in the last entry of a CQE_MIXED ring, a dummy CQE
+is posted there first. Since commit 4f3c75125533 ("io_uring: check for
+room before posting the dummy skip CQE") that is only done if 3 entries
+are free, one for the dummy CQE and two for the 32b CQE.
+
+A ring can have just 2 CQ entries, which is what setting up a CQE_MIXED
+ring with a single SQ entry gives. If a 32b CQE is posted when the tail is
+at the second entry, the check fails no matter how much the application
+reaps. The CQE goes to the overflow list and is never flushed. As pending
+overflows force later CQEs to overflow too, no completion is ever posted
+to that ring again.
+
+Cap the number of entries needed at the size of the ring. With 2 entries,
+the dummy CQE is posted once the ring is empty, and the 32b CQE follows
+from the overflow list after the application has reaped that. Larger rings
+are not affected.
+
+Fixes: 4f3c75125533 ("io_uring: check for room before posting the dummy skip CQE")
+Cc: stable@vger.kernel.org
+Assisted-by: Claude:claude-opus-5-6
+Signed-off-by: Sidong Yang <sidong.yang@furiosa.ai>
+---
+ io_uring/io_uring.c | 9 +++++++--
+ 1 file changed, 7 insertions(+), 2 deletions(-)
+
+diff --git a/io_uring/io_uring.c b/io_uring/io_uring.c
+index ce264b385b2a..d1e2c149ad53 100644
+--- a/io_uring/io_uring.c
++++ b/io_uring/io_uring.c
+@@ -804,8 +804,13 @@ bool io_cqe_cache_refill(struct io_ring_ctx *ctx, bool overflow, bool cqe32)
+ 	 */
+ 	if (cqe32 && (ctx->flags & IORING_SETUP_CQE_MIXED) &&
+ 	    off + 1 == ctx->cq_entries) {
+-		/* one for the dummy CQE, two for the 32b CQE itself */
+-		if (ctx->cq_entries - io_cqring_queued(ctx) < 3)
++		/*
++		 * One for the dummy CQE, two for the 32b CQE itself. A ring
++		 * with only two entries never has that many, it has to post
++		 * the dummy CQE first and get to the 32b CQE later.
++		 */
++		if (ctx->cq_entries - io_cqring_queued(ctx) <
++		    min(3U, ctx->cq_entries))
+ 			return false;
+ 		if (!io_fill_nop_cqe(ctx, off))
+ 			return false;
+
+base-commit: e7b9098db8b18fb4371855c8917f11a6a042a2d6
+-- 
+2.43.0

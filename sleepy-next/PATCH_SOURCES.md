@@ -18,8 +18,8 @@ moved, so the full ledger is not duplicated here.
 | Snapshot | `next-20261221`, commit `742bc5bf1c12` (tag object `da58f0caf497`) |
 | Source | `https://git.kernel.org/pub/scm/linux/kernel/git/next/linux-next.git/snapshot/next-20261221.tar.gz` |
 | Snapshot tree `Makefile` | `7.4.0` — the base release, **deliberately not used in the release name** |
-| Kernel release | `2026.12.21-1-sleepy-next` |
-| Package | `linux-sleepy-next-2026.12.21-1` |
+| Kernel release | `2026.12.21-2-sleepy-next` |
+| Package | `linux-sleepy-next-2026.12.21-2` |
 
 ### Versioning: the snapshot date, not the base rc
 
@@ -3439,3 +3439,41 @@ listed in the preview series.
 ### Verification
 
 See root `CHANGELOG.md` for build and `.BTF` verification results.
+
+## Sweep 2026-12-25 — base unchanged (`next-20261221`), 7 shared carries (`2026.12.21-2`)
+
+No new linux-next tag was published through 2026-12-25 17:20 UTC; the latest
+remains **`next-20261221`** (`da58f0caf497`, peeled `742bc5bf1c12`, snapshot
+`Makefile` 7.4.0). `pkgrel` moves 1 -> 2 for the new patch set. Series state:
+**227 listed / 191 applied / 36 documented baseline skips** — the skip set is
+the same 36 entries as `2026.12.21-1`, with no new skip or unexpected failure.
+
+### Added (7, shared with rc; provenance in `sleepy-rc/PATCH_SOURCES.md`)
+
+- `1425` drm/vblank: Fix vblank count jumps from early restore timestamps — upstream `56077dbc85d0` (drm-misc-fixes; Cc stable).
+- `1504` drm/sched: Preserve entity->rq when no schedulers are ready — upstream `eb161a4bea1e` (drm-misc-fixes; Cc stable).
+- `1505` drm/amdkfd: Add checkpoint callbacks for GFX12.0 MQDs — Perry Yuan, `<20261225084018.125027-1-perry.yuan@amd.com>` (posted 2026-12-25; Sashiko Low only).
+- `1904` net/sched: sch_cake: only update tin_deficit in unlimited mode — Baiting Jiang, `<20261223181249.372508-1-jbt24@mails.tsinghua.edu.cn>`.
+- `1905` io_uring: defer request file release for task completions — Ruofan Zhu, `<20261223170200.76021-1-zhuruofan.zrf@alibaba-inc.com>` v2; applied to io_uring-7.5 as `d8d90e5c1d36` (posted 7.5 diff applies verbatim here; rc carries an adapted copy).
+- `1906` io_uring: don't get stuck on a 32b CQE in a 2 entry CQE_MIXED ring — Sidong Yang, `<20261225032131.1539912-1-sidong.yang@furiosa.ai>`.
+- `1907` io_uring/timeout: post the CQE before starting the next link — Sidong Yang, `<20261225032131.1539912-2-sidong.yang@furiosa.ai>`.
+
+Not listed in the preview: `2513` (x86/mm SafeRET) and `1506` (KFD procfs queue
+release) because `next-20261221` already contains both changes; verified from the
+base source tree and by reverse-apply/`git apply --check` behavior.
+
+### Preview-specific notes
+
+- `1905` uses the posted 7.5 completion-flush layout (lockless-CQ two-loop
+  function) and applies cleanly to the snapshot; the rc copy is ported to
+  v7.4's single-loop function with a `[sleepy]` note. Both keep the same
+  SQPOLL synchronous / task-deferred semantics.
+- `1504`, `1425`, `1505`, `1904`, `1906`, `1907` apply cleanly and cumulatively;
+  no preview-only drops, rebases or held patches changed. The carried salkim
+  stack `9200`–`9243` and `0900`–`0909` PRT series stay unchanged; the
+  2026-12-24 salkim-7.3 rebase is 7.3-only and `salkim-7.4` is unchanged (see
+  rc ledger).
+- Preview candidate dispositions match the rc ledger: no new CAST/NAP release;
+  work-item `#6361` (userq fences on EXPLICIT_SYNC BOs) remains watch-only for
+  this hybrid; `#6333`/`#6346`/`#6347` have no patch.
+- Verification: see root `CHANGELOG.md` under `2026.12.21-2`.

@@ -18,6 +18,104 @@ Two earlier artifacts are summarised at the end under
 `wannabe-7.3` preview tree. Both were removed from the working tree, and their
 full entries remain in git history.
 
+## [7.4.0-2-sleepy-rc]: 2026-12-25
+
+2026-12-25 sweep release on the same Linux 7.4 base (`_srctag=linux-7.4`);
+`pkgrel` 1 -> 2, release **7.4.0-2**. **199 patches, all 199 apply in
+`prepare()`** (no skips). The latest linux-next snapshot remains
+`next-20261221` (no `next-20261222`-`next-20261225` tag was published on
+2026-12-25), so `sleepy-next` stays on that base at pkgrel 2.
+
+### Added
+
+- **Zen 4 SafeRET performance (`2513`, rc-only):** `x86/mm: Remove the
+  zapped-entry checks` (Kiryl Shutsemau; `Reviewed-by: Jose A. Perez de
+  Azpillaga`, `Acked-by: Zi Yan`; merged for Linux 7.5, already in
+  `next-20261221`). This CPU reports `spec_rstack_overflow: Mitigation: Safe
+  RET`; removing the per-batch `arch_check_zapped_*()` calls avoids one SRSO
+  SafeRET misprediction per page on zap (reported +6% `MADV_DONTNEED`
+  anonymous, +8% shmem and +5% `munmap` on Zen 4).
+- **GPU scheduler and KFD (`1504`, `1505`, `1506`):** `1504` preserves
+  `entity->rq` in `drm_sched_entity_select_rq()` when no scheduler is ready
+  (upstream `eb161a4bea1e`, `Cc: stable`); `1505` adds the missing GFX12.0
+  compute/SDMA `checkpoint_mqd` callbacks so KFD CRIU checkpointing no longer
+  fails `-95` on GC 12.0.1 (Perry Yuan); `1506` moves KFD procfs queue
+  teardown into a kobject release callback (upstream `6d4ff4a020cf`; rc-only,
+  already in the preview base).
+- **Display vblank (`1425`, shared):** `drm/vblank: Fix vblank count jumps from
+  early restore timestamps` (upstream `56077dbc85d0`, `Cc: stable`) divides
+  the restore delta signed so a negative delta no longer wraps into billions
+  of missed frames.
+- **CAKE and io_uring (`1904`-`1907`, shared):** `1904` guards CAKE
+  `tin_deficit` debits with unlimited mode, preventing shaped-mode underflow
+  and a DRR spin or credit wrap after ~2 GiB per tin; `1905` defers request
+  file release for task completions to avoid the FUSE/`uring_lock` ABBA
+  deadlock (io_uring-7.5 `d8d90e5c1d36`; rc context ported with a `[sleepy]`
+  note); `1906` fixes a 2-entry CQE_MIXED ring getting stuck (Fixes
+  `4f3c75125533`); `1907` posts the timeout/link CQE before starting the next
+  link (Fixes `5530a5102e3c`).
+
+### Deferred
+
+- No new linux-next snapshot to bump; `sleepy-next` `2026.12.21-2` carries the
+  seven shared additions. Work item `#6361` (userq fences on `EXPLICIT_SYNC`
+  BOs) is watch-only (no patch); `#6333`/`#6346`/`#6347`/`#6336`/`#6062` have
+  no verified fix. DMUB wait v2, KFD DQM deadlock v2, bo-list mutex, MES/KIQ
+  reset pair, NV resume reset, scx cancel-on-enable-failure and zswap.max
+  recheck are deferred pending revisions or reviews; CSA VM flags are
+  conditional on `mcbp`/SR-IOV; the CachyOS r8169 flush is inert on the
+  single-vector RTL8125B; CAST v0.3.2 and NAP v0.7.1 unchanged. Full triage is
+  in `PATCH_SOURCES.md`.
+
+### Verification
+
+Built with kernel.org ClangBuiltLinux Clang/LLD 23.1.7 (`CC=clang LD=ld.lld
+LLVM=1 LLVM_IAS=1`). `prepare()` applied all 199 patches (no skips).
+`.BTF` (at `ffffffff82c46000`) and `.BTF_ids` (at `ffffffff83188000`) verified
+in the installed `7.4.0-2-sleepy-rc` `vmlinux`;
+`CONFIG_DEBUG_INFO_DWARF5=y`, `CONFIG_DEBUG_INFO_BTF=y`,
+`CONFIG_LTO_CLANG_THIN=y`, `CONFIG_TCP_CONG_BBR3=y`, `CONFIG_TCP_CONG_BBR`
+unset, `CONFIG_CPU_IDLE_GOV_NAP=y`, `CONFIG_LRU_CAST=y`, `CONFIG_R8169=y`,
+`CONFIG_MZEN4=y`, `CONFIG_CC_OPTIMIZE_FOR_PERFORMANCE_O3=y`,
+`CONFIG_MQ_IOSCHED_KYBER=y`, `CONFIG_USB_VIDEO_CLASS=m`,
+`CONFIG_SENSORS_PROM21_XHCI=m`. Installed `linux-sleepy-rc` and
+`linux-sleepy-rc-headers` `7.4.0-2` with `pacman -U` (initramfs rebuilt,
+sdboot entries updated); no reboot was performed and the running kernel
+remains `2026.12.21-1-sleepy-next`.
+
+## [2026.12.21-2-sleepy-next]: 2026-12-25
+
+2026-12-25 sweep release on the unchanged `next-20261221` base
+(`_srctag=next-20261221`); `pkgrel` 1 -> 2. No `next-20261222`-`next-20261225`
+tag was published on 2026-12-25. **227 patches listed, 191 apply and the same
+36 documented preview skips as `2026.12.21-1`** (no new skip).
+
+### Added
+
+- The seven shared 2026-12-25 carries: `1425` drm/vblank restore delta
+  (upstream `56077dbc85d0`), `1504` drm/sched preserve `entity->rq`
+  (`eb161a4bea1e`), `1505` KFD GFX12.0 checkpoint MQD callbacks (Perry Yuan),
+  `1904` sch_cake unlimited-mode `tin_deficit` guard, `1905` io_uring deferred
+  request file release (`d8d90e5c1d36`), `1906` io_uring 2-entry CQE_MIXED
+  fix, `1907` io_uring timeout link CQE ordering. See the `7.4.0-2` rc entry
+  and `sleepy-rc/PATCH_SOURCES.md` for provenance; `2513` and `1506` are not
+  listed because `next-20261221` already contains both changes.
+
+### Verification
+
+Built with Clang/LLD 23.1.7 (`prepare()`: 227 listed, 191 applied, 36 expected
+skips, none new). `.BTF` at `ffffffff82c54000` and `.BTF_ids` at
+`ffffffff831a8000` verified in the packaged headers `vmlinux`;
+`CONFIG_DEBUG_INFO_DWARF5=y`, `CONFIG_DEBUG_INFO_BTF=y`,
+`CONFIG_LTO_CLANG_THIN=y`, `CONFIG_TCP_CONG_BBR3=y`, `CONFIG_TCP_CONG_BBR`
+unset, `CONFIG_CPU_IDLE_GOV_NAP=y`, `CONFIG_LRU_CAST=y`, `CONFIG_R8169=y`,
+`CONFIG_MZEN4=y`, `CONFIG_CC_OPTIMIZE_FOR_PERFORMANCE_O3=y`,
+`CONFIG_MQ_IOSCHED_KYBER=y`, `CONFIG_USB_VIDEO_CLASS=m`,
+`CONFIG_SENSORS_PROM21_XHCI=m`. Installed `linux-sleepy-next` and
+`linux-sleepy-next-headers` `2026.12.21-2` with `pacman -U` (initramfs
+rebuilt, sdboot entries updated); no reboot was performed and the running
+kernel remains `2026.12.21-1-sleepy-next`.
+
 ## [7.4.0-1-sleepy-rc]: 2026-12-23
 
 Base bump from Linux `v7.3` (`7.3.0-36`) to Linux **`v7.4`** final
