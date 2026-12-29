@@ -182,7 +182,7 @@ _rcver=
 
 pkgver=7.4.0
 _tagrel=1
-pkgrel=2
+pkgrel=3
 #_stable=${_major}.${_minor}
 #_stable=${_major}
 _stable=${_major}.${_minor}
@@ -358,13 +358,41 @@ source=(
   "patches/1400-1499/1412-drm-amd-display-only-apply-a-new-CRTC-regamma-in-a-stream-update.patch"
   "patches/1400-1499/1413-drm-amd-display-dont-tear-down-a-link-again-for-a-DPMS-off-stream.patch"
   "patches/1400-1499/1425-drm-vblank-fix-vblank-count-jumps-from-early-restore-timestamps.patch"
+  "patches/1400-1499/1426-drm-amd-display-reject-invalid-per-mode-FreeSync-timing.patch"
+  "patches/1400-1499/1427-drm-amd-display-align-VRR-timing-gate-with-FreeSync-module.patch"
   "patches/1500-1599/1504-drm-sched-preserve-entity-rq-when-no-schedulers-are-ready.patch"
   "patches/1500-1599/1505-drm-amdkfd-add-checkpoint-callbacks-for-GFX12.0-MQDs.patch"
   "patches/1500-1599/1506-drm-amdkfd-free-queue-in-procfs_queue_type-kobject-release-callback.patch"
+  "patches/1500-1599/1507-drm-amdgpu-escalate-if-shader-stays-busy-after-a-compute-pipe-reset.patch"
+  "patches/1500-1599/1509-drm-amdgpu-dont-set-the-valid-bit-for-GDS-GWS-OA-PTEs.patch"
+  "patches/1500-1599/1510-drm-amdgpu-dont-set-the-valid-bit-for-doorbell-PTEs.patch"
   "patches/1900-1999/1904-net-sched-sch_cake-only-update-tin_deficit-in-unlimited-mode.patch"
   "patches/1900-1999/1905-io_uring-defer-request-file-release-for-task-completions.patch"
   "patches/1900-1999/1906-io_uring-dont-get-stuck-on-a-32b-CQE-in-a-2-entry-CQE_MIXED-ring.patch"
   "patches/1900-1999/1907-io_uring-timeout-post-the-CQE-before-starting-the-next-link.patch"
+  "patches/1900-1999/1908-io_uring-start-a-linked-timeout-before-a-blocking-io-wq-attempt.patch"
+  "patches/1900-1999/1909-io_uring-poll-dont-reissue-a-request-that-is-still-queued.patch"
+  "patches/1900-1999/1911-io_uring-msg_ring-dont-pass-IORING_CQE_F_32-to-CQE32-rings.patch"
+  "patches/1900-1999/1912-io_uring-poll-dont-claim-a-wakeup-without-getting-ownership.patch"
+  "patches/1900-1999/1913-io_uring-loop-check-task_work_pending-before-sleeping-in-io_loop_wait.patch"
+  "patches/1900-1999/1914-io_uring-io-wq-dont-change-the-io-wq-cpu-mask-on-cpu-hotplug.patch"
+  "patches/1900-1999/1915-io_uring-net-restore-msg_controllen-on-compat-sendmsg-retry.patch"
+  "patches/1900-1999/1916-io_uring-fdinfo-dont-skip-the-sqe-after-a-128-byte-one.patch"
+  "patches/1900-1999/1917-io_uring-futex-dont-fail-a-cancelled-futexv-wait-that-got-woken.patch"
+  "patches/1900-1999/1918-io_uring-kbuf-keep-ring-buffer-selection-length-within-MAX_RW_COUNT.patch"
+  "patches/1900-1999/1919-io_uring-net-cap-a-non-bundle-multishot-recv-at-the-remaining-limit.patch"
+  "patches/1900-1999/1920-io_uring-zcrx-reclaim-returned-fallback-buffers-before-ENOMEM.patch"
+  "patches/1900-1999/1921-io_uring-zcrx-check-the-DMA-address-alignment-of-large-rx-buffers.patch"
+  "patches/1900-1999/1922-io_uring-cancel-skip-SQPOLL-in-group-exit-scan.patch"
+  "patches/1900-1999/1923-io_uring-waitid-dont-copy-siginfo-on-cancellation.patch"
+  "patches/1900-1999/1924-io_uring-restore-fixed-files-when-pipe-setup-fails.patch"
+  "patches/1900-1999/1925-io_uring-waitid-hash-requests-that-wait-for-a-specific-pid.patch"
+  "patches/1900-1999/1926-io_uring-net-cap-a-non-bundle-multishot-recv-per-invocation.patch"
+  "patches/1900-1999/1927-io_uring-wait-clamp-min_events-as-unsigned.patch"
+  "patches/1900-1999/1928-io_uring-net-recheck-buffer-exhaustion-before-continuing-bundled.patch"
+  "patches/1900-1999/1929-io_uring-cancel-dont-miss-the-last-completion.patch"
+  "patches/1900-1999/1930-io_uring-cancel-let-io-wq-finish-bounded-work-on-process-exit.patch"
+  "patches/1900-1999/1931-io_uring-net-dont-retry-MSG_WAITALL-receives-on-SOCK_SEQPACKET.patch"
 
   "patches/2000-2099/2000-block-mq-deadline-pass-in-queue-directly-to-dd_inser.patch"
   "patches/2000-2099/2001-block-mq-deadline-skip-expensive-merge-lookups-if-co.patch"
@@ -375,6 +403,7 @@ source=(
   "patches/2000-2099/2011-r8169-dont-enable-chip-LTR-when-the-platform-has-not-enabled-LTR.patch"
   "patches/2000-2099/2014-blk-mq-check-passthrough-before-cached-request.patch"
   "patches/2000-2099/2015-nvme-bump-genctr-when-cancelling-a-request.patch"
+  "patches/2000-2099/2017-block-check-request-adjacency-before-blk_rq_merge_ok.patch"
   "patches/2000-2099/2033-tcp-init-skb-tx-timestamp-key-before-clone.patch"
   "patches/2000-2099/2036-net-tcp-account-zerocopy-receive-vma-memory.patch"
   "patches/2000-2099/2037-net-neighbour-serialize-proxy-timer-teardown.patch"
@@ -421,6 +450,9 @@ source=(
   "patches/2800-2899/2824-mm-shmem-bypass-swap-readahead-for-zswap.patch"
   "patches/2800-2899/2825-mm-zswap-validate-dlen-and-normalize-comp_ret-on-compression-success.patch"
   "patches/2800-2899/2826-zswap-do-not-free-the-entry-if-its-pool-is-NULL.patch"
+  "patches/2800-2899/2827-mm-list_lru-fix-potential-infinite-loop-on-xa-node-allocation-failure.patch"
+  "patches/2800-2899/2828-mm-swap-dont-retry-swap-table-allocation-from-reclaim-context.patch"
+  "patches/2800-2899/2829-mm-swap-make-swap-table-allocation-more-reliable-for-defrag_mode.patch"
   "patches/2200-2299/2200-6.12.74-nap-v0.7.1.patch"
   "patches/2300-2399/2309-kbuild-cache-list-composite-object-state-per.patch"
   "patches/2300-2399/2310-kbuild-implement-and-use-depcheck-to-check.patch"
@@ -437,6 +469,9 @@ source=(
   "patches/2500-2599/2511-iommu-dma-restore-flush-queue-use-in-dma_iova_destroy.patch"
   "patches/2500-2599/2512-iommu-dma-skip-iova_to_phys-on-unmap-when-unneeded.patch"
   "patches/2500-2599/2513-x86-mm-remove-the-zapped-entry-checks.patch"
+  "patches/2500-2599/2514-revert-mm-memcg-skip-the-rcu-lock.patch"
+  "patches/2500-2599/2515-sched-core-preserve-WF_RQ_SELECTED-across-queued-wakeups.patch"
+  "patches/2500-2599/2516-sched_ext-sched-fair-flush-removed-fair-load-on-scx_switched_all.patch"
   "patches/9000-9099/9034-drm-amdgpu-fix-VM-update-overrun-on-non-4K-page-kernels.patch"
   "patches/9000-9099/9039-drm-amdgpu-userq-bound-the-eviction-fence-rearm-retry-loop.patch"
   "patches/9000-9099/9040-drm-amdgpu-free-userptr-HMM-ranges-on-the-CS-error-path.patch"
@@ -1142,7 +1177,7 @@ b2sums=('45b3405ac09e597095adb62517abe96117a3a8b31e21c6ae49b577de7780c5f4bc8a897
         'ad147f9e2dcdde8711da72143ca4cac37e676a5005991f7cd5a74e6a60400f001a06f0ead3ea981ba6b90be5ae84c4bae16196e595b1e66632d9ba7a6ec761d2'
         'f1d8ce8b0c82f168a6fb57eaa4a17bbc85b1b7131f9f180439e652193532e71bea75be122d9fe11143e4ef9726868c12b953094a18268a4ae63b5f85e5a8caaf'
         'cb2120f7a57999c68cdb95cc0da74d800b510fbbd0c4834a1fbc0043f164a2f2f9d6bc8b80d49315849f2d52385d9c8e42b248b0985679206a09e113067a857d'
-        '7f6663f02a307a150c99b873158118ea02da6c2579bfef1eb4b08d808c67b836ed62e3d0fc7ac6530a42bfd38ec051923c7b0ff1922d1805c565817ea26b7c80'
+        '51f0f6ad2544c4b6c9f1ced3f7ebd11583decc3957a489db07dcb305b3de5f3e1859a36ef6e5013116681e79956a84ca5df77a0395d33756305138dce8b43940'
         '02933b5476f47deeb4d7313db83b35cece82df307c62f6cb48c1b03ff0b830aa0b16e2348b079374b183f456c9bb5de31552789a305feae75d682676745f8116'
         '8fdcf113e54d149004c5d9d9f7d97ef224f612747bd506e843a5e835cf251867ae4b60c07603d0edf7d4349ef6efea42ac055c4746434ecb3a07294925b03448'
         'ba7b50edd5a4689e19bac307ddfe8054129f1646150a87cb443daa6dcabb0c22c4c41d3e0b791d3fbc81fadd630a7c59b506382705e7b9108915a885dafd2a6d'
@@ -1198,13 +1233,41 @@ b2sums=('45b3405ac09e597095adb62517abe96117a3a8b31e21c6ae49b577de7780c5f4bc8a897
         'f699145ad4444dff3bf89f612e749cd9280147b38edf3b5708b7ce51c91a4b99b0ad144299651952618650c726856006b88dff7efdc5db0ea9c510a3174ce197'
         '5da4e3c26e421cd474b8bec0968ba5679888798ba63d0d1094ca84be561f34eae336fdede3cc3934b01722031bc46ad939f0b059c167cabc6851f2266f7fa701'
         'e9345967a398b24317aefe242c47ae52d16cbcdf5d69537594a9131f1fcadfa4323dcdc5b89e5471c1a40784967363270f0c1f810cffb7daff81755894bf092b'
+        '3fcdc363eaf0f8a30bfcd374e3f9b95b7262a4681fff10d7727b9271d43d3fab1b5bf49211a1b82b7dab9650b9807d8cbf005591d2e79c9e2f13b31f5b620b5c'
+        '794284d31b06842b44d0ebb96e9986cfdf76a4663587f7e0a39790eaa9a7e2a9c0707606776ddc70a1f0b9b7204b499e8a9987ba520e2a239b4fb5e8fc74fcd9'
         '6c1c884e1cd0cc7f362fb50adbf5bf97861f6ab7b5e8030ec1d280dc6d2b87eb5affff05f9aa0565b760d3f5ca6a3a188c68f80c18783051395942550a0add5e'
         '649756aaa1f9a52c6156a4ee9dd1b82f6a9d64d399ab0562ce74f1fa56a3a0210de94f06f6cf47a217bb72430d975f00c7d904a86f5b7405848e2ab0cc57cd5f'
         'f0304709975459bf7f0eebda68650c7048a5bac2a48033e1c61b09af448e61eb26aa63a78417d9e02472feaab0bad3afa666d20bd20ebf59cb07a775de6addb3'
+        'c829583d7398b725beecdbc682860df08e768b5e679b95f93ec8fdbd36351648e490c37cb5ec07eab9ad61c36d8b17131c80fb6ff4f928d4c0a3165cd4fd8264'
+        'f7924ee0f291a1776a3674c42e4613d552b8f20731b16a4bbb0bcb84d8191780edcb0e641e9c43cc76e93635340767368d371b5b39e57d540c1f9424abfb0fa2'
+        '715fe9616acb76c1a95d4e2eb65cb5c8c0be92f3196d512364d34a1d4018df650e2d341f1c25c484667f538891315a43f06d8a7478ae139c20b9b9065a8eb6da'
         'a77a6584abe9a1c69c30898c3e6e6d04e0f6b78f18bf15ba311af0c58b642398eacaacf269bbb5b2334a1b03043f640227fe306c33a89306078ce4f08a63603b'
         'c4b213d93e9e2f7210a1256908e4db4482cfae66e98f09afaaaac7f62176ef84b591fd1576d5ad336da1ecf887a75feabacce5ecdd040aeee26f5a32df42f3a5'
         '3485fa0ab7edc65a251d8693b36353b3278e3925297aff657b550344cf9ba203627fc2aa74fc5d40474fe73bdbb30b30dc5fae40a3ba84be29fa880e01227fed'
         'cffb959bc84301d6197f3b4453e16813ba35b33a55eb4c161e0641d48d598d4f9635da74aca305b7476b98d49a8e36de77a3cd4b158ee962e30611d9856c04d2'
+        '7fcaa721e87c7f208c732e2b05eb4027ca88bab73371000d5453e33b8d3c87854e4d225f235268e0dda4e899ca1a8423a6d7088b89b61fcd8be45a2ebec4f04a'
+        '45d7b64aeda7dd84c1a5a1674f07831d5c7c40f4b17b11c84e70d371e07e320d83ec289c4c83bf463ac96eed17695aef4a94754a91411119d207a0634514ba3a'
+        'a7ae7729c8a9160784e3d682254dd9467b0d3d986482520379a92886ee411a630119bfc53eeda8141c67e3c75914988966d49c5640f8d6ebb41c9319ff551c6a'
+        'b30d6a2ea4f5075800bbe2c4d50e95d6b9f2d60e0732f9919989d40a209f2d8f821373415ada7d744919c647258ab82b1c86d96262970037044b7ad66aee87eb'
+        '6b8c4df27b2ea30be8cb652d9f01f5fbc64bcefc6ffe13df93caab9528305f4c372b4332c07a15e4512413d0fb95e3540aca42534f2e429fe29b09e9b86feb9a'
+        'b7cfd6c8ef43bc57ac01a469996eb8fd5ba546a5ac73d7be2b0fcf62aadb5d4d74de72d45142c0ab43ad1d28fdf22b7db9e8dafdaaad89159cb74856c01becfa'
+        '8053c09dcf79af5112fea9e8f07ce013e00bb3ba2dbb93f4b4586b153687a21a263a7883df4edc575f0d90a7d6b318c8670d3d10fc6e4ae0ea1f612e6db4f84d'
+        '11a04f8224a6c3495995781f1883fe25db305dc22d144e3211231d9eaffa4692b3ea61c130c8ec24b578da344ac2e07406944663d456b43495eab71e13e8e3b0'
+        'c033875399bcb042eef96a042945d7f5c968c43b6e4ae4d86e6f0d77c6168c54bf3581f430b235b6470571c76c389b1988025b283ce73fb9ca4604fc59dbaada'
+        '8b0ad310810415d7f94713f52d013d9cc745a01fa4dce20bf491c5c644f5e599d291bdc917705532fedfcb0bf63c00f07fd9a49e8e2584732c66b1da63c16436'
+        'f5114f95710b3ca65cb1a47c096b8dd4b0208e0aa721a1e6947f0f3166a44fa6cc9f8d0e8835c1542ca6acb2a1b76989027dbf5ec1dd9f35c86fc109416f6d38'
+        '5adebae270a1d225f5e11097ff7c088c5c18698d6eaee5a631c88709eb0cbbac09b59367c590c9749377685aefd6c758ca82b139fc40db42c462ec75975d2194'
+        'e160939be85eb9c5ff94db20a1cfd0b867c0906ef0b93da161548af5493adbdb0da1ceae54fed532e179919b6fa189d5592305d840236bfb327fffee2717c0a2'
+        '74654d7dbd1f30e2ee74e7b552a79a9f80312ecc5f2ce8eb4f54b06330253cacb2698817047e660ee114a1b9cee35ea1d54b961f7f25a9d115589da0fdc8b312'
+        'c2ab27f74d8987228fba73807ade3a3e292a60683ff70bf5aed82aeb836e24ac960947924caffef6df734f9922bb1e828e3d952fdb519cf7fddb421191d42e60'
+        '85bf3eaef03100099a3bf96e42e7235fb23da2cb33780d225bc94a90a3ca2c2efa34facb0d3bff46801427ceb46545dab1ae5b7458349e61189b5b77f4d987e3'
+        'ddcf08d48b07e57e859d9c58764f941aafd1a7f0077400923ce7e0b74ae13ab97a0af95e069b8eb110210a1208981903516b9d9f3644e59f69ec1f47fc675484'
+        'd46fa23afe822e5a509afc34335cb676565759b2e42a009df9fc4044ae97d1e690b59e6d2e183cfdebe5ac11690216ce20c3de8f14f9d14da66d52f4a8e12f89'
+        '20c112f6e67883fc5aa3a37aa3d45f9bfa99cc6b7b8454dd731f700c4c8a858a949ded92a38587ab53804b6f0a2d89753afbd13b84f0ff7f599733c41f6ceb32'
+        '72ce14b1c716fe65b476d0a62663578c966bff0f000142da1b3f7b55d462684151337ed7b950954e3c6f0fb2f39d553ab73e6668682835e10b5b735f97f52083'
+        'c227a6497a9f06cb710113ba2dd02e103abaeb4464a59035787051d43d0d8bf749526745096c55874308d24df7991d1ad52377959cd6382b95a7b4b9316d0be7'
+        '5f116f2f90d2925c3a8d92052d4de1e0510b83965cf515a2d3bfbad5322cd48b74594444bd9e8095305a2512a4646392b6a5742718a7c9eac4a2a5a4d95f3ae9'
+        '450b8d4b7a9f0c7d2b3b51d9ce1b29c0a3da6c73d60499cd7bddaa24169e01514475ee1bcafd34fb5fae08a87316cc754f6e92d3ac00cb2b223654ad0d7f0c60'
         'c20b3b791715d02756742bfa34f4921bcaebeee62edf079fe15c89afdc11451a2656122f4f21335cd116676ff69c3b7eee80c6adfdcbfe838c0f1e9012ce0428'
         'df68cfd344b37cae25fa446c82c5897510de23c55761570969dc5a6f2a5bf4c11b31e50c1670a18bef1065af6597e72e0ed839e8fdbc0328cf2dcf34484e5758'
         '8bff27696075ec53ca042b0c9e0deae345712e652b3b66bab1da82c4deefdf35533d04c00d59de70cbf968380236131bc819e0eeaa8aa40edfd84df3bd0972ef'
@@ -1214,6 +1277,7 @@ b2sums=('45b3405ac09e597095adb62517abe96117a3a8b31e21c6ae49b577de7780c5f4bc8a897
         '0eb42c67084faaf6390258842b0cdf37c7440b24a9956209b20674991f520606f98ba3dda12f4912a23d7a17c9eaa74fb84518561ed46e00139afe6a71ae6950'
         '948439eb30f3f1ddbad4ad6540dafdf269d223cd268608b2978084101d956db9533f5adf5a3d93c02b5f105c838be7a28ee042c34b8236b6e5da31410b72037c'
         '1a5d63e7d2ed21ff1c2118eabee1856542be64cded4a61cf2c05346a0166ceed4c667de1d2b8231b4cbf4d500858653651f9d4cee1e8cc727718ae20a3bfaa04'
+        'f293cce0129cd4ae6c4e6119fc253ab5db74e46b2d6604f44fc58b4b6c9861c5afcef26f9a76f0fd99c8d0c3efdd13b60cc3e6ec60710544a43d9c422f8c5599'
         '41756f27cf26b832b7cdb42653a06a179c5e54f4a918b2fd8d548817935a7c270a0e7603a4e9f86ae7c981c61695a876c48ce52a21a7a1e5a431d1485c8efc8e'
         'faee9592ff1210c9c693655436f162b45142159c3d7d34e5540580e7e701717a7c7a9f787d28da87a3d906d5ccaaaea97ff5fd0dc98d88c6c696a0715a0c477e'
         'd5c6f314c088cf61300b4d332cc1de51d03acc2bf49073a330656ebd58ac8c87c8aa98c73cb0e2ca01fa89d55d1e42591158220d14db33bc95c2cdca7cdd760e'
@@ -1260,6 +1324,9 @@ b2sums=('45b3405ac09e597095adb62517abe96117a3a8b31e21c6ae49b577de7780c5f4bc8a897
         '7d8ae38af44caece3a48d0ae005fadd437b9c270994aa8df28053ff1c32bfdef75942f91de7697ae3b981eb1036c805bb41f81628aa5d2037d2796b7ec14ba6f'
         '797e949b7061faa5c8dc3fe0f1d23a599c436e15533a2df3a3655a25454182c5e6d2d98fd1735278984c8c7c369d4a2cc58dc3ab4cb921328461ba86aa4f1ff2'
         'e568deb305b62c0bd07a27aa6a9d16a73b5ac306ea99a470b15c205877dc1609ba21d1ac9707d75626e9643eec1942d0af0967ea1450e81056075ab9ea9e2936'
+        'e87fdb5fab09e917cfe63b1cc98f772b3456605d535a1eb2bdf8849b847987290f8082e96c956cc7376b3c59fcd05471514991808150062dab1def974e17386b'
+        '1271590e73eb2f6f867df1ed1d98dcd56eae6712a2fbd063f1f05932c928211a2cb40a23b6e8924c6d9ffb9c19acc3acc49d4a634dedef16a6947f1487278590'
+        '375abb55916837399eef0906b88364d8eb54cb55856584d36b97cf9b608969edb910628a5b4718acb68c6f1346414a07965bc84d858c1f0c36612d89717a9ccf'
         'ee630e1dd697ff3174a3bb84acbc8b9092f0bfe1622f58f77a7391e9b63c1f025f4d2a55229266c0af30eb83f48868912ccd05fb7addacd1d9956777b3cc2c7c'
         'e5ce8e7613a3bbd52b504cab59a8a0d90182a36712c2b1040a9ac5eb5a233a83c7d78974c2f4b4938bccd16bace2846748c06bd62ff651b71b10914b9a71dd97'
         '243b100e27451debb8a4ce1e635940dfe6f66140ca0e12948d8529b44a89be495022e84b82b1aa9053e99ab45603f658c2889a74cbc891d9f4d598d3732f1915'
@@ -1276,6 +1343,9 @@ b2sums=('45b3405ac09e597095adb62517abe96117a3a8b31e21c6ae49b577de7780c5f4bc8a897
         '088bdc8ccf190f0a31048e292cc478e45337eb074f6f0bab9a2de134974ad2366c664f5a45355c5cbdc47202b45e71dc9fa1332715a63cdc512755737bbf8e92'
         '0dee80a18452990f2d1915495859c2f720c449708bd431accff1a951b2be3460de6f7c4dcedc5b1c9422507f0e666fafae2239902b79940406ebe07bf4db9ed7'
         'cfeda96dcee2db58d55eab50df16d3cf43285ade412af01ca7781ecd6161c522d921a77e1e0a25c4629c4401b8652f71317718160a6d205ae155d860538ee1e3'
+        'd35ad9f0e7586a043fa3ec1c24f047b3727feef9b191b658c0a96463076473cc80332e50556cc3ef1670a43b77f269477d347e3741c84f4ba7cfe860cfcefd35'
+        '0c0755c3a5749e28ba8f3d7c2dc572850e64fe685a965d92e442fb1f49363c9b5e7d547469e8ae2f70a5841427827991a47ff7412e4333769ec434053e622bcf'
+        'd89d8183ac665eeab46c80df47493954a398ae538a7a67bd4f645f3770f821f9324a6f91ace352967089efe833b0271505b84c09e30eaa07ed8a9f153785738c'
         '0c25491212274500756b31955cafa5f757480985f21d616ab179df8773f1d8a869ab5eb319add233c5f998ec286e12e0fbaf40c1f01cc4f6d577c799cd0a40a7'
         '21ca802919183021abd12cfc782de48a895daddfa9b401700e4bef50e750537183bc3c7157e723bcae769d2bd72f9efd34e677d80d63d74eaa7344b8205eb1fe'
         'f409b3525bfd04fa1b77adfcafb5d701e28c707619b6d71472d521b34926c40496b47a49b1c2c2404e83333a58a369d1be47517e99df1b1631d5a84a05e102b6'

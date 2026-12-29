@@ -1,0 +1,52 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gyula Sebok <gyula.sbk@gmail.com>
+Date: Tue, 29 Dec 2026 13:40:42 +0100
+Subject: [PATCH v2 2/2] drm/amdgpu: don't set the valid bit for doorbell PTEs
+Message-ID: <20261229124042.63203-3-gyula.sbk@gmail.com>
+
+A doorbell BO mapped into the VM gets a valid system PTE, but the
+address in the PTE is the BO's offset in the doorbell BAR and not a bus
+address, so the GPU accesses low system memory instead of the doorbell.
+
+Nothing can depend on doorbell BO mappings since the address was never
+right. Leave the valid bit off like for GDS/GWS/OA. Don't set the system
+bit either, otherwise a 2 MiB doorbell mapping on GFX12.1 gets a PDE
+with the no-retry encoding.
+
+Fixes: 5f2f78314c5c ("Revert "drm/amdgpu: don't allow userspace to create a doorbell BO"")
+Cc: stable@vger.kernel.org
+Signed-off-by: Gyula Sebok <gyula.sbk@gmail.com>
+---
+
+Notes:
+    v2: also drop AMDGPU_PL_DOORBELL from the system check.
+    
+    I tested v1 on an RX 6900 XT in a VM. The change in v2 is only build
+    tested.
+
+ drivers/gpu/drm/amd/amdgpu/amdgpu_ttm.c | 6 +++---
+ 1 file changed, 3 insertions(+), 3 deletions(-)
+
+diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_ttm.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_ttm.c
+index 91b43c3a8815..e1f52609ac04 100644
+--- a/drivers/gpu/drm/amd/amdgpu/amdgpu_ttm.c
++++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_ttm.c
+@@ -1451,15 +1451,15 @@ uint64_t amdgpu_ttm_tt_pde_flags(struct ttm_tt *ttm, struct ttm_resource *mem)
+ {
+ 	uint64_t flags = 0;
+ 
+-	/* GDS, GWS and OA offsets are not memory addresses */
++	/* GDS, GWS, OA and doorbell offsets are not memory addresses */
+ 	if (mem && mem->mem_type != TTM_PL_SYSTEM &&
+ 	    mem->mem_type != AMDGPU_PL_GDS &&
+ 	    mem->mem_type != AMDGPU_PL_GWS &&
+-	    mem->mem_type != AMDGPU_PL_OA)
++	    mem->mem_type != AMDGPU_PL_OA &&
++	    mem->mem_type != AMDGPU_PL_DOORBELL)
+ 		flags |= AMDGPU_PTE_VALID;
+ 
+ 	if (mem && (mem->mem_type == TTM_PL_TT ||
+-		    mem->mem_type == AMDGPU_PL_DOORBELL ||
+ 		    mem->mem_type == AMDGPU_PL_PREEMPT ||
+ 		    mem->mem_type == AMDGPU_PL_MMIO_REMAP)) {
+ 		flags |= AMDGPU_PTE_SYSTEM;

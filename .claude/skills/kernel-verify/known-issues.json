@@ -1,5 +1,5 @@
 {
-  "comment": "Explicit, reviewed pre-existing defects. The verifier reports these as KNOWN (not PASS); any failure not listed here still FAILs. Remove an entry when the patch is re-exported/repaired. Baselined 2026-12-02 by the audit run (reports 01/04). Cumulative-apply entries were re-confirmed against next-20261209 on 2026-12-09 (31-document skip set), with 1316 added after next-20261211 absorbed 4f29c96e9f07; the 32-entry set re-confirmed against next-20261211 on 2026-12-14; the 36-entry set (adding 1175, 1357, 1359, 2507 absorbed/superseded in next-20261217) re-confirmed against next-20261217 on 2026-12-18; the same 36-entry set re-confirmed against next-20261221 on 2026-12-23; re-confirm again at each snapshot bump.",
+  "comment": "Explicit, reviewed pre-existing defects. The verifier reports these as KNOWN (not PASS), not FAIL; any failure not listed here still FAILs. Remove an entry when the patch is re-exported/repaired. Baselined 2026-12-02 by the audit run (reports 01/04). Cumulative-apply entries were re-confirmed against next-20261209 on 2026-12-09 (31-document skip set), with 1316 added after next-20261211 absorbed 4f29c96e9f07; the 32-entry set re-confirmed against next-20261211 on 2026-12-14; the 36-entry set (adding 1175, 1357, 1359, 2507 absorbed/superseded in next-20261217) re-confirmed against next-20261217 on 2026-12-18; the same 36-entry set re-confirmed against next-20261221 on 2026-12-23; the 45-entry set (adding 1425, 1504, 1905, 1906, 1907, 2097, 2098, 2099, 2433 absorbed in next-20261229) re-confirmed against next-20261229 on 2026-12-29; re-confirm again at each snapshot bump.",
   "entries": [
     {
       "package": "sleepy-rc",
@@ -276,6 +276,60 @@
       "check": "cumulative apply",
       "patch": 2507,
       "reason": "documented preview skip: superseded by base 1217 IOMMU fixes 18886e37a23d, 7f24f90d33af and 2cf4be57b301; see sleepy-next/PATCH_SOURCES.md"
+    },
+    {
+      "package": "sleepy-next",
+      "check": "cumulative apply",
+      "patch": 1425,
+      "reason": "documented preview skip: absorbed by next-20261229 commit 56077dbc85d0 (drm/vblank restore delta); see sleepy-next/PATCH_SOURCES.md"
+    },
+    {
+      "package": "sleepy-next",
+      "check": "cumulative apply",
+      "patch": 1504,
+      "reason": "documented preview skip: absorbed by next-20261229 commit eb161a4bea1e (drm/sched preserve entity->rq); see sleepy-next/PATCH_SOURCES.md"
+    },
+    {
+      "package": "sleepy-next",
+      "check": "cumulative apply",
+      "patch": 1905,
+      "reason": "documented preview skip: absorbed by next-20261229 commit d8d90e5c1d36 (io_uring defer request file release); see sleepy-next/PATCH_SOURCES.md"
+    },
+    {
+      "package": "sleepy-next",
+      "check": "cumulative apply",
+      "patch": 1906,
+      "reason": "documented preview skip: absorbed by next-20261229 commit b8d0f9b9c426 (io_uring 2-entry CQE_MIXED ring); see sleepy-next/PATCH_SOURCES.md"
+    },
+    {
+      "package": "sleepy-next",
+      "check": "cumulative apply",
+      "patch": 1907,
+      "reason": "documented preview skip: absorbed by next-20261229 commit d59d080b7061 (io_uring timeout link CQE order); see sleepy-next/PATCH_SOURCES.md"
+    },
+    {
+      "package": "sleepy-next",
+      "check": "cumulative apply",
+      "patch": 2097,
+      "reason": "documented preview skip: absorbed by next-20261229 commit e53149d85385 (io_uring net polled accept wakeup); see sleepy-next/PATCH_SOURCES.md"
+    },
+    {
+      "package": "sleepy-next",
+      "check": "cumulative apply",
+      "patch": 2098,
+      "reason": "documented preview skip: absorbed by next-20261229 commit 604734cca858 (io_uring local task_work retry); see sleepy-next/PATCH_SOURCES.md"
+    },
+    {
+      "package": "sleepy-next",
+      "check": "cumulative apply",
+      "patch": 2099,
+      "reason": "documented preview skip: absorbed by next-20261229 commit f7abcf846258 (io_uring local task_work announce); see sleepy-next/PATCH_SOURCES.md"
+    },
+    {
+      "package": "sleepy-next",
+      "check": "cumulative apply",
+      "patch": 2433,
+      "reason": "documented preview skip: absorbed by next-20261229 commit d719027408fe (sched_ext PM bypass balance); see sleepy-next/PATCH_SOURCES.md"
     }
   ]
 }

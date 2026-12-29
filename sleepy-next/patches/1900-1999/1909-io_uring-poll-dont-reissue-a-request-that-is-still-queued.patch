@@ -1,0 +1,84 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dominik Frisch <dominik.a.frisch@icloud.com>
+Date: Mon, 28 Dec 2026 23:34:57 +0100
+Subject: [PATCH] io_uring/poll: don't reissue a request that is still queued
+Message-ID: <20261228223547.67226-1-dominik.a.frisch@icloud.com>
+
+A read of a nonblocking signalfd ends with -EAGAIN after 127 signals that
+the signalfd does not want. signalfd_notify() wakes the waitqueue for every
+signal and without a mask. io_poll_check_events() then finds no event and
+reissues the request, and each round uses up one of the APOLL_MAX_RETRY
+attempts.
+
+The reissue is for a request that io_poll_wake() removed from the waitqueue
+and that nothing would wake again. It only removes a one-shot entry if the
+wakeup has a mask. After a wakeup without one, the request is still queued
+and can go on waiting, as a multishot request does.
+
+Only reissue if an entry of the request is gone. A wakeup with a mask whose
+event someone else took is still reissued and counted, and so is a file
+that reports an event but cannot make progress.
+
+Fixes: 6e5aedb9324a ("io_uring/poll: attempt request issue after racy poll wakeup")
+Assisted-by: Claude:claude-opus-5-6
+Signed-off-by: Dominik Frisch <dominik.a.frisch@icloud.com>
+---
+Hi Jens,
+
+Here is a patch, tested on a79543c10b20, x86-64, in a VM, with KASAN and
+lockdep:
+
+- The program from my first mail: the read ended with -EAGAIN after 127
+  signals. With the patch it passes 1000 and then returns the wanted one.
+- The liburing tests at 70289d9: 273 programs, no failure that the
+  unpatched kernel does not have. accept-cancel-wake and zcrx fail on
+  both, and sq-full-cpp did not start for lack of libstdc++.
+- A stress test with default, DEFER_TASKRUN and COOP_TASKRUN rings: reads
+  and polls of a signalfd racing with wanted and unwanted signals, cancels
+  after such wakeups, and another reader that takes the data of a FIFO, on
+  one and on two waitqueues. No lost wakeups, no reports in dmesg.
+
+ io_uring/poll.c | 21 +++++++++++++++++++--
+ 1 file changed, 19 insertions(+), 2 deletions(-)
+
+diff --git a/io_uring/poll.c b/io_uring/poll.c
+index ccea952e3..79dc5be9c 100644
+--- a/io_uring/poll.c
++++ b/io_uring/poll.c
+@@ -241,6 +241,19 @@ static inline void io_poll_execute(struct io_kiocb *req, int res,
+ 		__io_poll_execute(req, res, tw_flags);
+ }
+ 
++/*
++ * io_poll_wake() removes the entry of a one-shot poll that it got a mask for,
++ * but not one that was woken without a mask. Must own the request.
++ */
++static bool io_poll_still_queued(struct io_kiocb *req)
++{
++	struct io_poll *poll = io_poll_get_double(req);
++
++	if (poll && !READ_ONCE(poll->head))
++		return false;
++	return READ_ONCE(io_poll_get_single(req)->head);
++}
++
+ /*
+  * All poll tw should go through this. Checks for poll events, manages
+  * references, does rewait, etc.
+@@ -303,8 +316,12 @@ static int io_poll_check_events(struct io_kiocb *req, io_tw_token_t tw)
+ 			 * should be safe and attempt a reissue.
+ 			 */
+ 			if (unlikely(!req->cqe.res)) {
+-				/* Multishot armed need not reissue */
+-				if (!(events & EPOLLONESHOT))
++				/*
++				 * Multishot armed need not reissue, and neither
++				 * does a request that no wakeup has removed.
++				 */
++				if (!(events & EPOLLONESHOT) ||
++				    io_poll_still_queued(req))
+ 					continue;
+ 				return IOU_POLL_REISSUE;
+ 			}
+
+base-commit: a79543c10b2022bbe6bc557a4c2f945f3b959e9e

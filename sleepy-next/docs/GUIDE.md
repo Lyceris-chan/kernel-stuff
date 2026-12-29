@@ -1,6 +1,6 @@
 # linux-sleepy-next: build guide
 
-Build details for `linux-sleepy-next` (linux-next **`next-20261221`** + the
+Build details for `linux-sleepy-next` (linux-next **`next-20261229`** + the
 sleepy series). See `README.md` for what the kernel
 is; `../../CLAUDE.md` for the maintenance rules.
 

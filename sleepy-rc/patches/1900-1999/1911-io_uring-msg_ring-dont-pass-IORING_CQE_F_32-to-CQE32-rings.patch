@@ -1,0 +1,57 @@
+From 6a3c25e545e481f632ea564c2e7a7fb4848e9c8b Mon Sep 17 00:00:00 2001
+From: Jens Axboe <axboe@kernel.dk>
+Date: Fri, 25 Dec 2026 06:11:50 +0000
+Subject: [PATCH] io_uring/msg_ring: don't pass IORING_CQE_F_32 to CQE32 rings
+
+IORING_OP_MSG_RING with IORING_MSG_RING_FLAGS_PASS lets the sender set
+IORING_CQE_F_32 in the CQE posted to the target ring. That's rejected
+for a target that has neither IORING_SETUP_CQE32 nor
+IORING_SETUP_CQE_MIXED set, but it's passed on as-is to a CQE32 target.
+
+IORING_CQE_F_32 is only meaningful on a CQE_MIXED ring, where it tells
+userspace that the CQE takes two CQ ring entries rather than one. On a
+CQE32 ring all CQEs are 32b, each takes a single entry, and the kernel
+never sets the flag by itself. Userspace that sizes a CQE by the flag,
+like io_uring_cqe_nr() in liburing, advances the CQ head by two for
+such a CQE. That either skips the next completion or, if it was the
+last one posted, leaves the head one entry past the tail.
+
+The CQE posted to a CQE32 ring is a 32b one regardless, so just clear
+the flag for a CQE32 target rather than fail the request.
+
+Cc: stable@kernel.org
+Fixes: e26dca67fde1 ("io_uring: add support for IORING_SETUP_CQE_MIXED")
+Link: https://github.com/axboe/liburing/pull/1714
+Reported-by: Karan Kurani <karankurani3k@gmail.com>
+Signed-off-by: Jens Axboe <axboe@kernel.dk>
+---
+ io_uring/msg_ring.c | 14 +++++++++++---
+ 1 file changed, 11 insertions(+), 3 deletions(-)
+
+diff --git a/io_uring/msg_ring.c b/io_uring/msg_ring.c
+index b0f73b31c640..c03b22ebae48 100644
+--- a/io_uring/msg_ring.c
++++ b/io_uring/msg_ring.c
+@@ -102,11 +102,19 @@ static int io_msg_ring_cqe_flags(struct io_ring_ctx *target_ctx,
+ 		return 0;
+ 
+ 	*flags = msg->cqe_flags;
+-	if ((*flags & IORING_CQE_F_32) &&
+-	    !(target_ctx->flags & (IORING_SETUP_CQE32 |
+-				   IORING_SETUP_CQE_MIXED)))
++	if (!(*flags & IORING_CQE_F_32))
++		return 0;
++	if (target_ctx->flags & IORING_SETUP_CQE_MIXED)
++		return 0;
++	if (!(target_ctx->flags & IORING_SETUP_CQE32))
+ 		return -EINVAL;
+ 
++	/*
++	 * All CQEs are 32b on a CQE32 ring and each takes a single CQ ring
++	 * entry. IORING_CQE_F_32 is only posted to CQE_MIXED rings, where it
++	 * tells userspace that the CQE spans two entries. Don't pass it on.
++	 */
++	*flags &= ~IORING_CQE_F_32;
+ 	return 0;
+ }
+ 

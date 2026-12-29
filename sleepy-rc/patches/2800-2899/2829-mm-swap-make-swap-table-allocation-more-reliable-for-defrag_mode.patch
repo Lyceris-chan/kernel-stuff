@@ -1,0 +1,41 @@
+From 1a76a1489a8b13b81f62b84c25c8d25f3651ea3f Mon Sep 17 00:00:00 2001
+From: Joshua Hahn <joshua.hahnjy@gmail.com>
+Date: Wed, 16 Dec 2026 05:34:38 -0800
+Subject: [PATCH] mm/swap: make swap table allocation more reliable for
+ defrag_mode
+
+Since commit 4c0ed883e051 ("mm/page_alloc: fix defrag_mode for
+non-reclaimable allocations"), allocations under vm.defrag_mode=1
+that can't reclaim can only fall back to other migratetypes if they pass
+__GFP_KSWAPD_RECLAIM. Because swap_cluster_populate() doesn't pass the
+flag in its atomic attempt, it just fails whenever there are no free
+unmovable pages and no free pageblock to claim, even when there is
+plenty of free memory that can serve the allocation request.
+
+Use GFP_ATOMIC instead of __GFP_HIGH for the atomic attempt, so that it
+wakes kswapd and can fall back to other migratetypes under defrag_mode.
+Keep __GFP_NOMEMALLOC though, so its watermark doesn't change.
+
+In a VM with vm.defrag_mode=1, atomic attempt failure rate across 6M
+attempts was 99.7% without this patch, and was 0.005% across 20k
+attempts with this patch.
+
+Fixes: 07adc4cf1ecd ("mm, swap: implement dynamic allocation of swap table")
+Signed-off-by: Joshua Hahn <joshua.hahnjy@gmail.com>
+---
+ mm/swapfile.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/mm/swapfile.c b/mm/swapfile.c
+index 697ee88f7010..e4c5531bf990 100644
+--- a/mm/swapfile.c
++++ b/mm/swapfile.c
+@@ -587,7 +587,7 @@ swap_cluster_populate(struct swap_info_struct *si,
+ 		lockdep_assert_held(&si->global_cluster_lock);
+ 	lockdep_assert_held(&ci->lock);
+ 
+-	if (!swap_cluster_alloc_table(si, ci, __GFP_HIGH | __GFP_NOMEMALLOC |
++	if (!swap_cluster_alloc_table(si, ci, GFP_ATOMIC | __GFP_NOMEMALLOC |
+ 					      __GFP_NOWARN, true))
+ 		return ci;
+ 

@@ -15,11 +15,11 @@ moved, so the full ledger is not duplicated here.
 
 | | |
 |---|---|
-| Snapshot | `next-20261221`, commit `742bc5bf1c12` (tag object `da58f0caf497`) |
-| Source | `https://git.kernel.org/pub/scm/linux/kernel/git/next/linux-next.git/snapshot/next-20261221.tar.gz` |
+| Snapshot | `next-20261229`, commit `7fb701e686ca` (tag object `546307c6c647`) |
+| Source | `https://git.kernel.org/pub/scm/linux/kernel/git/next/linux-next.git/snapshot/next-20261229.tar.gz` |
 | Snapshot tree `Makefile` | `7.4.0` — the base release, **deliberately not used in the release name** |
-| Kernel release | `2026.12.21-2-sleepy-next` |
-| Package | `linux-sleepy-next-2026.12.21-2` |
+| Kernel release | `2026.12.29-1-sleepy-next` |
+| Package | `linux-sleepy-next-2026.12.29-1` |
 
 ### Versioning: the snapshot date, not the base rc
 
@@ -3477,3 +3477,85 @@ base source tree and by reverse-apply/`git apply --check` behavior.
   work-item `#6361` (userq fences on EXPLICIT_SYNC BOs) remains watch-only for
   this hybrid; `#6333`/`#6346`/`#6347` have no patch.
 - Verification: see root `CHANGELOG.md` under `2026.12.21-2`.
+
+
+## Sweep and bump 2026-12-29 — `next-20261229`, 234 listed / 189 applied / 45 skips (`2026.12.29-1`)
+
+Linux-next published **`next-20261229`** (tag object
+`546307c6c6473bcfb27624f046b71dad4f017313`, peeled commit
+`7fb701e686ca2395cb196a473617499557d0e56c`, snapshot `Makefile` 7.4.0, archive
+HTTP 200). The preview base moves from `next-20261221` to `next-20261229`;
+`pkgrel` resets to 1, release **`2026.12.29-1`**. Series state: **234 listed /
+189 applied / 45 documented baseline skips**. The nine new skips are carries
+whose changes landed in the snapshot base; they remain in the rc series and in
+preview `source=()` for consistency, and are baselined in
+`.claude/skills/kernel-verify/known-issues.json`.
+
+### Added (7, shared with rc; provenance in `sleepy-rc/PATCH_SOURCES.md`)
+
+- `1507` drm/amdgpu: escalate if shader stays busy after a compute pipe reset —
+  Dominic Jackson Young, v4 `<20261228-fix3-staging-v4-1-ae207a570009@proton.me>`
+  (Fixes `913c0d83be57`, Cc stable). Preview copy adapted to the salkim UserQ
+  `amdgpu_gfx_reset_mes_compute()` context and placed **after `9321`** at the
+  end of `source=()` so the `if (uq)` state guard and `remove_bad_queue:` block
+  are present when it applies.
+- `1509` drm/amdgpu: don't set the valid bit for GDS/GWS/OA PTEs — Gyula Sebok,
+  v2 `<20261229124042.63203-2-gyula.sbk@gmail.com>` (Fixes `d38ceaf99ed0`,
+  Cc stable).
+- `1510` drm/amdgpu: don't set the valid bit for doorbell PTEs — Gyula Sebok,
+  v2 `<20261229124042.63203-3-gyula.sbk@gmail.com>` (Fixes `5f2f78314c5c`,
+  Cc stable).
+- `1908` io_uring: start a linked timeout before a blocking io-wq attempt —
+  Dominik Frisch, `<20261227180629.76244-1-dominik.a.frisch@icloud.com>`
+  (Fixes `b53e523261bf`, Cc stable).
+- `1909` io_uring/poll: don't reissue a request that is still queued — Dominik
+  Frisch, `<20261228223547.67226-1-dominik.a.frisch@icloud.com>`
+  (Fixes `6e5aedb9324a`).
+- `2828` mm/swap: don't retry swap table allocation from reclaim context —
+  Joshua Hahn, upstream `0547b69ed82e` (Fixes `07adc4cf1ecd`; also CachyOS).
+- `2829` mm/swap: make swap table allocation more reliable for defrag_mode —
+  Joshua Hahn, upstream `1a76a1489a8b` (Fixes `07adc4cf1ecd`; also CachyOS).
+
+### Newly absorbed in `next-20261229` (9 baseline skips; 8 shared with rc + preview-only `2433`)
+
+| Patch | Upstream commit in `next-20261229` |
+|---|---|
+| `1425` | `56077dbc85d0` drm/vblank restore-timestamp delta |
+| `1504` | `eb161a4bea1e` drm/sched preserve `entity->rq` |
+| `1905` | `d8d90e5c1d36` io_uring defer request file release |
+| `1906` | `b8d0f9b9c426` io_uring 2-entry CQE_MIXED ring |
+| `1907` | `d59d080b7061` io_uring timeout/link CQE order |
+| `2097` | `e53149d85385` io_uring/net polled accept wakeup |
+| `2098` | `604734cca858` io_uring local task_work retry |
+| `2099` | `f7abcf846258` io_uring announce local task_work |
+| `2433` | `d719027408fe` sched_ext PM bypass balance |
+
+The 45 skips are the previous 36 plus these nine; the verifier and
+`audit_series.py` report no unexpected failure.
+
+### Preview-only adaptations
+
+- **`2003` `block/bfq: serialize request dispatching`** was refreshed for
+  `next-20261229`: `bfq_dispatch_request()` now calls
+  `bfq_update_dispatch_stats(bfqd, rq, ...)` with the new signature, and
+  `clear_bit_unlock(BFQ_DISPATCHING, &bfqd->run_state)` runs before dispatch
+  statistics; hunk offsets/context updated. The rc copy is unchanged.
+- **`1164` (both packages):** the MCCS clear condition was tightened to
+  `freesync_vcp_code && !mccs_freesync_supported`, so zero-VCP HDMI sinks are
+  not cleared (aligning with upstream `d19964f7f912`/`205484ebf07f`) while the
+  MSI MAG251RX still clears.
+- The 10 rc-only mainline/stable carries (`1426`, `1427`, `1911`-`1913`,
+  `2017`, `2514`-`2516`, `2827`) and the 18 rc-only `queue-7.4` io_uring
+  backports (`1914`-`1931`; details in `sleepy-rc/PATCH_SOURCES.md`) are not
+  listed in the preview because `next-20261229` already contains their upstream
+  commits. `1507`/`1509`/`1510`/`1908`/`1909`/`2828`/`2829` are absent from the
+  base and remain listed here.
+- The carried PRT (`0900`-`0909`) and salkim UserQ (`9200`-`9243`, `9300`-`9321`)
+  stacks are unchanged. Preview candidate dispositions match the rc ledger:
+  no new CAST/NAP release; CAKE v20, DMUB wait v3, userq trylock v2, I2C
+  serialize, VRR throttling v6 and the other deferred items remain deferred;
+  work items `#6364`, `#6369`, `#6154`, `#6359`, `#6368`, `#6383` and `#6343`/
+  `#6111` have no on-target accepted patch beyond what is carried.
+- Sources checked, Phoronix, work items, Salkim (all branches) and CachyOS
+  details are recorded in `sleepy-rc/PATCH_SOURCES.md` under this date.
+- Verification: see root `CHANGELOG.md` under `2026.12.29-1`.

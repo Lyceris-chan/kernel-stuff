@@ -1,0 +1,62 @@
+From 0547b69ed82e47248999e4b12e82d56ca6fc4953 Mon Sep 17 00:00:00 2001
+From: Joshua Hahn <joshua.hahnjy@gmail.com>
+Date: Wed, 16 Dec 2026 05:34:39 -0800
+Subject: [PATCH] mm/swap: don't retry swap table allocation from reclaim
+ context
+
+When swap_cluster_populate() can't allocate a swap table atomically, it
+drops the cluster locks and retries with GFP_KERNEL. Every caller of
+shrink_folio_list() runs with PF_MEMALLOC set, though. In that context,
+the retry is unlikely to do better than the atomic attempt:
+- Both attempts pass __GFP_HIGH | __GFP_NOMEMALLOC, so they get the same
+  min / 2 watermark and no access to the PF_MEMALLOC reserves.
+- __alloc_pages_slowpath() gives up before direct reclaim and compaction
+  when PF_MEMALLOC is set, to avoid reclaim recursion.
+
+The retry also doesn't pass __GFP_NOWARN, so failures trigger page
+allocation warnings. Even with warn_alloc()'s limit of one warning every
+10 seconds, these show up O(100k) times per day across the Meta fleet.
+
+Skip the retry under PF_MEMALLOC and put the cluster back on the
+free list, as the existing failure path does. Callers outside of reclaim
+are left unchanged and keep the fallback.
+
+In the worst case, shrink_folio_list() activates the folio instead of
+reclaiming it, the same as when the retry fails today.
+
+Fixes: 07adc4cf1ecd ("mm, swap: implement dynamic allocation of swap table")
+Signed-off-by: Joshua Hahn <joshua.hahnjy@gmail.com>
+---
+ mm/swapfile.c | 12 +++++++++++-
+ 1 file changed, 11 insertions(+), 1 deletion(-)
+
+diff --git a/mm/swapfile.c b/mm/swapfile.c
+index e4c5531bf990..0f40818e48b5 100644
+--- a/mm/swapfile.c
++++ b/mm/swapfile.c
+@@ -570,7 +570,7 @@ static void swap_cluster_assert_empty(struct swap_cluster_info *ci,
+ 
+ /*
+  * Allocate swap table for one cluster. Attempt an atomic allocation first,
+- * then fallback to sleeping allocation.
++ * then fallback to sleeping allocation outside of reclaim.
+  */
+ static struct swap_cluster_info *
+ swap_cluster_populate(struct swap_info_struct *si,
+@@ -591,6 +591,16 @@ swap_cluster_populate(struct swap_info_struct *si,
+ 					      __GFP_NOWARN, true))
+ 		return ci;
+ 
++	/*
++	 * Under PF_MEMALLOC, the fallback can't reclaim and has the same
++	 * watermark as the atomic attempt, so it is unlikely to do better.
++	 */
++	if (current->flags & PF_MEMALLOC) {
++		move_cluster(si, ci, &si->free_clusters, CLUSTER_FLAG_FREE);
++		spin_unlock(&ci->lock);
++		return NULL;
++	}
++
+ 	/*
+ 	 * Try a sleep allocation. Each isolated free cluster may cause
+ 	 * a sleep allocation, but there is a limited number of them, so

@@ -22,10 +22,9 @@ Signed-off-by: Jens Axboe <axboe@kernel.dk>
  2 files changed, 25 insertions(+), 4 deletions(-)
 
 diff --git a/block/bfq-iosched.c b/block/bfq-iosched.c
-index 3cab8c928..32d07ad2a 100644
 --- a/block/bfq-iosched.c
 +++ b/block/bfq-iosched.c
-@@ -5302,6 +5302,18 @@ static struct request *bfq_dispatch_request(struct blk_mq_hw_ctx *hctx)
+@@ -5307,6 +5307,18 @@
  	struct bfq_queue *in_serv_queue;
  	bool waiting_rq, idle_timer_disabled = false;
  
@@ -44,15 +43,15 @@ index 3cab8c928..32d07ad2a 100644
  	spin_lock_irq(&bfqd->lock);
  
  	in_serv_queue = bfqd->in_service_queue;
-@@ -5313,6 +5325,7 @@ static struct request *bfq_dispatch_request(struct blk_mq_hw_ctx *hctx)
+@@ -5318,6 +5330,7 @@
  			waiting_rq && !bfq_bfqq_wait_request(in_serv_queue);
  	}
  
 +	clear_bit_unlock(BFQ_DISPATCHING, &bfqd->run_state);
- 	spin_unlock_irq(&bfqd->lock);
- 	bfq_update_dispatch_stats(hctx->queue, rq,
- 			idle_timer_disabled ? in_serv_queue : NULL,
-@@ -7205,6 +7218,8 @@ static int bfq_init_queue(struct request_queue *q, struct elevator_queue *eq)
+ 	bfq_update_dispatch_stats(bfqd, rq,
+ 				  idle_timer_disabled ? in_serv_queue : NULL,
+ 				  idle_timer_disabled);
+@@ -7193,6 +7206,8 @@
  	eq->elevator_data = bfqd;
  	q->elevator = eq;
  
@@ -61,7 +60,7 @@ index 3cab8c928..32d07ad2a 100644
  	/*
  	 * Our fallback bfqq if bfq_find_alloc_queue() runs into OOM issues.
  	 * Grab a permanent reference to it, so that the normal code flow
-@@ -7320,8 +7335,6 @@ static int bfq_init_queue(struct request_queue *q, struct elevator_queue *eq)
+@@ -7308,8 +7323,6 @@
  	/* see comments on the definition of next field inside bfq_data */
  	bfqd->actuator_load_threshold = 4;
  
@@ -71,10 +70,9 @@ index 3cab8c928..32d07ad2a 100644
  	 * The invocation of the next bfq_create_group_hierarchy
  	 * function is the head of a chain of function calls
 diff --git a/block/bfq-iosched.h b/block/bfq-iosched.h
-index 355a731e2..57ef24820 100644
 --- a/block/bfq-iosched.h
 +++ b/block/bfq-iosched.h
-@@ -504,12 +504,22 @@ struct bfq_io_cq {
+@@ -504,12 +504,22 @@
  	unsigned int requests;	/* Number of requests this process has in flight */
  };
  
@@ -97,7 +95,7 @@ index 355a731e2..57ef24820 100644
  	/* device request queue */
  	struct request_queue *queue;
  	/* dispatch queue */
-@@ -795,8 +805,6 @@ struct bfq_data {
+@@ -795,8 +805,6 @@
  	/* fallback dummy bfqq for extreme OOM conditions */
  	struct bfq_queue oom_bfqq;
  
@@ -106,6 +104,3 @@ index 355a731e2..57ef24820 100644
  	/*
  	 * bic associated with the task issuing current bio for
  	 * merging. This and the next field are used as a support to
--- 
-2.54.0
-

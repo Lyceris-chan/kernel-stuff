@@ -3,11 +3,11 @@
 `linux-sleepy-rc` is a custom Arch Linux kernel for one machine: an AMD
 Ryzen 7 7700 (Zen 4) desktop with a Radeon RX 9070 XT (Navi 48 / RDNA 4). It is
 built from **mainline Linux 7.4** plus a sanitized
-[CachyOS](https://github.com/CachyOS/linux-cachyos) patchset, in a 199-patch
+[CachyOS](https://github.com/CachyOS/linux-cachyos) patchset, in a 234-patch
 series. It is not a general-purpose kernel.
 
-**Base version:** `7.4.0-2` · **Artifact:**
-`linux-sleepy-rc-7.4.0-2-x86_64.pkg.tar.zst`
+**Base version:** `7.4.0-3` · **Artifact:**
+`linux-sleepy-rc-7.4.0-3-x86_64.pkg.tar.zst`
 
 ## Target hardware
 
@@ -127,8 +127,10 @@ fix lands.
 
 ## Patch series
 
-199 patches after the Linux 7.4 rebase (the 7.4 base absorbed most of the
-previous 510-patch series; see `PATCH_SOURCES.md`). `PATCH_SOURCES.md` is the
+234 patches after the Linux 7.4 rebase (the 7.4 base absorbed most of the
+previous 510-patch series; see `PATCH_SOURCES.md`). The 2026-12-29 sweep added
+35 rc patches: GPU/display/io_uring/mm fixes and 18 `queue-7.4` io_uring
+backports that are already in the preview base. `PATCH_SOURCES.md` is the
 authoritative per-patch ledger.
 
 | Range | Category |
@@ -142,7 +144,7 @@ authoritative per-patch ledger.
 | `1300–1399` | GPU core follow-ups (KFD SMI/VM/ioctl validation, CS validation) |
 | `1400–1499` | AMD display follow-ups (VRR, color LUT, HDMI RGB range, DPMS, MST/DSC/DMCUB, EDID, vblank) |
 | `1500–1599` | GPU core follow-ups II (drm/sched, amdkfd checkpoint/procfs, debugger) |
-| `1900–1999` | Block / I/O follow-ups (io_uring, CAKE) |
+| `1900–1999` | Block / I/O follow-ups (io_uring, CAKE, 7.4-stable io_uring backports) |
 | `2000–2099` | Block / I/O / network (bfq, mq-deadline, NVMe, io_uring, CAKE) |
 | `2100–2199` | Memory and swap (zstd, lru_cast, zswap) |
 | `2200–2299` | CPU idle (NAP) |

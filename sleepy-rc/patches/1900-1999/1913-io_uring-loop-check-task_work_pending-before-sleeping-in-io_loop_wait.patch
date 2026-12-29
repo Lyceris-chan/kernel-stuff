@@ -1,0 +1,55 @@
+From ef3a640da41c54572874f94a7a69a41d8df9cb51 Mon Sep 17 00:00:00 2001
+From: Yun Wang <arsenova@a7snv.com>
+Date: Sat, 19 Dec 2026 03:48:03 +0000
+Subject: [PATCH] io_uring/loop: check task_work_pending() before sleeping in
+ io_loop_wait()
+
+Unlike io_cqring_wait_schedule(), io_loop_wait() does not check
+task_work_pending(current) before entering TASK_INTERRUPTIBLE sleep,
+even though __io_run_loop() only runs pending task_work after
+io_loop_wait() returns.
+
+Requests submitted by loop_step() can queue TWA_RESUME task_work on
+current (for example, ____fput from IORING_OP_CLOSE, fixed-file
+teardown, or deferred fput() on io_uring files). Because TWA_RESUME
+only sets TIF_NOTIFY_RESUME, which doesn't interrupt a
+TASK_INTERRUPTIBLE sleep, schedule() blocks with the work still
+pending. If the awaited completion depends on that deferred work (such
+as a pipe write-end close delivering EOF to a reader), io_loop_wait()
+sleeps until a signal or an unrelated wakeup arrives.
+
+This was pointed out by an LLM while testing a change that defers the
+release of bpf_link files to task_work.
+
+Return early from io_loop_wait() when task_work_pending(current) is set
+so __io_run_loop() runs the pending task_work before sleeping. While at
+it, move the misplaced closing parenthesis of unlikely() to cover the
+full condition (non-functional branch-hint cleanup).
+
+Fixes: 033af2b3eb19 ("io_uring: introduce callback driven main loop")
+Cc: stable@vger.kernel.org
+Assisted-by: DeepSeek:deepseek-v4.1-flash-1214
+Signed-off-by: Yun Wang <arsenova@a7snv.com>
+Reviewed-by: Pavel Begunkov <asml.silence@gmail.com>
+Link: https://patch.msgid.link/20261219034738.2729132-2-arsenova@a7snv.com
+Signed-off-by: Jens Axboe <axboe@kernel.dk>
+---
+ io_uring/loop.c | 5 +++--
+ 1 file changed, 3 insertions(+), 2 deletions(-)
+
+diff --git a/io_uring/loop.c b/io_uring/loop.c
+index 3420c63c403b..19834a61fa0e 100644
+--- a/io_uring/loop.c
++++ b/io_uring/loop.c
+@@ -28,8 +28,9 @@ static void io_loop_wait(struct io_ring_ctx *ctx, struct iou_loop_params *lp,
+ 	io_cq_wait_arm(ctx, nr_wait);
+ 
+ 	if (unlikely(io_local_work_pending(ctx) ||
+-		     io_loop_nr_cqes(ctx, lp) <= 0) ||
+-		     READ_ONCE(ctx->check_cq)) {
++		     io_loop_nr_cqes(ctx, lp) <= 0 ||
++		     READ_ONCE(ctx->check_cq) ||
++		     task_work_pending(current))) {
+ 		io_loop_wait_finish(ctx);
+ 		return;
+ 	}

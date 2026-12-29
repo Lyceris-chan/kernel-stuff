@@ -2,12 +2,12 @@
 
 `linux-sleepy-next` is a custom Arch Linux kernel for one machine: an AMD
 Ryzen 7 7700 (Zen 4) desktop with a Radeon RX 9070 XT (Navi 48 / RDNA 4). It is
-built from a **linux-next snapshot (`next-20261221`)** plus a sanitized
-[CachyOS](https://github.com/CachyOS/linux-cachyos) patchset, in a 227-patch
-series. It is not a general-purpose kernel.
+built from a **linux-next snapshot (`next-20261229`)** plus a sanitized
+[CachyOS](https://github.com/CachyOS/linux-cachyos) patchset, in a 234-patch
+listed series. It is not a general-purpose kernel.
 
-**Base version:** `2026.12.21-2` · **Artifact:**
-`linux-sleepy-next-2026.12.21-2-x86_64.pkg.tar.zst`
+**Base version:** `2026.12.29-1` · **Artifact:**
+`linux-sleepy-next-2026.12.29-1-x86_64.pkg.tar.zst`
 
 The release is named for the **snapshot date**, not the mainline release the
 snapshot was cut from — linux-next is a daily tree, and its base release goes
@@ -133,7 +133,8 @@ preview: it exists to exercise the snapshot's display code with IPS enabled.
 
 ## Patch series
 
-227 patch entries in `source=()`, one file per entry. `PATCH_SOURCES.md` is the authoritative per-patch ledger.
+234 patch entries in `source=()`, one file per entry; 189 apply and the same 45
+documented baseline skips cover carries already in `next-20261229`. `PATCH_SOURCES.md` is the authoritative per-patch ledger.
 On a linux-next snapshot a large fraction are skipped rather than failed, since
 the snapshot already carries much of what the series adds — a skip is only safe
 for a self-contained patch, so interdependent groups are excluded outright
@@ -152,7 +153,7 @@ snapshot's `mm/gup.c`.
 | `1200–1299` | AMD PM (amd-pstate, ACPI CPPC) |
 | `1300–1399` | GPU core follow-ups (KFD SMI/VM/ioctl validation, CS validation) |
 | `1400–1499` | AMD display follow-ups (VRR, color LUT, FRL wake, phantom streams, regamma, DPMS, DC_FPU, vblank restore) |
-| `1500–1599` | GPU core follow-ups II (drm/sched entity rq, amdkfd GFX12.0 checkpoint) |
+| `1500–1599` | GPU core follow-ups II (drm/sched entity rq, amdkfd GFX12.0 checkpoint, MES12 compute-reset escalation, GDS/doorbell PTE valid bits) |
 | `1900–1999` | Block / I/O follow-ups (io_uring, CAKE) |
 | `2000–2099` | Block / I/O / network (bfq, mq-deadline, NVMe, io_uring, CAKE) |
 | `2100–2199` | Memory and swap (zstd, lru_cast, gup, zswap) |

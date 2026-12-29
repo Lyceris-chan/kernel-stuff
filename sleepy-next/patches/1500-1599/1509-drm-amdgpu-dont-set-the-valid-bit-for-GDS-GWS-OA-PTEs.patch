@@ -1,0 +1,38 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gyula Sebok <gyula.sbk@gmail.com>
+Date: Tue, 29 Dec 2026 13:40:41 +0100
+Subject: [PATCH v2 1/2] drm/amdgpu: don't set the valid bit for GDS/GWS/OA PTEs
+Message-ID: <20261229124042.63203-2-gyula.sbk@gmail.com>
+
+When userspace maps a GDS, GWS or OA BO into its VM we write a valid
+PTE for it. GDS, GWS and OA are on-chip memory and not VRAM, but the
+PTE still gets a VRAM address and ends up pointing at the start of
+VRAM, at memory owned by other BOs.
+
+radv maps every BO it creates, GDS and OA included, so we can't just
+refuse the mapping. Leave the valid bit off instead.
+
+Fixes: d38ceaf99ed0 ("drm/amdgpu: add core driver (v4)")
+Cc: stable@vger.kernel.org
+Signed-off-by: Gyula Sebok <gyula.sbk@gmail.com>
+---
+ drivers/gpu/drm/amd/amdgpu/amdgpu_ttm.c | 6 +++++-
+ 1 file changed, 5 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/gpu/drm/amd/amdgpu/amdgpu_ttm.c b/drivers/gpu/drm/amd/amdgpu/amdgpu_ttm.c
+index 9ad3b6fa6853..91b43c3a8815 100644
+--- a/drivers/gpu/drm/amd/amdgpu/amdgpu_ttm.c
++++ b/drivers/gpu/drm/amd/amdgpu/amdgpu_ttm.c
+@@ -1451,7 +1451,11 @@ uint64_t amdgpu_ttm_tt_pde_flags(struct ttm_tt *ttm, struct ttm_resource *mem)
+ {
+ 	uint64_t flags = 0;
+ 
+-	if (mem && mem->mem_type != TTM_PL_SYSTEM)
++	/* GDS, GWS and OA offsets are not memory addresses */
++	if (mem && mem->mem_type != TTM_PL_SYSTEM &&
++	    mem->mem_type != AMDGPU_PL_GDS &&
++	    mem->mem_type != AMDGPU_PL_GWS &&
++	    mem->mem_type != AMDGPU_PL_OA)
+ 		flags |= AMDGPU_PTE_VALID;
+ 
+ 	if (mem && (mem->mem_type == TTM_PL_TT ||

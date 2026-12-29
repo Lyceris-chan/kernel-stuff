@@ -3,7 +3,7 @@
 Provenance for every patch in `source=()` of `sleepy-rc/PKGBUILD`.
 
 - **Base:** Linux `v7.4`
-- **Series:** 199 patches
+- **Series:** 234 patches
 - **Companion documents:** `../CHANGELOG.md` records what changed in each
   release. `../LESSONS.md` records the traps. The authoritative range-to-source
   table is in the `patch-audit` skill.
@@ -23,26 +23,26 @@ are supplied by the generator instead, so every row below has a source.
 | `0101–0113` | CachyOS branch squashes | 6 |
 | `1000–1099` | GPU core (GFX12, GMC, SDMA, PSP, TTM, TLB) | 15 |
 | `1300–1399` | GPU core follow-ups (KFD SMI/VM/ioctl validation, CS validation) | 24 |
-| `1400–1499` | AMD display follow-ups (VRR, color LUT, HDMI RGB range, DPMS, MST/DSC, EDID, vblank) | 7 |
-| `1500–1599` | GPU core follow-ups II (drm/sched, KFD checkpoint/procfs, VM/profiler/debug) | 3 |
+| `1400–1499` | AMD display follow-ups (VRR, color LUT, HDMI RGB range, DPMS, MST/DSC, EDID, vblank) | 9 |
+| `1500–1599` | GPU core follow-ups II (drm/sched, KFD checkpoint/procfs, VM/profiler/debug) | 6 |
 | `1100–1199` | AMD display (DCN4, colorops) | 17 |
 | `1200–1299` | AMD power management (amd-pstate, CPPC, SMU PPT) | 16 |
-| `1900–1999` | Block / I/O follow-ups (io_uring, CAKE) | 4 |
-| `2000–2099` | Block, I/O, buffers and network (bfq, mq-deadline, io_uring, r8169, NVMe, CAKE) | 36 |
+| `1900–1999` | Block / I/O follow-ups (io_uring, CAKE, 7.4-stable io_uring backports) | 27 |
+| `2000–2099` | Block, I/O, buffers and network (bfq, mq-deadline, io_uring, r8169, NVMe, CAKE) | 37 |
 | `2100–2199` | Memory management and swap (zstd, lru_cast, zswap) | 7 |
 | `2200–2299` | CPU idle (NAP governor) | 1 |
 | `2300–2399` | Build system and kbuild | 10 |
 | `2400–2499` | Core scheduler and sched-ext | 0 |
-| `2500–2599` | x86, arch, PCI and IOMMU core | 5 |
+| `2500–2599` | x86, arch, PCI and IOMMU core | 8 |
 | `2600–2699` | Time and timers | 0 |
-| `2800–2899` | Memory management, second series (mm/swap and zswap follow-ups) | 12 |
+| `2800–2899` | Memory management, second series (mm/swap and zswap follow-ups) | 15 |
 | `2900–2999` | VFS / core filesystem (splice) | 0 |
 | `3000–3099` | Platform, USB and hwmon (PROM21 chipset temperature) | 0 |
 | `9000–9099` | agd5f staging + userq lifecycle backports | 22 |
 | `9100–9199` | Retry-fault handling v4 (agd5f staging) | 0 |
 | `9300–9399` | Local fixups (`9320`/`9321` UserQ wedge fix) | 2 |
 
-**Total: 199** patch files, all listed in `PKGBUILD`'s `source=()`.
+**Total: 234** patch files, all listed in `PKGBUILD`'s `source=()`.
 
 **`0900–0999` is preview-only (10 patches).** Natalie Vock's PRT
 explicit-sync series is carried in `sleepy-next/` after the base/0113 block and
@@ -14754,3 +14754,259 @@ series positions; the cumulative rc audit is 199/199 and the preview audit is
 - **Salkim (all branches):** `kernel-salkim-74` fetched all five heads: `amdgpu-7.3` `0e5091b92fd7`, `amdgpu-7.4` `2d66f2cfcb24`, `master` `7be4bc52fd9e`, `salkim-7.3` `f30f40101f36`, `salkim-7.4` `a0d0c3a7f0cf`; `linux-salkim` `8af8d27` (`7.3.11-1` PKGBUILD/spec only). `kernel-salkim` remote heads are identical hashes (`ls-remote` matched; its full fetch timed out on the shallow clone, coverage verified via the duplicate `kernel-salkim-74` refs). `salkim-7.4` is unchanged since 2026-12-22 (our hybrid baseline). The new 2026-12-24 `salkim-7.3`/`amdgpu-7.3` stack rebases onto 7.3.11 (1721-commit delta), adds upstream fixes already in `next-20261221`/our adoption set (KFD procfs queue release, vblank, drm/sched, Tom Chung display-overflow batch, `clear stale JPEG`), new selftests and 7.3-only UserQ/VA-batch/timeline updates (`inprocess_gang_priority`, `amdgpu_vm_eviction_lock`, 9244 cross-device fence wait watch). No hybrid-relevant fix requiring a 92xx rebase; carried `9200`–`9243` stay. New salkim-only `drm/amd/pm: Propagate workload profile restore failures.` (`e85da8fb`, no description or sign-off) is not carried.
 - **CachyOS family:** `cachyos-linux` heads refreshed (all branches); `7.4/fixes` + `7.4/cachy` triaged above; `linux-cachyos` `24673f8b` (`7.4.0-3`), `cachymod` `de4511e`, `linux-tkg` `f493642` (BORE, off-target), `sirlucjan-kernel-patches` `7275a4ad` (unchanged), `pixelcluster-kernel` unchanged.
 - **Verification:** see root `CHANGELOG.md` under `7.4.0-2` and `2026.12.21-2`; checksums refreshed with `updpkgsums` in both packages.
+
+## Sweep and bump 2026-12-29 — rc 234 patches (`7.4.0-3`); preview `next-20261229`
+
+Sweep window 2026-12-25 through 2026-12-29. Mainline stays Linux **7.4**
+(`_srctag=linux-7.4`); `sleepy-rc` moves `pkgrel` 2 -> 3, release
+**`7.4.0-3`**, with **234 patches, all 234 applying cleanly in `prepare()`**.
+Linux-next published **`next-20261229`** (tag object
+`546307c6c6473bcfb27624f046b71dad4f017313`, peeled commit
+`7fb701e686ca2395cb196a473617499557d0e56c`, snapshot `Makefile` 7.4.0, archive
+HTTP 200). `sleepy-next` therefore moves from `next-20261221`/`2026.12.21-2` to
+**`next-20261229`/`2026.12.29-1`: 234 listed / 189 applied / 45 documented
+baseline skips** — the previous 36 skips plus 9 carries whose changes are now
+in the snapshot base. This sweep adds 35 new rc patches: 17 from upstream /
+CachyOS / mailing lists (7 shared with the preview) and 18 rc-only 7.4-stable
+io_uring backports from `stable-queue/queue-7.4`.
+
+### New in sleepy-rc (17; 7 shared with the preview)
+
+| Patch | Subject | Author / source | Target / effect |
+|---|---|---|---|
+| `1426` | drm/amd/display: reject invalid per-mode FreeSync timing | Fangzhi Zuo | upstream `d19964f7f912` (Fixes `e4dca268eea6`; Reviewed-by Roman Li; Tested-by Daniel Wheeler; via CachyOS `7.4/fixes` `bc4276e1f6c6`, also `queue-7.4`) | Zero EDID FreeSync VCP does not mean no FreeSync; keep capability from the parsed range and reject modes whose max-refresh vtotal would fall below nominal (e.g. 720x576p50). KUnit coverage added. **rc-only; already in `next-20261229`.** rc copy context-adapted to v7.4. |
+| `1427` | drm/amd/display: align VRR timing gate with FreeSync module | Fangzhi Zuo | upstream `205484ebf07f` (Fixes `d19964f7f912`; Reviewed-by Harry Wentland; Tested-by Pei-Hsin Yang, Daniel Wheeler; via CachyOS `7.4/fixes` `8f44c627cb91`, also `queue-7.4`) | Uses `mod_freesync_calc_nominal_field_rate()` for the per-CRTC VRR timing gate, caps usable max at nominal refresh and requires the FreeSync module's 10 Hz span; allows 4K120/1080p60 while still rejecting degenerate ranges. **rc-only; already in `next-20261229`.** rc copy context-adapted to v7.4. |
+| `1507` | drm/amdgpu: escalate if shader stays busy after a compute pipe reset | Dominic Jackson Young | v4 `<20261228-fix3-staging-v4-1-ae207a570009@proton.me>` (2026-12-28; Fixes `913c0d83be57`; Closes ROCm/TheRock#10783; Cc stable) | Shared. MES12 compute pipe reset fallback reported success even when TA/SPI stayed busy; record fallback and add optional `check_pipe_reset` callback polling `GRBM_STATUS` up to timeout so a wedged queue escalates to a full GPU reset instead of leaving the device wedged. rc copy context-adapted to v7.4; preview copy adapted to the salkim UserQ `amdgpu_gfx_reset_mes_compute()` context and ordered after `9321`. |
+| `1509` | drm/amdgpu: don't set the valid bit for GDS/GWS/OA PTEs | Gyula Sebok | v2 1/2 `<20261229124042.63203-2-gyula.sbk@gmail.com>` (2026-12-29; Fixes `d38ceaf99ed0`; Cc stable) | Shared. GDS/GWS/OA are on-chip, not VRAM; mapping them wrote a valid PTE with a VRAM address (start of VRAM/other BOs). Leave the valid bit clear. |
+| `1510` | drm/amdgpu: don't set the valid bit for doorbell PTEs | Gyula Sebok | v2 2/2 `<20261229124042.63203-3-gyula.sbk@gmail.com>` (2026-12-29; Fixes `5f2f78314c5c`; Cc stable) | Shared. Doorbell BO PTEs held a BAR offset, not a bus address, and the system bit could produce a no-retry PDE on GFX12.1; leave valid and system bits clear. |
+| `1908` | io_uring: start a linked timeout before a blocking io-wq attempt | Dominik Frisch | `<20261227180629.76244-1-dominik.a.frisch@icloud.com>` (2026-12-27; Fixes `b53e523261bf`; Cc stable) | Shared. Since `b53e523261bf`, a linked timeout was queued after `def->issue()`, so an op forced to blocking io-wq could block before the timer started. Queue it first for blocking io-wq attempts; reproduction: splice from empty pipe + 100 ms linked timeout. |
+| `1909` | io_uring/poll: don't reissue a request that is still queued | Dominik Frisch | `<20261228223547.67226-1-dominik.a.frisch@icloud.com>` (2026-12-28; Fixes `6e5aedb9324a`; Assisted-by Claude Opus 5.6) | Shared. A maskless poll wakeup leaves a one-shot entry queued; only reissue when an entry is gone, instead of burning `APOLL_MAX_RETRY` on a still-waiting request (nonblocking signalfd case). |
+| `1911` | io_uring/msg_ring: don't pass IORING_CQE_F_32 to CQE32 rings | Jens Axboe | upstream `6a3c25e545e4` (2026-12-25; Fixes `e26dca67fde1`; Cc stable; Reported-by Karan Kurani) | rc-only; already in `next-20261229`. Clear `IORING_CQE_F_32` for a CQE32 target ring; the flag is only meaningful for CQE_MIXED and made liburing advance the CQ head by two (skipping completions). |
+| `1912` | io_uring/poll: don't claim a wakeup without getting ownership | Kavish Sathia | upstream `956777df0039` (2026-12-19; Fixes `aa43477b0402`; Cc stable; Reported-by Syed Ali) | rc-only; already in `next-20261229`. Return 0 from `io_poll_wake()` when ownership was not acquired so an exclusive waitqueue wakeup is not lost. rc copy context-adapted to v7.4's `req->flags &= ~REQ_F_SINGLE_POLL` form. |
+| `1913` | io_uring/loop: check task_work_pending() before sleeping in io_loop_wait() | Yun Wang | upstream `ef3a640da41c` (2026-12-19; Fixes `033af2b3eb19`; Cc stable; Reviewed-by Pavel Begunkov) | rc-only; already in `next-20261229`. `io_loop_wait()` slept with `TIF_NOTIFY_RESUME` work pending (TWA_RESUME does not interrupt TASK_INTERRUPTIBLE); return early to run it. |
+| `2017` | block: check request adjacency before blk_rq_merge_ok() | Fengnan Chang | upstream `5705367ccee6` (2026-12-10; Reviewed-by Christoph Hellwig; via CachyOS `7.4/fixes` `0b07ee6ba850`) | rc-only; already in `next-20261229`. Check `blk_try_merge()` before the heavier `blk_rq_merge_ok()` in `blk_attempt_bio_merge()`, saving 80-104 instructions per random I/O and +1.8-4.1% IOPS in posted single-CPU tests. |
+| `2514` | Revert "mm: memcg: skip the RCU lock when the memcg is not dying" | Hui Zhu | upstream `9c3ecc88bae4` (2026-12-10; Reverts `7c0a645068de`; Reported-by Muchun Song; Acked-by Muchun Song, Shakeel Butt; Reviewed-by Harry Yoo; Cc stable) | rc-only; already in `next-20261229`. The RCU-lock skip broke ordering between per-memcg stat updates and offline reparenting, losing non-hierarchical stats; restore the RCU read lock. |
+| `2515` | sched/core: Preserve WF_RQ_SELECTED across queued wakeups | Kuba Piecuch | upstream `77a227669756` (2026-11-30; Fixes `3539c6411a7c`; Cc stable #v6.15+; Acked-by Tejun Heo; Reviewed-by Andrea Righi; Acked-by Peter Zijlstra) | rc-only; already in `next-20261229`. Carries `WF_RQ_SELECTED` across the ttwu wakelist like `WF_MIGRATED`, so sched_ext BPF schedulers with `SCX_OPS_ALLOW_QUEUED_WAKEUP` receive `SCX_ENQ_CPU_SELECTED` and don't undercount select_cpu fallbacks. |
+| `2516` | sched_ext, sched/fair: Flush removed fair load on scx_switched_all | Peng Huang | upstream `822f7ebbcd14` (2026-12-08; Fixes `f0e1a0643a59`; Cc stable; Reviewed-by Vincent Guittot; Acked-by Peter Zijlstra) | rc-only; already in `next-20261229`. Flush pending `cfs_rq->removed` PELT load once per CPU when switching to sched_ext, avoiding frozen stale root fair util_sum and `lost_idle_time` inflation. |
+| `2827` | mm/list_lru: fix potential infinite loop on xa node allocation failure | Muchun Song | upstream `2912c540bde1` (2026-11-22; Fixes `28e98022b31e`; Reported-by Sashiko; Acked-by Qi Zheng; Reviewed-by Jose A. Perez de Azpillaga; Tested-by Chris Down; Cc stable) | rc-only; already in `next-20261229`. Stop the outer memcg-list_lru walk when `xas_error()` is set so sustained xa_node allocation failure under IRQs-disabled `i_pages.xa_lock` cannot spin forever (RCU stall/hard lockup). |
+| `2828` | mm/swap: don't retry swap table allocation from reclaim context | Joshua Hahn | upstream `0547b69ed82e` (2026-12-16; Fixes `07adc4cf1ecd`; also CachyOS `7.4/fixes` `0547b69ed82e`) | Shared. `swap_cluster_populate()` dropped locks to retry `GFP_KERNEL` under `PF_MEMALLOC`, where slowpath cannot reclaim/compact anyway and `!__GFP_NOWARN` spams allocation warnings; skip the retry under `PF_MEMALLOC`. |
+| `2829` | mm/swap: make swap table allocation more reliable for defrag_mode | Joshua Hahn | upstream `1a76a1489a8b` (2026-12-16; Fixes `07adc4cf1ecd`; also CachyOS `7.4/fixes` `1a76a1489a8b`) | Shared. Use `GFP_ATOMIC` for the atomic swap-table attempt so `__GFP_KSWAPD_RECLAIM` lets `vm.defrag_mode=1` fall back to other migratetypes; reported atomic failure rate 99.7% -> 0.005%. |
+
+### 7.4-stable io_uring backports in sleepy-rc (18, rc-only)
+
+Taken from `stable-queue/queue-7.4` (`master` `a30cc9c96d1a`, 2026-12-28). Each
+carries Sasha Levin's stable commit hash and the upstream commit hash in its
+header; all 18 are already in `next-20261229`, so they are rc-only. They apply
+cumulatively on top of the 216-patch rc series and were audited at their
+positions after `1913`.
+
+| Patch | Subject | Author, date, upstream / stable | Target / effect |
+|---|---|---|---|
+| `1914` | io_uring/io-wq: don't change the io-wq CPU mask on CPU hotplug | Hang Zhengyang, 2026-12-05, `d7b3d59c8d1e` / `f76095efeea2` | Set/clear CPU-hotplug callbacks were clobbering the cpuset-derived `wq->cpu_mask` for existing workers; leave the mask to cpuset updates. |
+| `1915` | io_uring/net: restore msg_controllen on compat sendmsg retry | Hang Zhengyang, 2026-12-05, `3a3bc24f5a20` / `fb5bc37433bd` | Compat cmsg conversion rewrote `msg_controllen` to the native size; save it before each attempt and restore after, avoiding an over-read on retry. |
+| `1916` | io_uring/fdinfo: don't skip the SQE after a 128-byte one | Hang Zhengyang, 2026-12-05, `16f74d61bdf2` / `8d88960157dd` | 128-byte SQEs on an `IORING_SETUP_SQE_MIXED` ring advanced both `i` and `sq_head`, skipping the next SQE and running past the tail. |
+| `1917` | io_uring/futex: don't fail a cancelled futexv wait that got woken | Hang Zhengyang, 2026-12-06, `0ec58253028f` / `f41131d03764` | A FUTEX_WAITV woken at the same time as cancellation returned failure; only fail on actual cancellation. |
+| `1918` | io_uring/kbuf: keep ring buffer selection length within MAX_RW_COUNT | Hang Zhengyang, 2026-12-06, `b6fc5e287c18` / `e3f154c2ff56` | Clamp selected ring length to `MAX_RW_COUNT` before committing, preventing 2 GiB+ length truncation. |
+| `1919` | io_uring/net: cap a non-bundle multishot recv at the remaining limit | Hang Zhengyang, 2026-12-06, `7b60ba6c0972` / `e3fafd610326` | Enforce `sqe->optlen` total byte limit on non-bundle multishot receives as the bundle path already did. |
+| `1920` | io_uring/zcrx: reclaim returned fallback buffers before ENOMEM | Juanlu Herrero, 2026-11-23, `86c489ce3588` / `148fca913003` | Drain the refill ring on an allocation miss and retry once, dropping `alloc_lock` during drain so buffer returns can proceed. |
+| `1921` | io_uring/zcrx: check the DMA address alignment of large rx buffers | Hang Zhengyang, 2026-12-07, `84f45d800ab2` / `e0e2a53fd709` | Check segment start alignment as well as length; reject misaligned areas with `-ERANGE`, since page-pool/MTT mappings require natural alignment. |
+| `1922` | io_uring/cancel: skip SQPOLL in group-exit scan | Zhao Gongyi, 2026-12-11, `67597874f250` / `9c4de5209b40` | Avoid waiting on a busy SQPOLL ring's `uring_lock` while scanning timeouts on group exit. |
+| `1923` | io_uring/waitid: don't copy siginfo on cancellation | Tomás Senart, 2026-12-14, `6a2bf82d9143` / `6155ea46d931` | Only copy `siginfo` on real completion, not when cancelling another process's waitid request (separate address space could fault). |
+| `1924` | io_uring: restore fixed files when pipe setup fails | Shawn Shao, 2026-12-14, `de2d3e9987c7` / `b263bc985b8a` | When IORING_OP_PIPE fails with `-EFAULT` after replacing fixed-file slots, restore the previous resource nodes instead of leaving slots freed. |
+| `1925` | io_uring/waitid: hash requests that wait for a specific pid | Jens Axboe, 2026-12-14, `d245d78696c9` / `c4504735d956` | Hash per-task wait entries by pid so a child state change does not run callbacks for every pending waitid request; avoids O(N^2) on many children. |
+| `1926` | io_uring/net: cap a non-bundle multishot recv per invocation | Hang Zhengyang, 2026-12-07, `9a5e16fbd705` / `9aa15f5436ce` | Set `IORING_RECV_MSHOT_CAP` and requeue once `sqe->len` is reached without bundles, instead of retrying while data remains. |
+| `1927` | io_uring/wait: clamp min_events as unsigned | Yichong Chen, 2026-11-24, `dfc777925f1c` / `0004828fafd0` | `io_uring_enter()` passes a u32 `min_complete`; clamping as signed made values above INT_MAX negative and returned immediately. Clamp unsigned. |
+| `1928` | io_uring/net: recheck buffer exhaustion before continuing bundled | Forest Huang, 2026-12-17, `9d846c814d90` / `d782245fdf80` | A bundle send stopping at `sr->len` left `REQ_F_BL_EMPTY` set even though the head buffer still had bytes; clear the stale hint. |
+| `1929` | io_uring/cancel: don't miss the last completion | Josef Bacik, 2026-12-17, `07b2d8a0ea75` / `c6f97bf11d62` | Read the in-flight count before the exit check so a completing IOPOLL thread cannot leave an exiting thread sleeping forever. |
+| `1930` | io_uring/cancel: let io-wq finish bounded work on process exit | Jens Axboe, 2026-12-17, `ecb0532fecca` / `d7e8c74959e2` | Stop cancelling not-yet-started bounded io-wq work on thread-group exit so regular file writes complete as before. |
+| `1931` | io_uring/net: don't retry MSG_WAITALL receives on SOCK_SEQPACKET | Samridh, 2026-12-17, `7f8ecf0eea7b` / `a18c977196d4` | A short record on SOCK_SEQPACKET is a complete receive even with MSG_WAITALL; retrying appended the next record. |
+
+Three other `queue-7.4` io_uring patches were deliberately not carried because
+they are inert on this x86_64 desktop: `io_uring: avoid 32-bit overflow of
+min_wait_usec in io_get_ext_arg()` (`ffec39621f40`; 32-bit `long` only),
+`io_uring/napi: use ktime_get() to avoid 32-bit overflow in busy polling`
+(`2428ce599707`; 32-bit only), and `io_uring/memmap: give ring mappings the
+kernel's cache colour` (`cf36347b2896`; only architecture-visible on
+aliasing-cache CPUs; x86_64 ignores the pgoff). The rest of `queue-7.4` —
+`blkdev_llseek` (generic; still not rc), Bluetooth btusb/hci, rtw88 USB,
+amd-pmf NPU metrics (no NPU on Ryzen 7 7700) and drm/msm DP — is off-target or
+already documented as not carried. `queue-7.4` also carries Sasha's backports of
+`1426`/`1427` and of `2093`-`2095` (the latter three were already in the rc
+series from the 2026-12-18 sweep).
+
+### Shared changes and adaptations
+
+- **`1164` (both packages):** the added MCCS clear condition is tightened from
+  `(!freesync_vcp_code || (freesync_vcp_code && !mccs_freesync_supported))` to
+  `freesync_vcp_code && !mccs_freesync_supported`. A zero VCP code therefore no
+  longer clears capability (matching upstream `d19964f7f912`/`205484ebf07f`),
+  while the MSI MAG251RX (VCP present, MCCS unsupported) still clears so it is
+  not advertised as VRR-capable.
+- **`2003` (preview only):** `block/bfq: serialize request dispatching` was
+  refreshed against `next-20261229`'s `bfq_dispatch_request()` /
+  `bfq_update_dispatch_stats(bfqd, rq, ...)` layout, with `clear_bit_unlock()`
+  before dispatch stats and updated hunk offsets. The rc copy is unchanged and
+  applies to v7.4.
+- **`1507` (both):** rc copy context-adapted to v7.4; preview copy adapted to
+  the salkim UserQ `amdgpu_gfx_reset_mes_compute()` context (`if (uq)` state
+  guard and `remove_bad_queue:` block) and placed after `9321` at the end of the
+  preview `source=()` list, since it must land after the 92xx/93xx gfx.c stack.
+- **`1426`/`1427`/`1912` (rc):** context adapted to v7.4 only; code changes and
+  trailers unchanged. `1914`-`1931` use the stable-queue backports verbatim.
+
+### Preview absorptions and base bump (`next-20261229`)
+
+Nine carries are now upstream in `next-20261229` and are skipped there (all
+nine remain in `sleepy-rc`, where they apply to v7.4):
+
+| Patch | Upstream commit in `next-20261229` |
+|---|---|
+| `1425` | `56077dbc85d0` drm/vblank restore-timestamp delta |
+| `1504` | `eb161a4bea1e` drm/sched preserve `entity->rq` |
+| `1905` | `d8d90e5c1d36` io_uring defer request file release |
+| `1906` | `b8d0f9b9c426` io_uring 2-entry CQE_MIXED ring |
+| `1907` | `d59d080b7061` io_uring timeout/link CQE order |
+| `2097` | `e53149d85385` io_uring/net polled accept wakeup |
+| `2098` | `604734cca858` io_uring local task_work retry |
+| `2099` | `f7abcf846258` io_uring announce local task_work |
+| `2433` | `d719027408fe` sched_ext PM bypass balance (preview-only carry) |
+
+The preview adds the seven shared new carries (`1507`, `1509`, `1510`, `1908`,
+`1909`, `2828`, `2829`); all 234 entries are listed and 45 skips are baselined
+in `.claude/skills/kernel-verify/known-issues.json` (the prior 36 plus these
+9). No `sleepy-next` patch file was added for the 10 rc-only mainline/stable
+carries (`1426`, `1427`, `1911`-`1913`, `2017`, `2514`-`2516`, `2827`) or the
+18 rc-only stable io_uring backports (`1914`-`1931`) because the snapshot
+already contains their upstream commits.
+
+### Deferred / rejected candidates this sweep
+
+- **AMD display/GPU mail:** CAKE v20 remains deferred (Sashiko 9 findings: 1
+  High / 5 Medium; v21 split planned); `2052`-`2055` stay at v19. DMUB wait v3
+  self-NAKed. UserQ trylock v2 NAKed by Prike Liang. The amdgpu I2C serialize
+  patch (`<20261229161030.68914-1-anton@polit.no>`, also referenced in work items
+  `#3672`/`#5841`/`#6375`) is deferred per agd5f's preference for a per-line
+  lock. Sasha Levin's SVM split OOM series has 8 Sashiko findings; Amber Lin's
+  DQM gfx9 lock fix is off-target; Malachi Capela's v2 reset fix targets
+  Navi 21; Arunpravin's dirty-ranges series and Suyuan's zero-pages patch have
+  Sashiko findings (the latter perf-only); BACO reset-method ABI findings;
+  Yuho sysfs cleanup and Mu Zihao RFC are not ready. Dmitry's VRR flip
+  throttling v6 (3 patches incl. scanout 13-bit, related to work item `#6364`)
+  is unreviewed/Sashiko Low and tested only on DCN3.5 — defer. Cursor color
+  pipeline v2 deferred. `1508` (Jesse Zhang userq detach doorbell on create
+  failure) is a duplicate of carried `9070` (same detach + `kref_put` create
+  failure path) — not added. The separate io_uring mail candidates were also
+  deferred: MSG_WAITALL MSG_PEEK/MSG_TRUNC fail on v7.4 (no
+  `io_net_recv_retry`), waitid multishot growth helpers are absent on v7.4,
+  and the EALREADY connect retry is vsock-only. PCIe Gen6 root-port recognition (`#6368`, superm1)
+  has Reviewed-by Alex but this machine is PCIe Gen4 — off-target. Work item
+  `#6383` writeback-sleep patch is off-target/unused; `#6343`/`#6111` eDP OLED
+  backlight quirks are eDP-only; `#6369` HDMI VRR/VTEM patch is already in
+  v7.4; `#6364` DCN4.0.1 VRR underflow has no accepted patch yet; `#6154`
+  HDMI 4K120 FAMS2 blanking, `#6359` RX 9070 XT IO_PAGE_FAULT/ring timeouts,
+  and `#6347`/`#6346` have no verified fix. `1245` v2 is content-identical
+  with Reviewed-by Mario; `2511` v2 reply confirms testing; `2093`-`2095`
+  stable backports are content-equivalent. `d19964` stable request is covered
+  by rc `1426`/`1427`.
+- **Network / I/O / mm:** CachyOS `r8169` RTL8127ATF firmware restore, NVMe
+  quirks for Lexar/KIOXIA/XPG/YMTC/ADATA/WD_BLACK/Great Wall/Kingston and
+  rtw89/rtw88 patches are off-target for this hardware; Bluetooth Barrot and
+  hp-wmi/acer-wmi off-target; PM sleep deadlock fix is generic suspend path not
+  carried (no suspend use); `queue-7.4` block `blkdev_llseek` remains not
+  adopted for rc (already in preview base). sched/fair default-slice microopt
+  skipped; MGLRU prefetch inert while CAST owns reclaim and `lru_gen=0`; NAP
+  packaging opt-in not needed because `2200` already carries v0.7.1; CachyOS
+  `7.4/sched` rwsem revert is CachyOS-only (not in v7.4); CachyOS `7.4/cachy`
+  newidle/cgroup-mode reverts and ftrace speedup are off-target or inert
+  (`CONFIG_FTRACE` unset). `2511`/`2512` already carried/present.
+- **Reverts:** scanned 39 reverts across `v7.4..next-20261229` and 3 in
+  `next-20261221..next-20261229` (`r8152`, `xe/cri`, `PCI/PME` — off-target or
+  not carried). No carried patch was reverted upstream. The memcg RCU revert
+  `9c3ecc88bae4` was adopted as `2514`; the xHCI OS-ownership revert
+  `ed33571be2` confirms `3001`'s earlier removal; uio, signal
+  `complete_signal`, lib/sort, A+A VF, EFI earlycon and DCN32/1 reverts are
+  inert/off-target.
+
+### Sources checked
+
+- **Upstream trees:** `torvalds` `origin/master` `ec4bfec84a86` (2026-12-28,
+  7.5 merge window; base remains `v7.4`), `linux-next` `next-20261229` peeled
+  `7fb701e686ca` / tag `546307c6c647` (snapshot Makefile 7.4.0), `drm-next`
+  `drm-next` `d38fec6627e2`, `drm-fixes` `87b69755cfd3`, `drm-misc`
+  `drm-misc-next` `5eb3613c6c87`, `drm-misc-fixes` `02f79240cc07`, `agd5f`
+  `amd-staging-drm-next` `e7b61e848adb` (unchanged), `linux-pm`
+  `testing`/`bleeding-edge` `84d19c01`, `fixes` `56ff1e52`, `thermal`
+  `d07087a9`, `akpm-mm` `mm-everything` `a042412e`, `tip` `master`
+  `ec4bfec84a86`, `core/urgent` `efe191f1`, `x86/urgent` `a7505e93`,
+  `stable-queue` `master` `a30cc9c96d1a` (new `queue-7.4`: io_uring backports
+  `1914`-`1931` adopted, three inert, rest off-target; display `1426`/`1427`
+  already adopted; Bluetooth/msm/wifi/pmf off-target).
+- **Mailing lists:** lore mirrors refreshed through 2026-12-29: `amd-gfx`
+  `a244c85..aead40d`, `dri-devel` `36738cc..2cc1248`, `lkml-21`
+  `6578b28..929267b`, `linux-mm` `0c4872..43663d`, `netdev` (new4),
+  `io-uring` `b633f63..c184876`, `sched-ext` `b67fc0c..631660f`,
+  `linux-block` `a6fde76..405022b`, `linux-nvme` `8921568..4a0969b`,
+  `linux-pci` `82afd34..ac82dbf`, `linux-pm` `2698ed4..5ba5609`, `cgroups`
+  `aced211..37446f9`, `fsdevel` `2a397b8..8152259`, `rust-for-linux`
+  `c25ce93..554523b`; `lkml` epoch 20 and `stable` mirrors are stale epochs
+  (used `lkml-21` and `stable-queue`). Every new target thread was read;
+  candidate dispositions are above.
+- **drm/amd work items (GitLab API `updated_after=2026-12-23`, notes via
+  GraphQL):** 73 issues updated and read. New reports include `#6364` (DCN4.0.1
+  VRR underflow/black flashes, related to deferred VRR throttling), `#6369`
+  (HDMI TV VRR blanks; VTEM patch already in v7.4), `#6154` (HDMI 4K120
+  FAMS2 blinking), `#6359` (RX 9070 XT IO_PAGE_FAULT/ring timeouts), `#6347`
+  (MSAA specks), `#6346` (CRB warning), `#6363` (Navi 31 DP connector),
+  `#6367` (Strix Halo FRL KVM hang), `#6368` (PCIe Gen6 fallback, patch
+  off-target), `#6376` (DCN3.02 HDMI FRL audio), `#6383` (writeback sleep),
+  `#3672`/`#5841`/`#6375` (I2C race patch), `#6307` (fixed by carried
+  `1410`/`1411`), `#6122` (closed; fixed on 7.4 + Mesa 26.3.3), `#6343`/`#6111`
+  (eDP OLED quirks). New attachments were logs/coredumps; no new on-target
+  patch attachment beyond the linked patches triaged above.
+- **Phoronix (RSS 2026-12-25..29, 32 items):** Linux 7.5 DRM graphics additions,
+  ioremap/vmalloc/vmap contiguous memory, early 7.5 Strix Halo benchmarks,
+  workqueue/SMP init optimization, 7.5 NTFS3/NTFS, F2FS, crypto, HID, USB,
+  staging, perf tools Zen 6, driver-core override restrictions, Zlib
+  modernization, MuQSS ck2 (BORE retired/off-target), ACO GFX13 enablement,
+  Apple M6/Asahi, LoongArch, AV2, Intel Jay, benchmarks and userspace releases
+  (OpenSSH, dav1d, APITrace, Shotcut, Ur) — all 7.5 merge content already in
+  `next-20261229`, other hardware, or userspace; nothing new to carry for
+  v7.4 beyond the patches listed above. No unhandled target fix.
+- **CAST / NAP:** `lru_cast` `origin/main` `63cb2b1` (v0.3.2, 2026-12-23) and
+  `firelzrd-nap` `origin/main` `f298836` (v0.7.1, 2026-12-15) unchanged; no
+  new release or patch.
+- **Salkim (all branches):** `kernel-salkim-74` heads fetched: `amdgpu-7.3`
+  `0e5091b92fd7`, `amdgpu-7.4` `5734236bc8c3`, `master` `7be4bc52fd9e`,
+  `salkim-7.3` `757836124aaa`, `salkim-7.4` `ad4483ca9678`; `linux-salkim`
+  `6f25412` (`7.4.0-6`, `_kernel_commit=ad4483ca9678`). New since the previous
+  `salkim-7.4` tip `a0d0c3a7f0cf`: five experimental ntsync commits (Dec 28-29:
+  direct I/O, IOCP buffered reads, single-object wait locking, wait-any unlink,
+  semaphore wake) — not adopted (experimental ntsync, not in our series);
+  `3f6c6072274f` `sched/stats: Fix run_delay over-count for migrated
+  sched_delayed tasks` (upstream v3 with `is_blocked` is newer — watch);
+  selftests and date updates. `amdgpu-7.4` contains the same `1425`, `1504`,
+  `1506` changes we carry. GitHub `linux-salkim-7.4` tree contains PKGBUILD,
+  `.SRCINFO`, `config`, `dkms-clang.patch`, `kernel-salkim.spec` and
+  `local-0018-amdgpu-preserve-dp-vrr-range-extension.patch` (Tomasz Pakuła DP
+  FreeSync range extension, DP/eDP only, no native HDMI/PCON effect); it is
+  not adopted because there is no DP monitor symptom here (HDMI displays).
+  `95237b697d76` zero HDMI VRRmax derivation and debugfs fix were reviewed but
+  not adopted; `6005ebfc` navi10_ih is Navi10-only/off-target. Prior
+  VA-batch/private-gateway salkim stacks remain unapplied.
+- **CachyOS family:** `cachyos-linux` `7.4/fixes` refreshed (`0b07ee6ba850`
+  tip; new commits include `1426`/`1427`, `2017`, `2514`-`2516`, `2827`,
+  `2828`/`2829` adopted; NVMe quirks, rtw88/rtw89, r8169 RTL8127ATF,
+  Bluetooth Barrot, hp-wmi/acer-wmi, PM sleep deadlock and rtsx items
+  off-target); `7.4/cachy` (`ed031e7c9cc7`; CachyMod newidle/cgroup_mode
+  reverts, priority-only newidle push/revert, DELAY_DEQUEUE revert, NAP 0.7.1
+  update already carried as `2200`, ftrace speedup inert with
+  `CONFIG_FTRACE` unset); `7.4/sched` (`dd003d18511b`; rwsem revert is
+  CachyOS-only and not in v7.4); `7.4/base` `a91cac057a7b`, `linux-cachyos`
+  `b98f8d1b` (`7.4.0-6`, metadata/AutoFDO profile only),
+  `cachyos-kernel-patches` `cd5ed777` (MuQSS ck2, off-target),
+  `linux-tkg` `ca5792f` (BORE retired/off-target), `sirlucjan-kernel-patches`
+  `7275a4ad` unchanged, `pixelcluster-kernel` unchanged.
+- **Verification:** cumulative rc audit `OK: all 234 patches applied cleanly to
+  v7.4`; preview audit 189 applied with exactly the 45 documented skips. Build,
+  `.BTF` and install results are in root `CHANGELOG.md` under `7.4.0-3` and
+  `2026.12.29-1`; checksums refreshed with `updpkgsums` in both packages.

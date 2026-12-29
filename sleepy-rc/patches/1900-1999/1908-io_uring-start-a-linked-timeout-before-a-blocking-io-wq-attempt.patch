@@ -1,0 +1,64 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Dominik Frisch <dominik.a.frisch@icloud.com>
+Date: Sun, 27 Dec 2026 19:06:29 +0100
+Subject: [PATCH] io_uring: start a linked timeout before a blocking io-wq attempt
+Message-ID: <20261227180629.76244-1-dominik.a.frisch@icloud.com>
+
+A linked timeout has no effect on a request whose first attempt already
+blocks in an io-wq worker, such as a splice from an empty pipe. Neither the
+request nor the timeout completes.
+
+io_wq_submit_work() and io_queue_iowq() used to start the timeout without
+waiting for the attempt to return. Since the commit below, __io_issue_sqe()
+prepares it before def->issue() and queues it only after that call returns.
+For an opcode that is always forced to io-wq, the call is the blocking
+operation itself, so the timer starts when there is nothing left to time
+out.
+
+Queue the timeout before the call if the attempt comes from io-wq and may
+block. All other attempts keep the current order.
+
+A splice from an empty pipe with a linked timeout of 100 ms, three runs
+on each kernel, x86-64:
+
+  parent of the commit below   both complete after 100 ms
+  the commit below             nothing completes within 2 s
+  current master               nothing completes within 2 s
+  master with this patch       both complete after 100 ms
+
+As before that commit, the timeout itself completes with -ENOENT.
+
+The bug was found, and this patch and its description were written, with
+Claude Code, an AI coding tool.
+
+Fixes: b53e523261bf ("io_uring: always arm linked timeouts prior to issue")
+Cc: stable@vger.kernel.org
+Signed-off-by: Dominik Frisch <dominik.a.frisch@icloud.com>
+---
+The test program follows as a reply.
+
+ io_uring/io_uring.c | 9 +++++++++
+ 1 file changed, 9 insertions(+)
+
+diff --git a/io_uring/io_uring.c b/io_uring/io_uring.c
+index ce264b385..5926fdd49 100644
+--- a/io_uring/io_uring.c
++++ b/io_uring/io_uring.c
+@@ -1540,6 +1540,15 @@ static inline int __io_issue_sqe(struct io_kiocb *req,
+ 			creds = override_creds(req->creds);
+ 		if (req->flags & REQ_F_ARM_LTIMEOUT)
+ 			link = __io_prep_linked_timeout(req);
++		/*
++		 * A blocking attempt from io-wq may not return before the
++		 * timeout should have fired, so start it first.
++		 */
++		if (link && (issue_flags & (IO_URING_F_IOWQ | IO_URING_F_NONBLOCK)) ==
++		    IO_URING_F_IOWQ) {
++			io_queue_linked_timeout(link);
++			link = NULL;
++		}
+ 	}
+ 
+ 	if (!def->audit_skip)
+
+base-commit: a79543c10b2022bbe6bc557a4c2f945f3b959e9e

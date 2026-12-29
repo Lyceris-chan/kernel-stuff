@@ -18,6 +18,132 @@ Two earlier artifacts are summarised at the end under
 `wannabe-7.3` preview tree. Both were removed from the working tree, and their
 full entries remain in git history.
 
+## [7.4.0-3-sleepy-rc]: 2026-12-29
+
+2026-12-29 sweep release on Linux 7.4 (`_srctag=linux-7.4`); `pkgrel` 2 -> 3,
+release **7.4.0-3**. **234 patches, all 234 apply in `prepare()`** (no skips).
+Linux-next published `next-20261229`, so `sleepy-next` moves to that base at
+`2026.12.29-1` (234 listed / 189 applied / 45 documented skips).
+
+### Added
+
+- **Display and GPU:** `1426`/`1427` (Fangzhi Zuo, upstream `d19964f7f912` /
+  `205484ebf07f`, also in `queue-7.4`) reject invalid per-mode FreeSync timing
+  and align the VRR timing gate with the FreeSync module (rc-only; already in
+  `next-20261229`). `1507` (Dominic Jackson Young v4, Fixes `913c0d83be57`)
+  escalates to a full GPU reset when a MES12 compute pipe reset leaves the
+  shader busy (shared; preview copy adapts to the salkim UserQ context and is
+  ordered after `9321`). `1509`/`1510` (Gyula Sebok v2) stop setting valid PTEs
+  for GDS/GWS/OA and doorbell mappings (shared).
+- **io_uring:** `1908` (linked timeout before a blocking io-wq attempt) and
+  `1909` (poll request still queued) from Dominik Frisch (shared); `1911`
+  (msg_ring CQE32 flag), `1912` (poll wake ownership) and `1913` (`io_loop_wait`
+  task_work check) are already in `next-20261229` and carried rc-only. In
+  addition, 18 official `queue-7.4` backports (`1914`-`1931`, upstream hashes
+  in each header) are carried rc-only: io-wq CPU-hotplug mask, compat sendmsg
+  `msg_controllen`, fdinfo 128-byte SQE, futex wait cancellation, kbuf length
+  clamp, non-bundle multishot recv limits, zcrx fallback reclaim and DMA
+  alignment, cancel SQPOLL/IOPOLL/process-exit fixes, waitid siginfo and pid
+  hashing, fixed-file pipe rollback, wait `min_events` unsigned clamp, bundled
+  buffer-exhaustion recheck and SOCK_SEQPACKET MSG_WAITALL retry. Three other
+  `queue-7.4` io_uring patches are inert on x86_64 (two 32-bit-only overflow
+  fixes and the cache-colour patch) and were not carried.
+- **Block, scheduler and mm:** `2017` (Fengnan Chang, upstream `5705367ccee6`)
+  checks request adjacency before `blk_rq_merge_ok()`; `2514` (Hui Zhu,
+  upstream `9c3ecc88bae4`) reverts the memcg RCU-lock skip that lost
+  non-hierarchical stats; `2515`/`2516` (upstream `77a227669756` /
+  `822f7ebbcd14`) preserve `WF_RQ_SELECTED` across queued wakeups and flush
+  removed fair load on `scx_switched_all`; `2827` (Muchun Song, upstream
+  `2912c540bde1`) stops a list_lru infinite loop on xa_node allocation
+  failure — all rc-only and already in `next-20261229`. `2828`/`2829` (Joshua
+  Hahn, upstream `0547b69ed82e` / `1a76a1489a8b`) stop swap-table allocation
+  retries from reclaim context and use `GFP_ATOMIC` for `defrag_mode`
+  (shared).
+
+### Changed
+
+- `1164` (both packages): the MCCS clear condition is tightened to
+  `freesync_vcp_code && !mccs_freesync_supported`, so zero-VCP HDMI sinks are
+  not cleared while the MAG251RX (VCP, no MCCS) still is.
+- `2003` (preview only): refreshed for `next-20261229`'s
+  `bfq_update_dispatch_stats(bfqd, rq, ...)` layout.
+- `1426`/`1427`/`1912` rc copies and rc `1507` are context-adapted to v7.4;
+  preview `1507` is adapted to the salkim UserQ stack.
+
+### Deferred
+
+- No new CAST (`lru_cast` `63cb2b1`, v0.3.2) or NAP (`f298836`, v0.7.1)
+  release; no carried patch was reverted upstream (39 reverts scanned in
+  `v7.4..next-20261229`, plus 3 in `next-20261221..next-20261229`). CAKE v20,
+  DMUB wait v3, userq trylock v2, the amdgpu I2C serialize patch, VRR
+  throttling v6 and the other candidates listed in `PATCH_SOURCES.md` remain
+  deferred. Work items `#6364`, `#6369`, `#6154`, `#6359`, `#6368`, `#6383`,
+  `#6343`/`#6111` have no new on-target accepted patch beyond the carries.
+  Salkim added five experimental ntsync commits and a `sched/stats` v1 fix
+  (upstream v3 is newer); `linux-salkim-7.4`'s `local-0018` DP range extension
+  is DP-only and not adopted. CachyOS additions were already covered, inert or
+  off-target.
+
+### Verification
+
+Built with kernel.org ClangBuiltLinux Clang/LLD 23.1.7 (`CC=clang LD=ld.lld
+LLVM=1 LLVM_IAS=1`). `prepare()` applied all 234 patches (no skips).
+`.BTF` (at `ffffffff82c46000`) and `.BTF_ids` (at `ffffffff83188000`) verified
+in the installed `7.4.0-3-sleepy-rc` `vmlinux`;
+`CONFIG_DEBUG_INFO_DWARF5=y`, `CONFIG_DEBUG_INFO_BTF=y`,
+`CONFIG_LTO_CLANG_THIN=y`, `CONFIG_TCP_CONG_BBR3=y`, `CONFIG_TCP_CONG_BBR`
+unset, `CONFIG_CPU_IDLE_GOV_NAP=y`, `CONFIG_LRU_CAST=y`, `CONFIG_R8169=y`,
+`CONFIG_MZEN4=y`, `CONFIG_CC_OPTIMIZE_FOR_PERFORMANCE_O3=y`,
+`CONFIG_MQ_IOSCHED_KYBER=y`, `CONFIG_USB_VIDEO_CLASS=m`,
+`CONFIG_SENSORS_PROM21_XHCI=m`. Installed `linux-sleepy-rc` and
+`linux-sleepy-rc-headers` `7.4.0-3` with `pacman -U` (initramfs rebuilt,
+sdboot entries updated); no reboot was performed and the running kernel
+remains `2026.12.21-2-sleepy-next`.
+
+## [2026.12.29-1-sleepy-next]: 2026-12-29
+
+2026-12-29 sweep release on **`next-20261229`** (`_srctag=next-20261229`; tag
+object `546307c6c6473bcfb27624f046b71dad4f017313`, peeled commit
+`7fb701e686ca2395cb196a473617499557d0e56c`, snapshot Makefile 7.4.0);
+`pkgrel` resets 2 -> 1. **234 patches listed, 189 apply and 45 documented
+baseline skips** — the previous 36 skips plus 9 carries absorbed by this
+snapshot (`1425`, `1504`, `1905`-`1907`, `2097`-`2099`, `2433`).
+
+### Added
+
+- The seven shared carries: `1507` MES12 compute-pipe-reset escalation (adapted
+  to the salkim UserQ `amdgpu_gfx_reset_mes_compute()` context and ordered
+  after `9321`), `1509`/`1510` GDS/doorbell PTE valid-bit fixes, `1908`
+  io_uring linked timeout before blocking io-wq, `1909` io_uring poll reissue
+  guard, and `2828`/`2829` swap-table allocation fixes.
+- The ten rc-only mainline/stable carries (`1426`, `1427`, `1911`-`1913`,
+  `2017`, `2514`-`2516`, `2827`) and 18 rc-only `queue-7.4` io_uring backports
+  (`1914`-`1931`) are not listed here because the snapshot already contains
+  their upstream commits.
+
+### Changed
+
+- `2003` refreshed for `next-20261229`'s BFQ dispatch-stats layout; `1164`
+  MCCS clear condition tightened as in the rc entry.
+
+### Deferred
+
+- Same dispositions as `7.4.0-3`; see `sleepy-rc/PATCH_SOURCES.md` under
+  *Sweep and bump 2026-12-29* and `sleepy-next/PATCH_SOURCES.md` for the
+  preview deltas. No new CAST/NAP; no carried patch reverted.
+
+### Verification
+
+Built with kernel.org ClangBuiltLinux Clang/LLD 23.1.7. `prepare()` listed 234
+patches, applied 189 and skipped 45 matching the baselined skip IDs with no
+unexpected failure. `.BTF` (at `ffffffff82c54000`) and `.BTF_ids` (at
+`ffffffff831a8000`) verified in the installed `2026.12.29-1-sleepy-next`
+`vmlinux`; config carries the same BBR3/NAP/CAST/R8169/MZEN4/O3/Kyber/DWARF5/
+BTF settings as the rc build. Installed `linux-sleepy-next` and
+`linux-sleepy-next-headers` `2026.12.29-1` with `pacman -U` (initramfs rebuilt,
+sdboot entries updated); no reboot was performed and the running kernel
+remains `2026.12.21-2-sleepy-next`.
+
 ## [7.4.0-2-sleepy-rc]: 2026-12-25
 
 2026-12-25 sweep release on the same Linux 7.4 base (`_srctag=linux-7.4`);
